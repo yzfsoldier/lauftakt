@@ -1,0 +1,70 @@
+package de.lauftakt.test;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import java.util.Locale;
+
+/** Einstellungen des Läufers, dauerhaft gespeichert. */
+final class Settings {
+    static final int MIN_PACE = 210;
+    static final int MAX_PACE = 540;
+
+    private final SharedPreferences prefs;
+
+    Settings(Context context) {
+        prefs = context.getSharedPreferences("einstellungen", Context.MODE_PRIVATE);
+    }
+
+    /** Zieltempo in Sekunden pro km. */
+    int paceSeconds() {
+        return prefs.getInt("tempo", 360);
+    }
+
+    void changePace(int delta) {
+        put("tempo", clamp(paceSeconds() + delta, MIN_PACE, MAX_PACE));
+    }
+
+    double targetSpeed() {
+        return 1000.0 / paceSeconds();
+    }
+
+    /** Gewohnte Schrittfrequenz; Vorgabe aus dem Testlauf vom 27.12.2026. */
+    int usualCadence() {
+        return prefs.getInt("schrittfrequenz", 168);
+    }
+
+    void changeCadence(int delta) {
+        put("schrittfrequenz", clamp(usualCadence() + delta, 145, 200));
+    }
+
+    /** 0–100 */
+    int volume() {
+        return prefs.getInt("lautstaerke", 50);
+    }
+
+    void setVolume(int value) {
+        put("lautstaerke", clamp(value, 0, 100));
+    }
+
+    boolean speech() {
+        return prefs.getBoolean("ansagen", true);
+    }
+
+    void setSpeech(boolean on) {
+        prefs.edit().putBoolean("ansagen", on).apply();
+    }
+
+    static String formatPace(double secondsPerKm) {
+        long s = Math.round(secondsPerKm);
+        return String.format(Locale.ROOT, "%d:%02d", s / 60, s % 60);
+    }
+
+    private void put(String key, int value) {
+        prefs.edit().putInt(key, value).apply();
+    }
+
+    private static int clamp(int value, int min, int max) {
+        return Math.max(min, Math.min(max, value));
+    }
+}

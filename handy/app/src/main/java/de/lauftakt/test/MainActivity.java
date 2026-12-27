@@ -8,12 +8,16 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.view.Gravity;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.TextView;
 
 import java.util.Locale;
+import java.util.function.IntConsumer;
 
 public class MainActivity extends Activity {
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -26,16 +30,21 @@ public class MainActivity extends Activity {
     };
     private TextView text;
     private Button button;
+    private Button mute;
+    private TextView pace;
+    private TextView cadence;
+    private Settings settings;
     private String lastCrash = "";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         lastCrash = CrashLog.take(this);
+        settings = new Settings(this);
         int pad = Math.round(24 * getResources().getDisplayMetrics().density);
 
         text = new TextView(this);
-        text.setTextSize(20);
+        text.setTextSize(18);
         text.setTextIsSelectable(true);
         button = new Button(this);
         button.setOnClickListener(v -> toggle());
@@ -43,7 +52,45 @@ public class MainActivity extends Activity {
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setPadding(pad, pad, pad, pad);
+        pace = label();
+        cadence = label();
+        layout.addView(stepper(pace, delta -> settings.changePace(5 * delta)));
+        layout.addView(stepper(cadence, settings::changeCadence));
+
+        TextView volumeLabel = new TextView(this);
+        volumeLabel.setText("Lautstärke des Takts");
+        layout.addView(volumeLabel);
+        SeekBar volume = new SeekBar(this);
+        volume.setMax(100);
+        volume.setProgress(settings.volume());
+        volume.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
+                settings.setVolume(value);
+                WatchService.applyVolume();
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar bar) {}
+
+            @Override
+            public void onStopTrackingTouch(SeekBar bar) {}
+        });
+        layout.addView(volume);
+
+        CheckBox speech = new CheckBox(this);
+        speech.setText("Ansagen");
+        speech.setChecked(settings.speech());
+        speech.setOnCheckedChangeListener((v, checked) -> settings.setSpeech(checked));
+        layout.addView(speech);
+
+        mute = new Button(this);
+        mute.setOnClickListener(v -> {
+            WatchService.setMuted(!WatchService.muted);
+            render();
+        });
         layout.addView(button);
+        layout.addView(mute);
         layout.addView(text);
         ScrollView scroll = new ScrollView(this);
         scroll.setFitsSystemWindows(true);
@@ -67,6 +114,35 @@ public class MainActivity extends Activity {
         super.onPause();
     }
 
+    private TextView label() {
+        TextView view = new TextView(this);
+        view.setTextSize(20);
+        view.setGravity(Gravity.CENTER);
+        return view;
+    }
+
+    /** Zeile mit − Wert +. */
+    private LinearLayout stepper(TextView value, IntConsumer change) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.addView(stepButton("−", "verringern", () -> change.accept(-1)));
+        row.addView(value, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        row.addView(stepButton("+", "erhöhen", () -> change.accept(1)));
+        return row;
+    }
+
+    private Button stepButton(String sign, String description, Runnable action) {
+        Button b = new Button(this);
+        b.setText(sign);
+        b.setContentDescription(description);
+        b.setOnClickListener(v -> {
+            action.run();
+            WatchService.applyPaceSettings();
+            render();
+        });
+        return b;
+    }
+
     private void toggle() {
         Intent service = new Intent(this, WatchService.class);
         if (WatchService.running) {
@@ -78,9 +154,28 @@ public class MainActivity extends Activity {
 
     private void render() {
         button.setText(WatchService.running ? "Stopp" : "Start");
+        mute.setEnabled(WatchService.running);
+        mute.setText(WatchService.muted ? "Ton einschalten" : "Ton stummschalten");
+        pace.setText("Zieltempo\n" + Settings.formatPace(settings.paceSeconds()) + " min/km");
+        cadence.setText("Gewohnte Schritte/min\n" + settings.usualCadence());
         StringBuilder sb = new StringBuilder(WatchService.status).append("\n");
         WatchSample s = WatchService.latest;
         LinkStats st = WatchService.stats;
+        PaceController c = WatchService.controller;
+        if (WatchService.running && c != null) {
+            double smooth = c.smoothSpeed();
+            sb.append(String.format(Locale.GERMANY, "\nTakt: %.0f/min", c.beat()))
+                    .append(WatchService.muted ? " (stumm)" : c.beatOn() ? "" : " (Pause, bis du läufst)")
+                    .append("\nTempo, 20 s geglättet: ")
+                    .append(Double.isNaN(smooth) ? "–" : Settings.formatPace(1000 / smooth));
+            if (!WatchService.lastCue.isEmpty()) {
+                sb.append("\nLetzte Ansage: ").append(WatchService.lastCue);
+            }
+            if (!WatchService.speechReady) {
+                sb.append("\nKeine deutsche Sprachausgabe verfügbar");
+            }
+            sb.append("\n");
+        }
         if (s != null) {
             double step = s.stepLengthM();
             sb.append("\nTempo: ").append(s.pace()).append(" min/km")

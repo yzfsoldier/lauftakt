@@ -5,14 +5,19 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.BroadcastReceiver;
 import android.content.ContentValues;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.ServiceInfo;
+import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.os.SystemClock;
 import android.provider.MediaStore;
 import android.util.Log;
@@ -30,7 +35,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
-/** Empfängt die Daten der Uhr auch bei ausgeschaltetem Bildschirm und schreibt sie als CSV. */
+/** Empfängt die Daten der Uhr, spielt den Takt, sagt Korrekturen an und schreibt alles als CSV. */
 public class WatchService extends Service {
     /** Muss mit der id in uhr/manifest.xml übereinstimmen. */
     private static final String WATCH_APP_ID = "42fd7e57e7f450cab9ea7319fb5af5af";
@@ -43,10 +48,59 @@ public class WatchService extends Service {
     static String fileName = "";
     static WatchSample latest;
     static LinkStats stats = new LinkStats();
+    static PaceController controller;
+    static String lastCue = "";
+    static boolean muted;
+    static boolean speechReady;
+    private static WatchService instance;
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private ConnectIQ connectIQ;
     private Writer csv;
+    private Settings settings;
+    private BeatPlayer player;
+    private Speaker speaker;
+    private PowerManager.WakeLock wakeLock;
+    private PaceController.Cue pendingCue = PaceController.Cue.NONE;
+
+    private final Runnable tick = new Runnable() {
+        @Override
+        public void run() {
+            speechReady = speaker.ready();
+            announce(controller.onTick(SystemClock.elapsedRealtime()));
+            updatePlayer();
+            main.postDelayed(this, 1000);
+        }
+    };
+    /** Ohne Kopfhörer soll der Takt nicht plötzlich aus dem Lautsprecher kommen. */
+    private final BroadcastReceiver headphonesGone = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            setMuted(true);
+        }
+    };
+
+    /** Übernimmt geändertes Tempo oder geänderte Schrittfrequenz sofort. */
+    static void applyPaceSettings() {
+        if (instance != null) {
+            controller.configure(SystemClock.elapsedRealtime(),
+                    instance.settings.targetSpeed(), instance.settings.usualCadence());
+            instance.updatePlayer();
+        }
+    }
+
+    static void applyVolume() {
+        if (instance != null) {
+            instance.player.setVolume(instance.settings.volume() / 100f);
+        }
+    }
+
+    static void setMuted(boolean value) {
+        muted = value;
+        if (instance != null) {
+            instance.updatePlayer();
+        }
+    }
 
     @Override
     public IBinder onBind(Intent intent) {
@@ -64,10 +118,53 @@ public class WatchService extends Service {
         latest = null;
         stats = new LinkStats();
 
-        startForeground(1, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
+        startForeground(1, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+                | ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
         openCsv();
+        startBeat();
         connect();
         return START_NOT_STICKY;
+    }
+
+    private void startBeat() {
+        settings = new Settings(this);
+        controller = new PaceController(SystemClock.elapsedRealtime(),
+                settings.targetSpeed(), settings.usualCadence());
+        lastCue = "";
+        muted = false;
+        speaker = new Speaker(this);
+        player = new BeatPlayer(controller.beat(), settings.volume() / 100f);
+        instance = this;
+        updatePlayer();
+        player.start();
+        registerReceiver(headphonesGone, new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
+        wakeLock = getSystemService(PowerManager.class)
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "lauftakt:takt");
+        wakeLock.acquire(6 * 60 * 60 * 1000L);
+        main.post(tick);
+    }
+
+    private void updatePlayer() {
+        player.update(controller.beat(), controller.beatOn() && !muted);
+    }
+
+    private void announce(PaceController.Cue cue) {
+        String text = switch (cue) {
+            case NONE -> "";
+            case FOLLOW_BEAT -> "Etwas langsamer. Folge dem Takt.";
+            case SHORTER_STEPS -> "Etwas langsamer. Kürzere Schritte.";
+            case FASTER -> "Etwas schneller.";
+            case ON_TARGET -> "Tempo passt.";
+            case NO_DATA -> "Keine Daten von der Uhr.";
+        };
+        if (text.isEmpty()) {
+            return;
+        }
+        pendingCue = cue;
+        lastCue = text;
+        if (settings.speech() && !muted) {
+            speaker.say(text);
+        }
     }
 
     private void connect() {
@@ -138,9 +235,18 @@ public class WatchService extends Service {
         stats.add(s, arrival);
         latest = s;
         status = "Empfange Daten";
+        announce(controller.onSample(arrival, s.speedMmPerS() / 1000.0, s.cadence()));
+        updatePlayer();
+        double smooth = controller.smoothSpeed();
         writeLine(System.currentTimeMillis() + "," + arrival + "," + s.seq() + "," + s.watchTimerMs()
                 + "," + s.speedMmPerS() + "," + s.cadence() + "," + s.distanceM() + "," + s.timerState()
-                + "," + s.lastAckMs() + "," + s.errors() + "," + s.skipped() + "," + stats.extraDelayMs);
+                + "," + s.lastAckMs() + "," + s.errors() + "," + s.skipped() + "," + stats.extraDelayMs
+                + "," + Math.round(settings.targetSpeed() * 1000)
+                + "," + (Double.isNaN(smooth) ? "" : Math.round(smooth * 1000))
+                + "," + String.format(Locale.ROOT, "%.1f", controller.beat())
+                + "," + (controller.beatOn() && !muted ? 1 : 0)
+                + "," + (pendingCue == PaceController.Cue.NONE ? "" : pendingCue));
+        pendingCue = PaceController.Cue.NONE;
     }
 
     private void openCsv() {
@@ -158,7 +264,8 @@ public class WatchService extends Service {
             csv = new OutputStreamWriter(getContentResolver().openOutputStream(uri), StandardCharsets.UTF_8);
             fileName = "Download/Lauftakt/" + name;
             writeLine("wall_ms,arrival_ms,seq,watch_timer_ms,speed_mm_s,cadence_raw,distance_m,"
-                    + "timer_state,last_ack_ms,errors,skipped,extra_delay_ms");
+                    + "timer_state,last_ack_ms,errors,skipped,extra_delay_ms,"
+                    + "target_mm_s,smooth_mm_s,beat,beat_on,cue");
         } catch (Exception e) {
             Log.e(TAG, "CSV", e);
             fileName = "Speichern nicht möglich: " + e.getMessage();
@@ -186,8 +293,8 @@ public class WatchService extends Service {
                 new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
         return new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_media_play)
-                .setContentTitle("Lauftakt Test läuft")
-                .setContentText("Empfängt Daten der Uhr")
+                .setContentTitle("Lauftakt läuft")
+                .setContentText("Takt und Aufzeichnung aktiv")
                 .setContentIntent(open)
                 .setOngoing(true)
                 .build();
@@ -197,6 +304,16 @@ public class WatchService extends Service {
     public void onDestroy() {
         running = false;
         status = "Gestoppt";
+        if (instance == this) {
+            instance = null;
+            main.removeCallbacks(tick);
+            unregisterReceiver(headphonesGone);
+            player.stop();
+            speaker.shutdown();
+            if (wakeLock.isHeld()) {
+                wakeLock.release();
+            }
+        }
         try {
             connectIQ.unregisterAllForEvents();
             connectIQ.shutdown(this);

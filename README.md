@@ -1,6 +1,7 @@
-# Lauftakt – Verbindungstest
+# Lauftakt
 
-Prüft, ob die Forerunner 570 Tempo und Schrittfrequenz live ans Handy senden kann.
+Adaptives Lauf-Metronom: Die Forerunner 570 sendet Tempo und Schrittfrequenz live ans Handy,
+das Handy spielt den passenden Takt über die Musik.
 
 - `uhr/` – Connect-IQ-Datenfeld (Monkey C)
 - `handy/` – Android-App (Java)
@@ -39,17 +40,27 @@ Datenseite das Connect-IQ-Feld „Lauftakt Test“ auswählen.
 3. 10–15 Minuten laufen, Handy mit ausgeschaltetem Bildschirm in der Hosentasche.
 4. „Stopp“ tippen. Die Messwerte liegen unter `Download/Lauftakt/`.
 
-`cadence_raw` ist der unveränderte Wert der Uhr. Beim Laufen sollten es etwa 150–190 sein;
-bei etwa 75–95 zählt die Uhr Doppelschritte, und die Umrechnung muss angepasst werden.
+## Metronom (ab Handy-App 0.3)
+
+- **Zieltempo** und **gewohnte Schrittfrequenz** in der App einstellen, dann „Start“.
+- Der Starttakt liegt nah an der gewohnten Schrittfrequenz: 35 % der Tempoänderung laufen
+  über die Frequenz, der Rest über die Schrittlänge.
+- Geregelt wird mit dem Median der letzten 20 s, höchstens 1 Schlag/min alle 10 s und
+  höchstens ±4 % um den Starttakt. Kurzes Abbremsen ändert nichts.
+- Ansagen kommen, wenn das Tempo 20 s lang mehr als 3 % zu schnell oder 5 % zu langsam ist,
+  höchstens alle 45 s.
+- Der Takt pausiert, wenn 10 s lang nicht gelaufen wird. Fällt die Uhr aus, läuft er weiter.
+- Wird der Kopfhörer getrennt, schaltet sich der Ton stumm.
+
+Die Werte stehen als Konstanten oben in `PaceController.java`.
 
 ## Stand (27.12.2026)
 
-- Handy-App 0.2 und Datenfeld 0.1.0 laufen; der stationäre Test hat laut Nutzer funktioniert.
-- **Nächster Schritt:** Testlauf draußen (Abschnitt 4), danach die CSV auswerten:
-  Verzögerung, Aussetzer, Einheit von `cadence_raw`.
-- **Danach:** Metronom auf dem Handy. Takt = Zieltempo ÷ Schrittlänge, Tempo über etwa
-  20–30 s geglättet, langsam und nur um etwa ±3–5 % nachgeregelt, dazu Ansagen, wenn das
-  nicht reicht. Der Ton läuft über der Musik.
+- Kurzer Lauftest (51 s) ausgewertet: keine verlorenen Nachrichten, eine Nachricht pro
+  Sekunde. `cadence_raw` ist bereits in Schritten pro Minute.
+- Metronom ist gebaut, aber noch nicht auf dem Handy oder beim Laufen getestet.
+- **Nächster Schritt:** 10–15 Minuten mit Metronom laufen und die CSV auswerten: Dauerbetrieb,
+  Wirkung des Takts, Tempowert gegen Distanz.
 
 Außerhalb dieses Ordners liegen:
 
