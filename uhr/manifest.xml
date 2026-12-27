@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<iq:manifest version="3" xmlns:iq="http://www.garmin.com/xml/connectiq">
+    <iq:application id="42fd7e57e7f450cab9ea7319fb5af5af" type="datafield" name="@Strings.AppName" entry="LauftaktApp" launcherIcon="@Drawables.LauncherIcon" minApiLevel="5.0.0" version="0.1.0">
+        <iq:products>
+            <iq:product id="fr57042mm"/>
+            <iq:product id="fr57047mm"/>
+        </iq:products>
+        <iq:permissions>
+            <iq:uses-permission id="Communications"/>
+        </iq:permissions>
+        <iq:languages>
+            <iq:language>deu</iq:language>
+            <iq:language>eng</iq:language>
+        </iq:languages>
+        <iq:barrels/>
+    </iq:application>
+</iq:manifest>

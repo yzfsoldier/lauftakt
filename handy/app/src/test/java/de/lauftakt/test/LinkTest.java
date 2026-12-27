@@ -1,0 +1,56 @@
+package de.lauftakt.test;
+
+import static org.junit.Assert.*;
+
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import org.junit.Test;
+
+public class LinkTest {
+    private static WatchSample at(int seq, int timer) {
+        return new WatchSample(seq, timer, 2778, 167, 0, 3, 100, 0, 0);
+    }
+
+    @Test public void parsesWrappedMessage() {
+        List<Object> raw = Collections.singletonList(
+                Arrays.<Object>asList(1, 7, 5000, 2778, 167, 1200, 3, 140, 0, 2));
+        WatchSample s = WatchSample.parse(raw);
+        assertEquals(7, s.seq());
+        assertEquals("6:00", s.pace());
+        assertEquals(1.0, s.stepLengthM(), 0.01);
+    }
+
+    @Test public void rejectsForeignMessages() {
+        assertNull(WatchSample.parse(null));
+        assertNull(WatchSample.parse(List.of("hallo")));
+        assertNull(WatchSample.parse(List.of(2, 7, 5000, 2778, 167, 1200, 3, 140, 0, 2)));
+        assertNull(WatchSample.parse(Arrays.asList(1, null, 5000, 2778, 167, 1200, 3, 140, 0, 2)));
+    }
+
+    @Test public void missingValuesHaveNoPaceOrStepLength() {
+        WatchSample s = WatchSample.parse(List.of(1, 1, 0, -1, -1, -1, 0, -1, 0, 0));
+        assertEquals("–", s.pace());
+        assertTrue(Double.isNaN(s.stepLengthM()));
+    }
+
+    @Test public void measuresDelayLossAndGaps() {
+        LinkStats st = new LinkStats();
+        st.add(at(1, 1000), 50_300);
+        st.add(at(2, 2000), 51_100); // bisher schnellste
+        st.add(at(4, 4000), 53_600); // eine verloren, 500 ms langsamer
+        assertEquals(3, st.received);
+        assertEquals(1, st.lost);
+        assertEquals(500, st.extraDelayMs);
+        assertEquals(2500, st.maxGapMs);
+    }
+
+    @Test public void restartIsNotCountedAsLoss() {
+        LinkStats st = new LinkStats();
+        st.add(at(50, 90_000), 100_000);
+        st.add(at(1, 200), 105_000);
+        st.add(at(2, 1200), 106_000);
+        assertEquals(0, st.lost);
+        assertEquals(0, st.extraDelayMs);
+    }
+}
