@@ -7,8 +7,11 @@ import java.util.function.ToDoubleFunction;
 /**
  * Bestimmt aus den Daten der Uhr den Takt und die passenden Ansagen.
  *
- * Der Takt folgt dem Tempo nur langsam und in engen Grenzen. Was darüber hinausgeht, muss
- * über die Schrittlänge kommen; dafür gibt es Ansagen. Alle Zeiten in ms (monoton).
+ * Passt das Tempo, gleitet der Takt zur tatsächlichen Schrittfrequenz und merkt sie sich als
+ * Anker. Ist das Tempo daneben, liegt er leicht unter oder über diesem Anker, und zwar nur
+ * abhängig von der aktuellen Abweichung: So kann er nicht am Limit hängen bleiben, und der
+ * Läufer kann ihn einholen. Mehr muss über die Schrittlänge kommen; dafür gibt es Ansagen.
+ * Alle Zeiten in ms (monoton).
  */
 final class PaceController {
     enum Cue { NONE, FOLLOW_BEAT, SHORTER_STEPS, FASTER, ON_TARGET, NO_DATA }
@@ -17,7 +20,10 @@ final class PaceController {
     private static final double REFERENCE_SPEED = 3.05;
     /** Anteil einer Tempoänderung, der über die Schrittfrequenz läuft, der Rest über die Schrittlänge. */
     private static final double CADENCE_SHARE = 0.35;
-    private static final double MAX_BEAT_CHANGE = 0.04;
+    /** Größter Abstand des Takts vom Anker bei falschem Tempo. */
+    private static final double MAX_NUDGE = 0.03;
+    /** Größter Abstand des Ankers vom Starttakt, als Schutz vor unsinnigen Werten. */
+    private static final double MAX_ANCHOR_DRIFT = 0.10;
 
     private static final double MIN_RUNNING_SPEED = 1.8;
     private static final int MIN_RUNNING_CADENCE = 140;
@@ -26,10 +32,11 @@ final class PaceController {
 
     private static final long WINDOW_MS = 20_000;
     private static final long MIN_WINDOW_MS = 15_000;
-    private static final long ADJUST_EVERY_MS = 10_000;
+    private static final long ADJUST_EVERY_MS = 5_000;
     private static final double DEADBAND = 0.02;
-    private static final double GAIN = 0.2;
     private static final double MAX_STEP = 1.0;
+    /** Kleinere Unterschiede zur Schrittfrequenz lassen den Takt in Ruhe. */
+    private static final double MIN_BEAT_CHANGE = 1.0;
 
     private static final double TOO_FAST = 0.03;
     private static final double TOO_SLOW = -0.05;
@@ -43,6 +50,7 @@ final class PaceController {
     private final ArrayDeque<Point> window = new ArrayDeque<>();
     private double targetSpeed;
     private double startBeat;
+    private double anchor;
     private double beat;
 
     private final long startedAt;
@@ -66,6 +74,7 @@ final class PaceController {
     void configure(long now, double targetSpeed, double usualCadence) {
         this.targetSpeed = targetSpeed;
         startBeat = startBeat(targetSpeed, usualCadence);
+        anchor = startBeat;
         beat = startBeat;
         lastAdjustAt = now;
         deviation = 0;
@@ -131,12 +140,21 @@ final class PaceController {
             return;
         }
         lastAdjustAt = now;
+        double wanted;
         if (Math.abs(error) <= DEADBAND) {
-            return;
+            anchor = clamp(median(Point::cadence),
+                    startBeat * (1 - MAX_ANCHOR_DRIFT), startBeat * (1 + MAX_ANCHOR_DRIFT));
+            wanted = anchor;
+        } else {
+            wanted = anchor * (1 - clamp(error, -MAX_NUDGE, MAX_NUDGE));
         }
-        double step = Math.max(-MAX_STEP, Math.min(MAX_STEP, -error * GAIN * startBeat));
-        beat = Math.max(startBeat * (1 - MAX_BEAT_CHANGE),
-                Math.min(startBeat * (1 + MAX_BEAT_CHANGE), beat + step));
+        if (Math.abs(wanted - beat) >= MIN_BEAT_CHANGE) {
+            beat += clamp(wanted - beat, -MAX_STEP, MAX_STEP);
+        }
+    }
+
+    private static double clamp(double value, double min, double max) {
+        return Math.max(min, Math.min(max, value));
     }
 
     private Cue chooseCue(long now, double error) {

@@ -45,8 +45,10 @@ Datenseite das Connect-IQ-Feld „Lauftakt Test“ auswählen.
 - **Zieltempo** und **gewohnte Schrittfrequenz** in der App einstellen, dann „Start“.
 - Der Starttakt liegt nah an der gewohnten Schrittfrequenz: 35 % der Tempoänderung laufen
   über die Frequenz, der Rest über die Schrittlänge.
-- Geregelt wird mit dem Median der letzten 20 s, höchstens 1 Schlag/min alle 10 s und
-  höchstens ±4 % um den Starttakt. Kurzes Abbremsen ändert nichts.
+- Geregelt wird mit dem Median der letzten 20 s, höchstens 1 Schlag/min alle 5 s. Kurzes
+  Abbremsen ändert nichts.
+- Passt das Tempo (±2 %), gleitet der Takt zur tatsächlichen Schrittfrequenz und merkt sie
+  sich. Sonst liegt er bis zu 3 % darunter (zu schnell) oder darüber (zu langsam).
 - Ansagen kommen, wenn das Tempo 20 s lang mehr als 3 % zu schnell oder 5 % zu langsam ist,
   höchstens alle 45 s.
 - Der Takt pausiert, wenn 10 s lang nicht gelaufen wird. Fällt die Uhr aus, läuft er weiter.
@@ -54,13 +56,14 @@ Datenseite das Connect-IQ-Feld „Lauftakt Test“ auswählen.
 
 Die Werte stehen als Konstanten oben in `PaceController.java`.
 
-## Stand (27.12.2026)
+## Stand (28.12.2026)
 
-- Kurzer Lauftest (51 s) ausgewertet: keine verlorenen Nachrichten, eine Nachricht pro
-  Sekunde. `cadence_raw` ist bereits in Schritten pro Minute.
-- Metronom ist gebaut, aber noch nicht auf dem Handy oder beim Laufen getestet.
-- **Nächster Schritt:** 10–15 Minuten mit Metronom laufen und die CSV auswerten: Dauerbetrieb,
-  Wirkung des Takts, Tempowert gegen Distanz.
+- Lauf über 31 Minuten mit App 0.3: keine verlorenen Nachrichten, Tempowert und Distanz der
+  Uhr stimmen auf 0,5 % überein. `cadence_raw` ist bereits in Schritten pro Minute.
+- In 0.3 blieb der Takt nach einer langsamen Phase rund 10 Schläge/min zu hoch hängen. In 0.4
+  ist die Regelung umgebaut; mit den Daten dieses Laufs nachgerechnet, aber noch nicht
+  beim Laufen getestet.
+- **Nächster Schritt:** mit 0.4 laufen und prüfen, ob der Takt beim Tempohalten hilft.
 
 Außerhalb dieses Ordners liegen:
 

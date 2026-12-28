@@ -29,9 +29,9 @@ final class Settings {
         return 1000.0 / paceSeconds();
     }
 
-    /** Gewohnte Schrittfrequenz; Vorgabe aus dem Testlauf vom 27.12.2026. */
+    /** Gewohnte Schrittfrequenz; Vorgabe aus dem Testlauf vom 28.12.2026. */
     int usualCadence() {
-        return prefs.getInt("schrittfrequenz", 168);
+        return prefs.getInt("schrittfrequenz", 164);
     }
 
     void changeCadence(int delta) {

@@ -42,7 +42,7 @@ public class PaceControllerTest {
         PaceController c = start();
         double before = c.beat();
         run(c, 600, SIX_MIN * 1.10, 168);
-        assertEquals(before * 0.96, c.beat(), 0.01);
+        assertEquals(before * 0.97, c.beat(), 1);
         assertEquals(Cue.FOLLOW_BEAT, cues.get(0));
         assertTrue("zu viele Ansagen: " + cues.size(), cues.size() <= 14);
     }
@@ -51,6 +51,35 @@ public class PaceControllerTest {
         PaceController c = start();
         run(c, 60, SIX_MIN * 1.10, 162);
         assertEquals(List.of(Cue.SHORTER_STEPS), cues);
+    }
+
+    @Test public void beatMovesToActualCadenceWhenOnTarget() {
+        PaceController c = start();
+        run(c, 120, SIX_MIN, 156);
+        assertEquals(156, c.beat(), 1);
+        run(c, 180, SIX_MIN, 168);
+        assertEquals(168, c.beat(), 1);
+    }
+
+    /** Lauf vom 28.12.2026: Nach einer langsamen Phase blieb der Takt 20 Minuten zu hoch. */
+    @Test public void beatReturnsAfterSlowPhase() {
+        PaceController c = start();
+        run(c, 60, SIX_MIN, 163);
+        run(c, 120, SIX_MIN * 0.93, 160);
+        double raised = c.beat();
+        assertTrue("Takt " + raised, raised > 165 && raised <= 163 * 1.03 + 0.01);
+        run(c, 90, SIX_MIN, 163);
+        assertEquals(163, c.beat(), 1);
+    }
+
+    @Test public void beatCanBeCaughtWhileTooFast() {
+        PaceController c = start();
+        run(c, 60, SIX_MIN, 168);
+        run(c, 60, SIX_MIN * 1.06, 168);
+        double low = c.beat();
+        // Läufer folgt dem Takt, bleibt aber zu schnell: Der Takt darf nicht weiter weglaufen.
+        run(c, 300, SIX_MIN * 1.06, (int) Math.round(low));
+        assertEquals(low, c.beat(), 1);
     }
 
     @Test public void shortBrakingChangesNothing() {
