@@ -55,6 +55,14 @@ final class Settings {
         prefs.edit().putBoolean("ansagen", on).apply();
     }
 
+    boolean autoStart() {
+        return prefs.getBoolean("autostart", false);
+    }
+
+    void setAutoStart(boolean on) {
+        prefs.edit().putBoolean("autostart", on).apply();
+    }
+
     static String formatPace(double secondsPerKm) {
         long s = Math.round(secondsPerKm);
         return String.format(Locale.ROOT, "%d:%02d", s / 60, s % 60);

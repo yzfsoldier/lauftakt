@@ -11,6 +11,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.ServiceInfo;
+import android.media.AudioDeviceCallback;
+import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Environment;
@@ -35,12 +37,21 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
-/** Empfängt die Daten der Uhr, spielt den Takt, sagt Korrekturen an und schreibt alles als CSV. */
+/**
+ * Empfängt die Daten der Uhr, spielt den Takt, sagt Korrekturen an und schreibt alles als CSV.
+ *
+ * Der Dienst kennt zwei Zustände: Aufzeichnung ({@link #running}) und Bereitschaft, in der er
+ * nur auf den Start eines Laufs wartet.
+ */
 public class WatchService extends Service {
     /** Muss mit der id in uhr/manifest.xml übereinstimmen. */
     private static final String WATCH_APP_ID = "42fd7e57e7f450cab9ea7319fb5af5af";
     private static final String TAG = "Lauftakt";
     private static final String CHANNEL = "link";
+
+    static final String ACTION_START = "de.lauftakt.START";
+    static final String ACTION_STANDBY = "de.lauftakt.STANDBY";
+    private static final long RECONNECT_EVERY_MS = 60_000;
 
     /** Zustand für die Anzeige; wird nur auf dem Main-Thread gelesen und geschrieben. */
     static boolean running;
@@ -63,13 +74,23 @@ public class WatchService extends Service {
     private Speaker speaker;
     private PowerManager.WakeLock wakeLock;
     private boolean finishing;
-    private final Runnable finish = this::stopSelf;
+    private boolean greet;
+    /** Stumm, weil Kopfhörer fehlen; endet von selbst, sobald welche verbunden sind. */
+    private boolean mutedWithoutHeadphones;
+    private boolean connected;
+    private final AutoStart autoStart = new AutoStart();
+    private final Runnable finish =
+            () -> endSession("Lauf auf der Uhr beendet, Aufzeichnung gespeichert");
     private PaceController.Cue pendingCue = PaceController.Cue.NONE;
 
     private final Runnable tick = new Runnable() {
         @Override
         public void run() {
             speechReady = speaker.ready();
+            if (greet && speechReady) {
+                greet = false;
+                say("Lauf erkannt. Takt läuft.");
+            }
             long now = SystemClock.elapsedRealtime();
             run.onTick(now);
             if (!run.paused() && !finishing) {
@@ -80,17 +101,43 @@ public class WatchService extends Service {
             main.postDelayed(this, 1000);
         }
     };
+    private final Runnable reconnect = new Runnable() {
+        @Override
+        public void run() {
+            if (!connected) {
+                disconnect();
+                connect();
+            }
+            main.postDelayed(this, RECONNECT_EVERY_MS);
+        }
+    };
     /** Ohne Kopfhörer soll der Takt nicht plötzlich aus dem Lautsprecher kommen. */
     private final BroadcastReceiver headphonesGone = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
-            setMuted(true);
+            if (running && !muted) {
+                muted = true;
+                mutedWithoutHeadphones = true;
+                updatePlayer();
+            }
+        }
+    };
+    private final AudioDeviceCallback headphonesBack = new AudioDeviceCallback() {
+        @Override
+        public void onAudioDevicesAdded(AudioDeviceInfo[] added) {
+            if (running && mutedWithoutHeadphones && headphonesConnected()) {
+                setMuted(false);
+            }
         }
     };
 
+    static boolean alive() {
+        return instance != null;
+    }
+
     /** Übernimmt geändertes Tempo oder geänderte Schrittfrequenz sofort. */
     static void applyPaceSettings() {
-        if (instance != null) {
+        if (running) {
             controller.configure(SystemClock.elapsedRealtime(),
                     instance.settings.targetSpeed(), instance.settings.usualCadence());
             instance.updatePlayer();
@@ -98,15 +145,32 @@ public class WatchService extends Service {
     }
 
     static void applyVolume() {
-        if (instance != null) {
+        if (running) {
             instance.player.setVolume(instance.settings.volume() / 100f);
         }
     }
 
     static void setMuted(boolean value) {
-        muted = value;
-        if (instance != null) {
+        if (running) {
+            muted = value;
+            instance.mutedWithoutHeadphones = false;
             instance.updatePlayer();
+        }
+    }
+
+    /** Stopp von Hand. Bei automatischem Start bleibt der Dienst in Bereitschaft. */
+    static void stopByUser() {
+        if (running) {
+            instance.autoStart.onManualStop();
+            instance.endSession("Gestoppt");
+        }
+    }
+
+    /** Beendet die Bereitschaft; eine laufende Aufzeichnung bleibt bestehen. */
+    static void leaveStandby() {
+        if (instance != null && !running) {
+            status = "Gestoppt";
+            instance.stopSelf();
         }
     }
 
@@ -117,40 +181,109 @@ public class WatchService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (running) {
+        settings = new Settings(this);
+        if (!goForeground()) {
+            stopSelf();
             return START_NOT_STICKY;
         }
-        running = true;
-        status = "Verbinde mit Garmin Connect …";
-        fileName = "";
-        latest = null;
-        stats = new LinkStats();
-        run = new RunTracker();
-
-        startForeground(1, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
-                | ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
-        openCsv();
-        startBeat();
-        connect();
-        return START_NOT_STICKY;
+        if (instance == null) {
+            instance = this;
+            status = "Verbinde mit Garmin Connect …";
+            registerReceiver(headphonesGone, new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
+            getSystemService(AudioManager.class).registerAudioDeviceCallback(headphonesBack, main);
+            connect();
+            main.postDelayed(reconnect, RECONNECT_EVERY_MS);
+        }
+        // Ohne Intent hat Android den Dienst nach einem Abbruch selbst neu gestartet.
+        if (intent != null && ACTION_START.equals(intent.getAction())) {
+            beginSession(false);
+        } else if (!running && !settings.autoStart()) {
+            stopSelf();
+        }
+        return settings.autoStart() ? START_STICKY : START_NOT_STICKY;
     }
 
-    private void startBeat() {
-        settings = new Settings(this);
-        controller = new PaceController(SystemClock.elapsedRealtime(),
-                settings.targetSpeed(), settings.usualCadence());
+    private boolean goForeground() {
+        try {
+            startForeground(1, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+                    | ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+            return true;
+        } catch (RuntimeException e) {
+            // Android kann den Neustart aus dem Hintergrund verbieten.
+            Log.e(TAG, "Vordergrunddienst nicht erlaubt", e);
+            status = "Android hat den Start im Hintergrund verhindert. Bitte App öffnen.";
+            return false;
+        }
+    }
+
+    private void beginSession(boolean automatic) {
+        if (running) {
+            return;
+        }
+        long now = SystemClock.elapsedRealtime();
+        running = true;
+        finishing = false;
+        greet = automatic;
+        fileName = "";
+        latest = null;
         lastCue = "";
-        muted = false;
-        speaker = new Speaker(this);
-        player = new BeatPlayer(controller.beat(), settings.volume() / 100f);
-        instance = this;
-        updatePlayer();
-        player.start();
-        registerReceiver(headphonesGone, new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
+        pendingCue = PaceController.Cue.NONE;
+        stats = new LinkStats();
+        run = new RunTracker();
+        controller = new PaceController(now, settings.targetSpeed(), settings.usualCadence());
+        mutedWithoutHeadphones = automatic && !headphonesConnected();
+        muted = mutedWithoutHeadphones;
+
         wakeLock = getSystemService(PowerManager.class)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "lauftakt:takt");
         wakeLock.acquire(6 * 60 * 60 * 1000L);
+        openCsv();
+        speaker = new Speaker(this);
+        player = new BeatPlayer(controller.beat(), settings.volume() / 100f);
+        updatePlayer();
+        player.start();
         main.post(tick);
+        goForeground();
+    }
+
+    private void endSession(String result) {
+        if (!running) {
+            return;
+        }
+        running = false;
+        main.removeCallbacks(tick);
+        main.removeCallbacks(finish);
+        player.stop();
+        speaker.shutdown();
+        closeCsv();
+        if (wakeLock.isHeld()) {
+            wakeLock.release();
+        }
+        status = result;
+        if (settings.autoStart()) {
+            status += "\nBereit, wartet auf den nächsten Lauf";
+            goForeground();
+        } else {
+            stopSelf();
+        }
+    }
+
+    private boolean headphonesConnected() {
+        for (AudioDeviceInfo device : getSystemService(AudioManager.class)
+                .getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
+            switch (device.getType()) {
+                case AudioDeviceInfo.TYPE_BLUETOOTH_A2DP:
+                case AudioDeviceInfo.TYPE_BLE_HEADSET:
+                case AudioDeviceInfo.TYPE_WIRED_HEADPHONES:
+                case AudioDeviceInfo.TYPE_WIRED_HEADSET:
+                case AudioDeviceInfo.TYPE_USB_HEADSET:
+                case AudioDeviceInfo.TYPE_HEARING_AID:
+                    return true;
+                default:
+                    break;
+            }
+        }
+        return false;
     }
 
     private void updatePlayer() {
@@ -167,11 +300,8 @@ public class WatchService extends Service {
             return;
         }
         finishing = true;
-        lastCue = "Lauf beendet.";
-        if (settings.speech() && !muted) {
-            speaker.say(lastCue);
-        }
-        // Zeit für die Ansage lassen, bevor der Dienst endet.
+        say("Lauf beendet.");
+        // Zeit für die Ansage lassen, bevor die Aufzeichnung endet.
         main.postDelayed(finish, 4000);
     }
 
@@ -188,6 +318,10 @@ public class WatchService extends Service {
             return;
         }
         pendingCue = cue;
+        say(text);
+    }
+
+    private void say(String text) {
         lastCue = text;
         if (settings.speech() && !muted) {
             speaker.say(text);
@@ -204,22 +338,34 @@ public class WatchService extends Service {
 
             @Override
             public void onInitializeError(ConnectIQ.IQSdkErrorStatus error) {
-                main.post(() -> status = "Garmin Connect nicht bereit: " + error.name());
+                main.post(() -> {
+                    connected = false;
+                    status = "Garmin Connect nicht bereit: " + error.name();
+                });
             }
 
             @Override
             public void onSdkShutDown() {
                 main.post(() -> {
-                    if (running) {
-                        status = "Verbindung zu Garmin Connect beendet";
+                    connected = false;
+                    if (instance == WatchService.this) {
+                        status = "Verbindung zu Garmin Connect beendet, wird neu aufgebaut";
                     }
                 });
             }
         });
     }
 
+    private void disconnect() {
+        try {
+            connectIQ.shutdown(this);
+        } catch (Exception e) {
+            Log.w(TAG, "SDK war bereits beendet", e);
+        }
+    }
+
     private void registerDevices() {
-        if (!running) {
+        if (instance != this) {
             return;
         }
         try {
@@ -238,7 +384,8 @@ public class WatchService extends Service {
                 names.append(names.length() > 0 ? ", " : "").append(device.getFriendlyName())
                         .append(" (").append(connectIQ.getDeviceStatus(device)).append(")");
             }
-            status = "Warte auf Daten von " + names;
+            connected = true;
+            status = (running ? "Warte auf Daten von " : "Bereit, wartet auf Lauf mit ") + names;
         } catch (Exception e) {
             Log.e(TAG, "Registrierung fehlgeschlagen", e);
             status = "Fehler: " + e;
@@ -246,7 +393,7 @@ public class WatchService extends Service {
     }
 
     private void onMessage(List<Object> message, ConnectIQ.IQMessageStatus messageStatus, long arrival) {
-        if (!running) {
+        if (instance != this) {
             return;
         }
         if (messageStatus != ConnectIQ.IQMessageStatus.SUCCESS) {
@@ -258,6 +405,13 @@ public class WatchService extends Service {
             Log.w(TAG, "Unbekannte Nachricht: " + message);
             status = "Unbekannte Nachricht: " + message;
             return;
+        }
+        boolean runStarted = autoStart.onSample(arrival, s.seq(), s.timerState());
+        if (!running) {
+            if (!runStarted || !settings.autoStart()) {
+                return;
+            }
+            beginSession(true);
         }
         stats.add(s, arrival);
         latest = s;
@@ -324,40 +478,34 @@ public class WatchService extends Service {
                 new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
         return new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_media_play)
-                .setContentTitle("Lauftakt läuft")
-                .setContentText("Takt und Aufzeichnung aktiv")
+                .setContentTitle(running ? "Lauftakt läuft" : "Lauftakt bereit")
+                .setContentText(running ? "Takt und Aufzeichnung aktiv" : "Startet mit dem Lauf auf der Uhr")
                 .setContentIntent(open)
                 .setOngoing(true)
                 .build();
     }
 
-    @Override
-    public void onDestroy() {
-        running = false;
-        status = finishing ? "Lauf auf der Uhr beendet, Aufzeichnung gespeichert" : "Gestoppt";
-        if (instance == this) {
-            instance = null;
-            main.removeCallbacks(tick);
-            main.removeCallbacks(finish);
-            unregisterReceiver(headphonesGone);
-            player.stop();
-            speaker.shutdown();
-            if (wakeLock.isHeld()) {
-                wakeLock.release();
-            }
+    private void closeCsv() {
+        if (csv == null) {
+            return;
         }
         try {
-            connectIQ.unregisterAllForEvents();
-            connectIQ.shutdown(this);
-        } catch (Exception e) {
-            Log.w(TAG, "SDK war bereits beendet", e);
+            csv.close();
+        } catch (IOException e) {
+            Log.e(TAG, "CSV", e);
         }
-        if (csv != null) {
-            try {
-                csv.close();
-            } catch (IOException e) {
-                Log.e(TAG, "CSV", e);
-            }
+        csv = null;
+    }
+
+    @Override
+    public void onDestroy() {
+        if (instance == this) {
+            endSession("Gestoppt");
+            instance = null;
+            main.removeCallbacks(reconnect);
+            unregisterReceiver(headphonesGone);
+            getSystemService(AudioManager.class).unregisterAudioDeviceCallback(headphonesBack);
+            disconnect();
         }
         super.onDestroy();
     }

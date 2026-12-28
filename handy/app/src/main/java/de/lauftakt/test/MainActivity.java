@@ -7,6 +7,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.os.SystemClock;
 import android.view.Gravity;
 import android.widget.Button;
@@ -84,6 +85,20 @@ public class MainActivity extends Activity {
         speech.setOnCheckedChangeListener((v, checked) -> settings.setSpeech(checked));
         layout.addView(speech);
 
+        CheckBox autoStart = new CheckBox(this);
+        autoStart.setText("Automatisch mit dem Lauf auf der Uhr starten");
+        autoStart.setChecked(settings.autoStart());
+        autoStart.setOnCheckedChangeListener((v, checked) -> {
+            settings.setAutoStart(checked);
+            if (checked) {
+                startService(WatchService.ACTION_STANDBY);
+            } else {
+                WatchService.leaveStandby();
+            }
+            render();
+        });
+        layout.addView(autoStart);
+
         mute = new Button(this);
         mute.setOnClickListener(v -> {
             WatchService.setMuted(!WatchService.muted);
@@ -106,6 +121,10 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         handler.post(refresh);
+        // Nach einem Neustart des Handys genügt es, die App einmal zu öffnen.
+        if (settings.autoStart() && !WatchService.alive()) {
+            startService(WatchService.ACTION_STANDBY);
+        }
     }
 
     @Override
@@ -144,12 +163,16 @@ public class MainActivity extends Activity {
     }
 
     private void toggle() {
-        Intent service = new Intent(this, WatchService.class);
         if (WatchService.running) {
-            stopService(service);
+            WatchService.stopByUser();
         } else {
-            startForegroundService(service);
+            startService(WatchService.ACTION_START);
         }
+        render();
+    }
+
+    private void startService(String action) {
+        startForegroundService(new Intent(this, WatchService.class).setAction(action));
     }
 
     private void render() {
@@ -176,6 +199,11 @@ public class MainActivity extends Activity {
                 sb.append("\nKeine deutsche Sprachausgabe verfügbar");
             }
             sb.append("\n");
+        }
+        if (settings.autoStart() && !getSystemService(PowerManager.class)
+                .isIgnoringBatteryOptimizations(getPackageName())) {
+            sb.append("\nTipp: Für zuverlässiges automatisches Starten in den App-Einstellungen "
+                    + "den Akkuverbrauch auf „Nicht eingeschränkt“ stellen.\n");
         }
         if (s != null) {
             double step = s.stepLengthM();

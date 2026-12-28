@@ -55,9 +55,22 @@ Datenseite das Connect-IQ-Feld „Lauftakt Test“ auswählen.
 - Hältst du die Uhr an, pausieren Takt und Ansagen. Sobald du den Lauf auf der Uhr speicherst
   oder verwirfst, stoppt die Handy-App von selbst. Bricht die Verbindung bei angehaltener
   Uhr ab, stoppt sie nach 60 s.
-- Wird der Kopfhörer getrennt, schaltet sich der Ton stumm.
+- Wird der Kopfhörer getrennt, schaltet sich der Ton stumm und kommt beim erneuten Verbinden
+  zurück.
 
 Die Werte stehen als Konstanten oben in `PaceController.java`.
+
+### Automatisch starten (ab 0.6)
+
+Ist „Automatisch mit dem Lauf auf der Uhr starten“ eingeschaltet, bleibt die App in
+Bereitschaft (Benachrichtigung „Lauftakt bereit“) und beginnt, sobald auf der Uhr ein Lauf
+startet. Danach geht sie zurück in Bereitschaft.
+
+- In den App-Einstellungen des Handys den Akkuverbrauch auf „Nicht eingeschränkt“ stellen.
+- Nach einem Neustart des Handys die App einmal öffnen.
+- Ohne Kopfhörer startet nur die Aufzeichnung; der Takt folgt, sobald welche verbunden sind.
+- Wer während eines Laufs „Stopp“ tippt, bekommt den automatischen Start erst beim nächsten
+  Lauf wieder.
 
 ## Stand (28.12.2026)
 
@@ -66,8 +79,9 @@ Die Werte stehen als Konstanten oben in `PaceController.java`.
 - In 0.3 blieb der Takt nach einer langsamen Phase rund 10 Schläge/min zu hoch hängen. In 0.4
   ist die Regelung umgebaut; mit den Daten dieses Laufs nachgerechnet, aber noch nicht
   beim Laufen getestet.
-- App 0.5 stoppt automatisch mit dem Lauf auf der Uhr (noch nicht am Gerät getestet).
-- **Nächster Schritt:** mit 0.5 laufen und prüfen, ob der Takt beim Tempohalten hilft.
+- App 0.6 startet und stoppt auf Wunsch mit dem Lauf auf der Uhr (noch nicht am Gerät
+  getestet).
+- **Nächster Schritt:** mit 0.6 laufen und prüfen, ob der Takt beim Tempohalten hilft.
 
 Außerhalb dieses Ordners liegen:
 
