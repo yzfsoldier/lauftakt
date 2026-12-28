@@ -38,7 +38,7 @@ Datenseite das Connect-IQ-Feld „Lauftakt Test“ auswählen.
 1. In der Handy-App auf „Start“ tippen.
 2. Auf der Uhr die Lauf-Aktivität öffnen. Das Feld sollte `OK` und eine steigende Zahl zeigen.
 3. 10–15 Minuten laufen, Handy mit ausgeschaltetem Bildschirm in der Hosentasche.
-4. „Stopp“ tippen. Die Messwerte liegen unter `Download/Lauftakt/`.
+4. Lauf auf der Uhr beenden und speichern, die App stoppt dann von selbst. Die Messwerte liegen unter `Download/Lauftakt/`.
 
 ## Metronom (ab Handy-App 0.3)
 
@@ -52,6 +52,9 @@ Datenseite das Connect-IQ-Feld „Lauftakt Test“ auswählen.
 - Ansagen kommen, wenn das Tempo 20 s lang mehr als 3 % zu schnell oder 5 % zu langsam ist,
   höchstens alle 45 s.
 - Der Takt pausiert, wenn 10 s lang nicht gelaufen wird. Fällt die Uhr aus, läuft er weiter.
+- Hältst du die Uhr an, pausieren Takt und Ansagen. Sobald du den Lauf auf der Uhr speicherst
+  oder verwirfst, stoppt die Handy-App von selbst. Bricht die Verbindung bei angehaltener
+  Uhr ab, stoppt sie nach 60 s.
 - Wird der Kopfhörer getrennt, schaltet sich der Ton stumm.
 
 Die Werte stehen als Konstanten oben in `PaceController.java`.
@@ -63,7 +66,8 @@ Die Werte stehen als Konstanten oben in `PaceController.java`.
 - In 0.3 blieb der Takt nach einer langsamen Phase rund 10 Schläge/min zu hoch hängen. In 0.4
   ist die Regelung umgebaut; mit den Daten dieses Laufs nachgerechnet, aber noch nicht
   beim Laufen getestet.
-- **Nächster Schritt:** mit 0.4 laufen und prüfen, ob der Takt beim Tempohalten hilft.
+- App 0.5 stoppt automatisch mit dem Lauf auf der Uhr (noch nicht am Gerät getestet).
+- **Nächster Schritt:** mit 0.5 laufen und prüfen, ob der Takt beim Tempohalten hilft.
 
 Außerhalb dieses Ordners liegen:
 

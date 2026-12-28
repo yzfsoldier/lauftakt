@@ -165,7 +165,8 @@ public class MainActivity extends Activity {
         if (WatchService.running && c != null) {
             double smooth = c.smoothSpeed();
             sb.append(String.format(Locale.GERMANY, "\nTakt: %.0f/min", c.beat()))
-                    .append(WatchService.muted ? " (stumm)" : c.beatOn() ? "" : " (Pause, bis du läufst)")
+                    .append(WatchService.muted ? " (stumm)" : WatchService.run.paused()
+                            ? " (Uhr angehalten)" : c.beatOn() ? "" : " (Pause, bis du läufst)")
                     .append("\nTempo, 20 s geglättet: ")
                     .append(Double.isNaN(smooth) ? "–" : Settings.formatPace(1000 / smooth));
             if (!WatchService.lastCue.isEmpty()) {

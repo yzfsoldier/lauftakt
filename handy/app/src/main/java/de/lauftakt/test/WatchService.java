@@ -52,6 +52,7 @@ public class WatchService extends Service {
     static String lastCue = "";
     static boolean muted;
     static boolean speechReady;
+    static RunTracker run = new RunTracker();
     private static WatchService instance;
 
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -61,13 +62,20 @@ public class WatchService extends Service {
     private BeatPlayer player;
     private Speaker speaker;
     private PowerManager.WakeLock wakeLock;
+    private boolean finishing;
+    private final Runnable finish = this::stopSelf;
     private PaceController.Cue pendingCue = PaceController.Cue.NONE;
 
     private final Runnable tick = new Runnable() {
         @Override
         public void run() {
             speechReady = speaker.ready();
-            announce(controller.onTick(SystemClock.elapsedRealtime()));
+            long now = SystemClock.elapsedRealtime();
+            run.onTick(now);
+            if (!run.paused() && !finishing) {
+                announce(controller.onTick(now));
+            }
+            finishIfEnded();
             updatePlayer();
             main.postDelayed(this, 1000);
         }
@@ -117,6 +125,7 @@ public class WatchService extends Service {
         fileName = "";
         latest = null;
         stats = new LinkStats();
+        run = new RunTracker();
 
         startForeground(1, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
                 | ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
@@ -145,7 +154,25 @@ public class WatchService extends Service {
     }
 
     private void updatePlayer() {
-        player.update(controller.beat(), controller.beatOn() && !muted);
+        player.update(controller.beat(), beatAudible());
+    }
+
+    private boolean beatAudible() {
+        return controller.beatOn() && !muted && !run.paused() && !run.ended();
+    }
+
+    /** Beendet alles, sobald der Lauf auf der Uhr gespeichert oder verworfen wurde. */
+    private void finishIfEnded() {
+        if (!run.ended() || finishing) {
+            return;
+        }
+        finishing = true;
+        lastCue = "Lauf beendet.";
+        if (settings.speech() && !muted) {
+            speaker.say(lastCue);
+        }
+        // Zeit für die Ansage lassen, bevor der Dienst endet.
+        main.postDelayed(finish, 4000);
     }
 
     private void announce(PaceController.Cue cue) {
@@ -235,7 +262,11 @@ public class WatchService extends Service {
         stats.add(s, arrival);
         latest = s;
         status = "Empfange Daten";
-        announce(controller.onSample(arrival, s.speedMmPerS() / 1000.0, s.cadence()));
+        run.onSample(arrival, s.timerState());
+        if (!run.paused() && !run.ended()) {
+            announce(controller.onSample(arrival, s.speedMmPerS() / 1000.0, s.cadence()));
+        }
+        finishIfEnded();
         updatePlayer();
         double smooth = controller.smoothSpeed();
         writeLine(System.currentTimeMillis() + "," + arrival + "," + s.seq() + "," + s.watchTimerMs()
@@ -244,7 +275,7 @@ public class WatchService extends Service {
                 + "," + Math.round(settings.targetSpeed() * 1000)
                 + "," + (Double.isNaN(smooth) ? "" : Math.round(smooth * 1000))
                 + "," + String.format(Locale.ROOT, "%.1f", controller.beat())
-                + "," + (controller.beatOn() && !muted ? 1 : 0)
+                + "," + (beatAudible() ? 1 : 0)
                 + "," + (pendingCue == PaceController.Cue.NONE ? "" : pendingCue));
         pendingCue = PaceController.Cue.NONE;
     }
@@ -303,10 +334,11 @@ public class WatchService extends Service {
     @Override
     public void onDestroy() {
         running = false;
-        status = "Gestoppt";
+        status = finishing ? "Lauf auf der Uhr beendet, Aufzeichnung gespeichert" : "Gestoppt";
         if (instance == this) {
             instance = null;
             main.removeCallbacks(tick);
+            main.removeCallbacks(finish);
             unregisterReceiver(headphonesGone);
             player.stop();
             speaker.shutdown();
