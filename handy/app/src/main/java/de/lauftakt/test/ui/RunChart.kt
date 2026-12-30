@@ -27,6 +27,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import de.lauftakt.test.history.RunPoint
 import de.lauftakt.test.history.RunParser
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -77,6 +78,28 @@ fun AltitudeChart(points: List<RunPoint>) = RunChart(
     "Höhe", remember(points) { points.map { Sample(it.distanceM, it.altitudeM) } }, emptyList(),
     steps = listOf(5, 10, 20, 50, 100, 200, 500), lowOnTop = false, unit = "m",
     hint = "Meter über dem Meer", missing = "kein Messwert", format = Int::toString,
+)
+
+@Composable
+fun ContactChart(points: List<RunPoint>) = RunChart(
+    "Bodenkontaktzeit", remember(points) { points.map { Sample(it.distanceM, it.contactMs) } }, emptyList(),
+    steps = listOf(5, 10, 20, 50), lowOnTop = false, unit = "ms",
+    hint = "Millisekunden je Schritt", missing = "kein Messwert", format = Int::toString,
+)
+
+/** Das Diagramm rechnet mit ganzen Zahlen, deshalb hier in Millimetern. */
+@Composable
+fun OscillationChart(points: List<RunPoint>) = RunChart(
+    "Vertikale Bewegung", remember(points) { points.map { p -> Sample(p.distanceM, p.oscillationCm?.let { it * 10 }) } }, emptyList(),
+    steps = listOf(5, 10, 20, 50), lowOnTop = false, unit = "cm",
+    hint = "Auf und Ab in cm", missing = "kein Messwert", format = { String.format(Locale.GERMANY, "%.1f", it / 10.0) },
+)
+
+@Composable
+fun StepChart(points: List<RunPoint>) = RunChart(
+    "Schrittlänge", remember(points) { points.map { p -> Sample(p.distanceM, p.stepM?.let { it * 100 }) } }, emptyList(),
+    steps = listOf(5, 10, 20, 50), lowOnTop = false, unit = "m",
+    hint = "Meter je Schritt", missing = "kein Messwert", format = { String.format(Locale.GERMANY, "%.2f", it / 100.0) },
 )
 
 /** Linie über die Strecke. Tippen oder Ziehen zeigt den Wert an einer Stelle. */

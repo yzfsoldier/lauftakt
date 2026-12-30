@@ -75,6 +75,10 @@ data class SettingsState(
     val reportServer: String = "",
     val reportKeySet: Boolean = false,
     val goal: String = "",
+    /** Läufe direkt per Bluetooth von der Uhr holen. */
+    val watchFetch: Boolean = false,
+    val watchFetchStatus: String = "",
+    val watchFetchBusy: Boolean = false,
     /** Wetter zu Läufen mit GPS abrufen. */
     val weather: Boolean = true,
     /** Strecken auf einer Karte aus dem Internet zeigen. */
@@ -93,6 +97,8 @@ interface AppActions {
     fun setSpeech(on: Boolean)
     fun setAutoStart(on: Boolean)
     fun openBatterySettings()
+    fun setWatchFetch(on: Boolean)
+    fun fetchFromWatch()
     fun setWeather(on: Boolean)
     fun setMap(on: Boolean)
     /** Null, wenn die Kachel nicht verfügbar ist. */

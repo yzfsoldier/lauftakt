@@ -33,6 +33,10 @@ data class RunRecord(
     val pausedMs: Long,
     /** Schnellste Zeit in Sekunden je Rekordstrecke in Metern, soweit der Lauf lang genug war. */
     val bestTimes: Map<Int, Int>,
+    /** Laufwerte stehen nur in Garmins FIT-Dateien. */
+    val contactMs: Int? = null,
+    val oscillationCm: Float? = null,
+    val stepM: Float? = null,
 ) {
     /** Zwei Läufe können nicht gleichzeitig beginnen. */
     val id: Long get() = startedAtMs
@@ -43,6 +47,7 @@ data class RunRecord(
 data class RunPoint(
     val distanceM: Int, val pace: Float?, val targetPace: Float?, val heartRate: Float?,
     val altitudeM: Float?, val latitude: Double?, val longitude: Double?,
+    val contactMs: Float? = null, val oscillationCm: Float? = null, val stepM: Float? = null,
 )
 
 data class Stretch(

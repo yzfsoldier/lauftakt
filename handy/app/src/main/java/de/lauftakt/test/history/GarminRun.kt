@@ -10,6 +10,7 @@ class GarminRun private constructor(private val rows: List<Row>, private val tot
     private class Row(
         val wallMs: Long, val timerMs: Long, val running: Boolean, val distanceM: Double, val speed: Double,
         val cadence: Int?, val heartRate: Int?, val altitude: Double?, val latitude: Double?, val longitude: Double?, val power: Int?,
+        val contactMs: Double?, val oscillationCm: Double?, val stepM: Double?,
     ) {
         /** Messwerte, die einer Aufzeichnung der App fehlen können. */
         fun extras(): Map<String, String?> = mapOf(
@@ -18,11 +19,16 @@ class GarminRun private constructor(private val rows: List<Row>, private val tot
             "latitude" to longitude?.let { latitude }?.let { String.format(Locale.ROOT, "%.6f", it) },
             "longitude" to latitude?.let { longitude }?.let { String.format(Locale.ROOT, "%.6f", it) },
             "power_w" to power?.toString(),
+            "contact_ms" to contactMs?.let { String.format(Locale.ROOT, "%.1f", it) },
+            "oscillation_cm" to oscillationCm?.let { String.format(Locale.ROOT, "%.2f", it) },
+            "step_m" to stepM?.let { String.format(Locale.ROOT, "%.3f", it) },
         )
     }
 
     val startMs get() = rows.first().wallMs
     val endMs get() = rows.last().wallMs
+    val distanceM get() = rows.last().distanceM
+    val durationMs get() = rows.last().timerMs
 
     fun toCsv(): String {
         val lines = rows.mapIndexed { i, row ->
@@ -37,7 +43,8 @@ class GarminRun private constructor(private val rows: List<Row>, private val tot
     }
 
     /**
-     * Ergänzt in der Aufzeichnung [csv] desselben Laufs, was dort fehlt, und ändert nichts Vorhandenes.
+     * Ergänzt in der Aufzeichnung [csv] desselben Laufs, was dort fehlt, und ändert nichts Vorhandenes:
+     * ganze Spalten sowie Zeilen, die durch Verbindungsabbrüche mitten im Lauf oder am Ende fehlen.
      * Null, wenn es nichts zu ergänzen gibt.
      */
     fun complete(csv: List<String>): String? {
@@ -45,22 +52,26 @@ class GarminRun private constructor(private val rows: List<Row>, private val tot
         val wall = header.indexOf("wall_ms")
         val state = header.indexOf("timer_state")
         if (wall < 0 || state < 0) return null
-        val table = csv.drop(1).map { it.split(',').toMutableList() }
+        val original = csv.drop(1).map { it.split(',').toMutableList() }
+        // Vor den Nachträgen festhalten, welche Messwerte die Aufzeichnung selbst hat.
+        val measured = header.filterIndexed { i, _ -> original.any { !it.getOrNull(i).isNullOrEmpty() && it[i] != "0" } }.toSet()
+        val filled = fillGaps(header, original)
+        val table = filled.first
         // Eine abgebrochene letzte Zeile bleibt, wie sie ist.
         val valid = table.filter { it.size > state && it[wall].toLongOrNull() != null }
         val last = valid.lastOrNull { it[state] == "3" } ?: return null
         val end = last[wall].toLong()
         val columns = header.toMutableList()
-        var changed = false
+        var changed = filled.second
         fun fill(name: String, value: (Long) -> String?) {
+            if (name in measured) return
             val known = columns.indexOf(name)
-            if (known >= 0 && valid.any { !it.getOrNull(known).isNullOrEmpty() && it[known] != "0" }) return
-            val filled = valid.map { value(it[wall].toLong()) }
-            if (filled.all { it == null }) return
+            val values = valid.map { value(it[wall].toLong()) }
+            if (values.all { it == null }) return
             val column = if (known >= 0) known else columns.size.also { columns += name }
             valid.forEachIndexed { i, cells ->
                 while (cells.size <= column) cells += ""
-                cells[column] = filled[i].orEmpty()
+                cells[column] = values[i].orEmpty()
             }
             changed = true
         }
@@ -68,6 +79,59 @@ class GarminRun private constructor(private val rows: List<Row>, private val tot
         for (name in totals.keys) fill(name) { time -> totalsAt(time >= end)[name] }
         if (!changed) return null
         return (listOf(columns) + table).joinToString("\n", postfix = "\n") { it.joinToString(",") }
+    }
+
+    /** Liefert die Zeilen samt Nachträgen und ob es welche gab. */
+    private fun fillGaps(header: List<String>, table: List<MutableList<String>>): Pair<List<MutableList<String>>, Boolean> {
+        val column = header.withIndex().associate { it.value to it.index }
+        fun List<String>.number(name: String) = column[name]?.let(::getOrNull)?.toLongOrNull()
+        val needed = listOf("wall_ms", "arrival_ms", "speed_mm_s", "distance_m", "timer_state")
+        val result = mutableListOf<MutableList<String>>()
+        var changed = false
+        /** Nachträge schließen an [a] an und dürfen [b] nicht überholen; so bleiben Strecke und Zeit gleich. */
+        fun add(a: List<String>, b: List<String>?, missing: List<Row>) {
+            val anchor = at(a.number("wall_ms")!!) ?: return
+            fun limit(value: Long, name: String): Long {
+                val low = a.number(name)!!
+                return value.coerceIn(low, maxOf(low, b?.number(name) ?: Long.MAX_VALUE))
+            }
+            for ((i, row) in missing.withIndex()) {
+                val values = mapOf(
+                    "wall_ms" to row.wallMs,
+                    "arrival_ms" to limit(a.number("arrival_ms")!! + row.wallMs - a.number("wall_ms")!!, "arrival_ms"),
+                    "speed_mm_s" to (row.speed * 1000).roundToInt(), "cadence_raw" to (row.cadence ?: ""),
+                    "distance_m" to limit(a.number("distance_m")!! + (row.distanceM - anchor.distanceM).roundToInt(), "distance_m"),
+                    "timer_state" to if (row.running) 3 else 1,
+                    "timer_ms" to a.number("timer_ms")?.let { limit(it + row.timerMs - anchor.timerMs, "timer_ms") },
+                    "target_mm_s" to a.number("target_mm_s"),
+                ) + row.extras() + if (b == null && i == missing.lastIndex) totals else emptyMap()
+                result += header.map { values[it]?.toString().orEmpty() }.toMutableList()
+            }
+            changed = changed || missing.isNotEmpty()
+        }
+        var last: List<String>? = null
+        for (cells in table) {
+            if (needed.any { cells.number(it) == null }) {
+                result += cells
+                continue
+            }
+            last?.let { a ->
+                val from = a.number("wall_ms")!!
+                val to = cells.number("wall_ms")!!
+                if (to - from > GAP_MS && a.number("timer_state") == 3L) {
+                    val missing = rows.filter { it.wallMs > from + 1000 && it.wallMs < to - 1000 }
+                    // Eine Pause in der Lücke erkennt die Auswertung nur ohne Nachträge richtig.
+                    if (missing.all { it.running }) add(a, cells, missing)
+                }
+            }
+            result += cells
+            last = cells
+        }
+        last?.let { a ->
+            val from = a.number("wall_ms")!!
+            if (endMs - from > END_GAP_MS) rows.filter { it.wallMs > from + 1000 }.takeIf { rest -> rest.any { it.running } }?.let { add(a, null, it) }
+        }
+        return result to changed
     }
 
     /** Die Summen kennt die Datei nur für den ganzen Lauf: vorher 0, am Ende der Endwert. */
@@ -85,10 +149,14 @@ class GarminRun private constructor(private val rows: List<Row>, private val tot
         private val COLUMNS = listOf(
             "wall_ms", "arrival_ms", "seq", "speed_mm_s", "cadence_raw", "distance_m", "timer_state", "heart_rate", "timer_ms",
             "altitude_m", "ascent_m", "descent_m", "latitude", "longitude", "calories", "power_w", "training_effect",
+            "contact_ms", "oscillation_cm", "step_m",
         )
         /** Garmin zählt die Zeit in Sekunden ab dem 31.12.1989. */
         private const val EPOCH_S = 631_065_600L
         private const val MAX_GAP_MS = 5_000L
+        /** Die Uhr sendet jede Sekunde; ab hier gelten Zeilen als verloren. */
+        private const val GAP_MS = 3_000L
+        private const val END_GAP_MS = 10_000L
         private const val DEGREES = 180.0 / 2147483648.0
 
         private const val SESSION = 18
@@ -141,6 +209,9 @@ class GarminRun private constructor(private val rows: List<Row>, private val tot
             return spans
         }
 
+        /** Im Stand meldet die Uhr 0. */
+        private fun FitFile.Message.positive(field: Int, scale: Double) = scaled(field, scale)?.takeIf { it > 0 }
+
         private fun rows(records: List<FitFile.Message>, spans: List<LongRange>): List<Row> {
             val rows = mutableListOf<Row>()
             var i = 0
@@ -162,6 +233,7 @@ class GarminRun private constructor(private val rows: List<Row>, private val tot
                         (at + EPOCH_S) * 1000, timer + (at - span.first) * 1000, true, distanceM, speed,
                         cadence, record.long(3)?.toInt(), record.scaled(78, 5.0, 500.0) ?: record.scaled(2, 5.0, 500.0),
                         record.long(0)?.let { it * DEGREES }, record.long(1)?.let { it * DEGREES }, record.long(7)?.toInt(),
+                        record.positive(41, 10.0), record.positive(39, 100.0), record.positive(85, 10_000.0),
                     )
                     // Die erste Messung kommt oft erst kurz nach dem Start oder dem Ende einer Pause.
                     if (rows.lastOrNull()?.running != true && time > span.first) rows += row(span.first, distance)
@@ -174,7 +246,7 @@ class GarminRun private constructor(private val rows: List<Row>, private val tot
                 rows.lastOrNull()?.takeIf { it.running }?.let {
                     rows += Row(
                         (span.last + EPOCH_S) * 1000, timer, false, distance, 0.0,
-                        null, it.heartRate, it.altitude, it.latitude, it.longitude, null,
+                        null, it.heartRate, it.altitude, it.latitude, it.longitude, null, null, null, null,
                     )
                 }
             }

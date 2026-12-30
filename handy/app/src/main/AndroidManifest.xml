@@ -5,8 +5,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <!-- Voraussetzung für den Diensttyp connectedDevice. Bluetooth selbst läuft über Garmin Connect. -->
+    <!-- Voraussetzung für den Diensttyp connectedDevice. -->
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+    <!-- Um Läufe direkt von der Uhr zu holen; die Live-Daten kommen über Garmin Connect. -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Für das Wetter und für KI-Berichte über den selbst eingetragenen Server. -->
     <uses-permission android:name="android.permission.INTERNET" />

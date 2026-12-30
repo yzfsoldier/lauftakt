@@ -145,7 +145,7 @@ andere im Verlauf; aktuelle Werte stehen unter „Einstellungen“ → „Verbin
   die Uhr. Ab dieser Version (Protokoll 3) werden neue Felder nur noch hinten angehängt und
   unbekannte ignoriert, danach ist die Reihenfolge egal.
 - Exportierte CSV-Dateien und Sicherungen enthalten die Positionen, also auch den Startpunkt.
-- Bodenkontaktzeit und andere Running Dynamics gibt Garmin Datenfeldern nicht frei.
+- Bodenkontaktzeit und andere Running Dynamics gibt Garmin Datenfeldern nicht frei. Sie kommen aus der FIT-Datei.
 
 ## Wetter (ab 0.15)
 
@@ -203,3 +203,24 @@ Außerhalb dieses Ordners liegen:
 - `~/.Garmin/lauftakt_developer_key.der` – Signaturschlüssel für das Datenfeld (sichern!)
 - `~/.android/debug.keystore` – Signaturschlüssel der Handy-App
 - `~/.local/share/lauftakt-tools`, `~/Android/Sdk`, `~/.Garmin/ConnectIQ` – Werkzeuge
+
+## Läufe direkt von der Uhr (ab 0.23)
+
+Unter „Einstellungen“ → „Läufe von der Uhr“ einschalten und „Geräte in der Nähe“ erlauben. Danach
+holt die App gespeicherte Läufe selbst per Bluetooth, ohne Garmin Connect und ohne Internet:
+
+- 15 s nachdem ein Lauf auf der Uhr gespeichert wurde, bei Misserfolg erneut nach 1, 5 und 15 Minuten,
+- wenn die Uhr wieder in Reichweite kommt oder die App geöffnet wird (höchstens alle 30 Minuten),
+- von Hand mit „Jetzt abrufen“.
+
+Geholt werden Läufe ab dem ersten Einschalten und solche, zu denen schon eine Aufzeichnung vorliegt.
+Diese wird ergänzt: Bodenkontaktzeit, vertikale Bewegung, Schrittlänge, fehlende Messwerte und Zeilen,
+die durch Verbindungsabbrüche fehlen. Vorhandene Werte bleiben, wie sie sind. Andere Sportarten werden
+übersprungen. `von_der_uhr.txt` merkt sich Geholtes, gelöschte Läufe kommen also nicht zurück.
+
+- `watch/` enthält das Protokoll, `WatchFetcher.kt` Auswahl und Import, `WatchService` den Zeitplan.
+- Garmin dokumentiert das Protokoll nicht offiziell; es kann sich mit jedem Update der Uhr ändern.
+  Grundlage ist die [Beschreibung von Gadgetbridge](https://gadgetbridge.org/internals/specifics/garmin-protocol/),
+  der Code ist selbst geschrieben. Geprüft am 30.12.2026 mit Forerunner 570, Software 19.28.
+- `WatchSession` lässt nur lesende Befehle zu: nichts löschen, archivieren oder als übertragen markieren.
+- Die Live-Daten für den Takt kommen weiterhin über Garmin Connect.

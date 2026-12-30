@@ -46,7 +46,7 @@ import java.time.LocalDate
 class MainActivity : ComponentActivity(), AppActions {
     private lateinit var settings: Settings
     private lateinit var reader: StateReader
-    private val runs by lazy { RunRepository(contentResolver, RunRepository.directory(this)) }
+    private val runs by lazy { RunRepository.shared(this) }
     private var history: List<RunRecord>? = null
     private val importPicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) changeHistory { recording -> describe(runs.import(uris, recording)) }
@@ -63,6 +63,12 @@ class MainActivity : ComponentActivity(), AppActions {
     private val zipTarget = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         if (uri != null) changeHistory { recording -> "Exportiert: ${count(runs.exportAll(uri, recording))}" }
     }
+    private val bluetoothPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) setWatchFetch(true)
+        else Toast.makeText(this, "Ohne „Geräte in der Nähe“ kommt die App nicht an die Uhr.", Toast.LENGTH_LONG).show()
+    }
+    /** Stand von [WatchFetcher.changes], den der Verlauf schon zeigt. */
+    private var seenChanges = WatchFetcher.changes
     private var state by mutableStateOf(AppState())
     private var openRun: Long? = null
     private var connectionTest: ConnectionTest? = null
@@ -112,6 +118,7 @@ class MainActivity : ComponentActivity(), AppActions {
         if (settings.autoStart() && !WatchService.alive()) {
             startService(WatchService.ACTION_STANDBY)
         }
+        if (settings.watchFetch() && !WatchService.running && WatchFetcher.due()) fetchFromWatch()
     }
 
     override fun startOrStop() {
@@ -150,6 +157,19 @@ class MainActivity : ComponentActivity(), AppActions {
     override fun setAutoStart(on: Boolean) {
         settings.setAutoStart(on)
         if (on) startService(WatchService.ACTION_STANDBY) else WatchService.leaveStandby()
+        refresh()
+    }
+
+    override fun setWatchFetch(on: Boolean) {
+        if (on && !WatchFetcher.permitted(this)) return bluetoothPermission.launch(Manifest.permission.BLUETOOTH_CONNECT)
+        settings.setWatchFetch(on, System.currentTimeMillis())
+        if (on) fetchFromWatch() else WatchFetcher.cancel()
+        refresh()
+    }
+
+    override fun fetchFromWatch() {
+        if (WatchService.running || WatchFetcher.busy) return
+        WatchFetcher.start(this, settings.watchFetchSince()) {}
         refresh()
     }
 
@@ -195,6 +215,10 @@ class MainActivity : ComponentActivity(), AppActions {
     }
 
     private fun refresh() {
+        if (seenChanges != WatchFetcher.changes) {
+            seenChanges = WatchFetcher.changes
+            loadHistory()
+        }
         state = reader.read().copy(history = history, openRun = openRun, connectionTest = connectionTest)
     }
 

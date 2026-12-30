@@ -1,6 +1,7 @@
 package de.lauftakt.test.report
 
 import de.lauftakt.test.history.RunParser
+import de.lauftakt.test.history.RunPoint
 import de.lauftakt.test.history.RunRecord
 import de.lauftakt.test.rating.RunRating
 import de.lauftakt.test.weather.Headwind
@@ -41,6 +42,7 @@ object ReportRequest {
         - Höchstens 2 Vorschläge für den nächsten Lauf, der wichtigste zuerst. Jeder besteht aus einem Satz, ist beim Laufen umsetzbar und mit einem gelieferten Messwert begründet. Was schon gut lief, ist kein Vorschlag. Gibt es nichts zu verbessern, lass die Liste leer.
         - Puls: Enthalten die Daten Pulswerte, ist genau ein Punkt dem Puls gewidmet. Beschreibe, wie er sich im Verhältnis zum Tempo entwickelt, etwa ob er bei gleichem Tempo steigt oder gleich bleibt, und ob er zur angegebenen anstrengung passt. Der Anstieg auf dem ersten Kilometer ist normal und keine Auffälligkeit. Beurteile nicht, ob der Puls zu hoch, zu niedrig oder gesund ist, und nenne keine Trainingszonen.
         - Höhe: Erwähne sie nur, wenn es über mehrere Abschnitte um mindestens 10 m hinauf oder hinab geht und sich Tempo oder Puls dort ändern. Eine flache Strecke ist kein eigener Punkt.
+        - bodenkontaktzeit, vertikale_bewegung und schrittlaenge beschreiben den Laufstil und hängen stark vom Tempo ab. Erwähne sie höchstens in einem Punkt und nur, wenn sich eine davon zwischen erster und zweiter Hälfte deutlich ändert (ab 10 ms, 0,5 cm oder 0,05 m) oder der Lauf bei ähnlichem Tempo so weit von einem früheren abweicht. Beurteile nicht, ob ein Wert gut oder schlecht ist.
         - Die anteile im Zielbereich beziehen sich auf die Laufzeit, nicht auf die Strecke.
         - Das Wetter ist nur Hintergrund. Erwähne es höchstens einmal und nur, wenn es auffällig war, etwa Hitze, Frost, starker Wind oder Regen. Nenne es als mögliche, nie als sichere Erklärung.
         - gegenwind_kmh im verlauf ist geschätzt: positive Werte sind Gegenwind, negative Rückenwind. Erwähne ihn nur, wenn mehrere langsame oder schnelle Abschnitte dazu passen, und höchstens in einem Punkt oder Vorschlag.
@@ -126,6 +128,19 @@ object ReportRequest {
         run.maxHeartRate?.let { o.put("hoechster_puls", "$it Schläge/min") }
         run.ascentM?.let { o.put("anstieg", "$it m") }
         run.descentM?.let { o.put("abstieg", "$it m") }
+        fun running(name: String, all: Float?, unit: String, format: String, value: (RunPoint) -> Float?) {
+            if (all == null) return
+            fun half(second: Boolean) = run.points.filter { (it.distanceM > run.distanceM / 2) == second }
+                .mapNotNull(value).takeIf { it.isNotEmpty() }?.average()
+            fun text(number: Double) = String.format(Locale.GERMANY, format, number)
+            val first = half(false)
+            val second = half(true)
+            o.put(name, "${text(all.toDouble())} $unit" +
+                if (first != null && second != null) " (erste Hälfte ${text(first)}, zweite Hälfte ${text(second)})" else "")
+        }
+        running("bodenkontaktzeit", run.contactMs?.toFloat(), "ms", "%.0f") { it.contactMs }
+        running("vertikale_bewegung", run.oscillationCm, "cm", "%.1f") { it.oscillationCm }
+        running("schrittlaenge", run.stepM, "m", "%.2f") { it.stepM }
         val heights = run.stretches.mapNotNull { it.altitudeM }
         if (heights.isNotEmpty()) o.put("hoehe", "zwischen ${heights.min()} und ${heights.max()} m")
         o.put("pausen", if (run.pauses == 0) "keine" else "${run.pauses}, zusammen ${(run.pausedMs / 1000.0).roundToInt()} s")

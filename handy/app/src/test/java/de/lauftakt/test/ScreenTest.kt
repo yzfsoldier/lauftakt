@@ -17,6 +17,10 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import de.lauftakt.test.history.GarminRun
 import de.lauftakt.test.history.RunParser
 import de.lauftakt.test.history.RunRecord
 import androidx.compose.ui.graphics.ImageBitmap
@@ -63,6 +67,8 @@ class ScreenTest {
         override fun setSpeech(on: Boolean) { calls += "speech $on" }
         override fun setAutoStart(on: Boolean) { calls += "autoStart $on" }
         override fun openBatterySettings() { calls += "battery" }
+        override fun setWatchFetch(on: Boolean) { calls += "watchFetch $on" }
+        override fun fetchFromWatch() { calls += "fetch" }
         override fun loadHistory() { calls += "history" }
         override fun importRuns() { calls += "import" }
         override fun exportRun(run: RunRecord) { calls += "export ${run.id}" }
@@ -275,10 +281,10 @@ class ScreenTest {
         history = listOf(reportRun), settings = SettingsState(reportServer = "https://llm.example/v1", reportKeySet = true),
     )
 
-    private fun openRun(state: AppState) {
+    private fun openRun(state: AppState, distance: String = "3,00 km") {
         show(state, dark = false)
         compose.onNodeWithText("Verlauf").performClick()
-        compose.onNodeWithText("3,00 km").performClick()
+        compose.onNodeWithText(distance).performClick()
     }
 
     @Test fun reportIsHiddenWithoutServer() {
@@ -291,6 +297,36 @@ class ScreenTest {
         compose.onNodeWithText("Server nicht erreichbar.").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Bericht erstellen").performScrollTo().performClick()
         assertEquals("report ${reportRun.id}", calls.last())
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h900dp-xhdpi")
+    fun watchFetchCanBeTurnedOnAndTriggered() {
+        var state by mutableStateOf(idle)
+        compose.setContent { LauftaktTheme(false) { LauftaktApp(state, actions) } }
+        compose.onNodeWithText("Einstellungen").performClick()
+        compose.onNodeWithText("Automatisch abrufen").performScrollTo().performClick()
+        compose.onNodeWithText("Jetzt abrufen").assertDoesNotExist()
+        state = idle.copy(settings = idle.settings.copy(watchFetch = true, watchFetchStatus = "Zuletzt um 14:58: 1 Lauf ergänzt"))
+        compose.onNodeWithText("Jetzt abrufen").performScrollTo().performClick()
+        save("uhr-abruf")
+        state = idle.copy(settings = state.settings.copy(watchFetchBusy = true))
+        compose.onNodeWithText("Jetzt abrufen").assertIsNotEnabled()
+        assertEquals(listOf("watchFetch true", "fetch"), calls)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h2600dp-xhdpi")
+    fun runningFormIsShownWithCharts() {
+        val run = RunParser.parse(GarminRun.read(GarminRunTest.fit(form = true)).toCsv().lineSequence())!!
+        openRun(idle.copy(history = listOf(run)), "1,80 km")
+        compose.onNodeWithText("Bodenkontaktzeit").performScrollTo().assertIsDisplayed()
+        save("laufwerte")
+        compose.onNodeWithText("Vertikal").performClick()
+        compose.onNodeWithText("Auf und Ab in cm").assertExists()
+        save("laufwerte-vertikal")
+        compose.onNodeWithText("Schritt").performClick()
+        compose.onNodeWithText("Meter je Schritt").assertExists()
     }
 
     @Test fun missingWeatherIsExplainedOnlyWithPosition() {
@@ -438,7 +474,7 @@ class ScreenTest {
         compose.onNodeWithText("Neu erstellen").assertExists()
     }
 
-    @Test @Config(qualifiers = "w360dp-h1900dp-xhdpi")
+    @Test @Config(qualifiers = "w360dp-h2300dp-xhdpi")
     fun reportSettingsAcceptOnlyHttps() {
         show(withServer, dark = false)
         compose.onNodeWithText("Einstellungen").performClick()
@@ -457,7 +493,7 @@ class ScreenTest {
         assertEquals("server https://neu.example/v1|test-schluessel|Gleichmäßig laufen", calls.last())
     }
 
-    @Test @Config(qualifiers = "w360dp-h1900dp-xhdpi")
+    @Test @Config(qualifiers = "w360dp-h2300dp-xhdpi")
     fun connectionResultDisappearsAfterEditing() {
         show(withServer.copy(connectionTest = ConnectionTest(true, "Verbindung klappt. Modell: qwen4-35b-a3b-balanced")), dark = false)
         compose.onNodeWithText("Einstellungen").performClick()

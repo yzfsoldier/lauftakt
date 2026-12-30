@@ -53,12 +53,44 @@ class RunRepository(private val resolver: ContentResolver, private val directory
      */
     @Synchronized
     fun import(uris: List<Uri>, recording: String?): ImportResult {
-        val ids = load(recording).mapTo(mutableSetOf()) { it.id }
-        var added = 0
-        var known = 0
+        val tally = Tally(recording)
+        for (uri in uris) {
+            try {
+                BufferedInputStream(open(uri)).use { input ->
+                    if (!isZip(input)) tally.add(input)
+                    else ZipInputStream(input).let { zip ->
+                        while (true) {
+                            val entry = zip.nextEntry ?: break
+                            val rated = RatingStore.runId(entry.name)
+                            if (rated != null) addRating(zip, rated)
+                            else if (!entry.isDirectory) tally.add(zip)
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Import fehlgeschlagen", e)
+                tally.unreadable++
+            }
+        }
+        return tally.result()
+    }
+
+    /** Übernimmt eine FIT-Datei, die direkt von der Uhr kommt. */
+    @Synchronized
+    fun importFit(bytes: ByteArray, recording: String?): ImportResult =
+        Tally(recording).apply { add(bytes.inputStream()) }.result()
+
+    /** Nimmt Dateien einzeln auf und zählt, was daraus wurde. */
+    private inner class Tally(private val recording: String?) {
+        private val ids = load(recording).mapTo(mutableSetOf()) { it.id }
+        private var added = 0
+        private var known = 0
+        private var completed = 0
+        private var otherSports = 0
         var unreadable = 0
-        var completed = 0
-        var otherSports = 0
+
+        fun result() = ImportResult(added, known, unreadable, completed, otherSports)
+
         fun add(input: InputStream) {
             val temp = File(directory, "import.tmp")
             try {
@@ -94,25 +126,6 @@ class RunRepository(private val resolver: ContentResolver, private val directory
                 temp.delete()
             }
         }
-        for (uri in uris) {
-            try {
-                BufferedInputStream(open(uri)).use { input ->
-                    if (!isZip(input)) add(input)
-                    else ZipInputStream(input).let { zip ->
-                        while (true) {
-                            val entry = zip.nextEntry ?: break
-                            val rated = RatingStore.runId(entry.name)
-                            if (rated != null) addRating(zip, rated)
-                            else if (!entry.isDirectory) add(zip)
-                        }
-                    }
-                }
-            } catch (e: Exception) {
-                Log.w(TAG, "Import fehlgeschlagen", e)
-                unreadable++
-            }
-        }
-        return ImportResult(added, known, unreadable, completed, otherSports)
     }
 
     /** Uhr und Handy starten nie auf die Sekunde gleich, deshalb zählt der gemeinsame Zeitraum. */
@@ -122,11 +135,15 @@ class RunRepository(private val resolver: ContentResolver, private val directory
         return shared > minOf(end - record.startedAtMs, run.endMs - run.startMs) / 2
     }
 
-    /** Ersetzt die Aufzeichnung nur, wenn sich an Lauf und Strecke dadurch nichts ändert. */
+    /** Ersetzt die Aufzeichnung nur, wenn es derselbe Lauf bleibt und höchstens das fehlende Ende dazukommt. */
     private fun complete(file: File, record: RunRecord, run: GarminRun, temp: File): Boolean {
         temp.writeText(run.complete(file.readLines()) ?: return false)
         val new = temp.useLines(block = RunParser::parse)
-        if (new == null || new.id != record.id || new.distanceM != record.distanceM || new.durationMs != record.durationMs) {
+        fun plausible(new: Long, old: Long, garmin: Long) = new in old..maxOf(old, garmin + garmin / 50)
+        if (new == null || new.id != record.id ||
+            !plausible(new.distanceM.toLong(), record.distanceM.toLong(), run.distanceM.toLong()) ||
+            !plausible(new.durationMs, record.durationMs, run.durationMs)
+        ) {
             throw IOException("Ergänzen würde ${file.name} verändern")
         }
         moveInto(temp, file.name)
@@ -279,6 +296,13 @@ class RunRepository(private val resolver: ContentResolver, private val directory
 
         @JvmStatic
         fun directory(context: Context) = File(context.filesDir, "laeufe")
+
+        @Volatile private var shared: RunRepository? = null
+
+        /** Gemeinsam für Oberfläche und Abruf im Hintergrund, damit sie sich nicht in die Quere kommen. */
+        fun shared(context: Context): RunRepository = shared ?: synchronized(this) {
+            shared ?: RunRepository(context.applicationContext.contentResolver, directory(context)).also { shared = it }
+        }
 
         fun exportName(run: RunRecord): String =
             "lauftakt_${Instant.ofEpochMilli(run.startedAtMs).atZone(ZoneId.systemDefault()).format(NAME)}.csv"

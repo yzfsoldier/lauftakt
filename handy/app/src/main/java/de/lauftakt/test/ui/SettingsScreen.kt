@@ -47,6 +47,18 @@ fun SettingsScreen(state: AppState, actions: AppActions, modifier: Modifier = Mo
             }
         }
         Panel {
+            Text("Läufe von der Uhr", style = MaterialTheme.typography.titleMedium)
+            SwitchRow(
+                "Automatisch abrufen",
+                "Holt gespeicherte Läufe direkt per Bluetooth, auch solche ohne Handy. Ergänzt Laufwerte wie die Bodenkontaktzeit und schließt Lücken.",
+                settings.watchFetch, actions::setWatchFetch,
+            )
+            if (settings.watchFetch) {
+                Label(settings.watchFetchStatus)
+                FilledTonalButton(actions::fetchFromWatch, enabled = !settings.watchFetchBusy && state.run == null) { Text("Jetzt abrufen") }
+            }
+        }
+        Panel {
             Text("Takt und Ansagen", style = MaterialTheme.typography.titleMedium)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Lautstärke des Takts", style = MaterialTheme.typography.bodyLarge)

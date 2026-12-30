@@ -25,7 +25,7 @@ object RunParser {
         val distance: Int, val target: Double?, val heartRate: Int?, val segment: Int,
         val timer: Long?, val altitude: Double?, val ascent: Int?, val descent: Int?,
         val latitude: Double?, val longitude: Double?, val calories: Int?, val power: Int?, val effect: Double?,
-        val beat: Double?, val cue: String,
+        val beat: Double?, val cue: String, val contact: Double?, val oscillation: Double?, val step: Double?,
     )
 
     /** Liefert null, wenn die Datei keinen Lauf enthält. */
@@ -90,8 +90,14 @@ object RunParser {
             pauses = gaps.size,
             pausedMs = gaps.sum(),
             bestTimes = bestTimes(rows, covered),
+            contactMs = mean(rows) { it.contact }?.roundToInt(),
+            oscillationCm = mean(rows) { it.oscillation }?.toFloat(),
+            stepM = mean(rows) { it.step }?.toFloat(),
         )
     }
+
+    private fun mean(rows: List<Row>, value: (Row) -> Double?): Double? =
+        rows.mapNotNull(value).takeIf { it.isNotEmpty() }?.average()
 
     private fun readRows(lines: Sequence<String>): List<Row> {
         val rows = mutableListOf<Row>()
@@ -130,6 +136,7 @@ object RunParser {
                 decimal("latitude"), decimal("longitude"), number("calories")?.toInt(), number("power_w")?.toInt(),
                 decimal("training_effect"),
                 decimal("beat")?.takeIf { it > 0 && number("beat_on") == 1L }, columns["cue"]?.let(cells::getOrNull).orEmpty(),
+                decimal("contact_ms"), decimal("oscillation_cm"), decimal("step_m"),
             )
         }
         return rows
@@ -161,7 +168,8 @@ object RunParser {
                 rows[i].target?.let { (1000 / it).toFloat() },
                 if (pulse.isEmpty()) null else pulse.average().toFloat(),
                 if (altitude.isEmpty()) null else altitude.average().toFloat(),
-                rows[i].latitude, rows[i].longitude,
+                rows[i].latitude, rows[i].longitude, mean(window) { it.contact }?.toFloat(),
+                mean(window) { it.oscillation }?.toFloat(), mean(window) { it.step }?.toFloat(),
             )
         }
         return points

@@ -198,6 +198,7 @@ private fun RunDetails(
                 HeartRateChart(run.points)
             }
         }
+        RunningForm(run)
         if (run.points.any { it.altitudeM != null }) {
             Panel {
                 Text("Höhenprofil", style = MaterialTheme.typography.titleMedium)

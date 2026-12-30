@@ -63,6 +63,24 @@ final class Settings {
         prefs.edit().putBoolean("autostart", on).apply();
     }
 
+    /** Läufe nach dem Speichern direkt per Bluetooth von der Uhr holen. */
+    boolean watchFetch() {
+        return prefs.getBoolean("uhr_abruf", false);
+    }
+
+    /** Merkt sich beim ersten Einschalten den Zeitpunkt; Älteres bleibt auf der Uhr. */
+    void setWatchFetch(boolean on, long nowMs) {
+        SharedPreferences.Editor edit = prefs.edit().putBoolean("uhr_abruf", on);
+        if (on && watchFetchSince() == 0) {
+            edit.putLong("uhr_abruf_seit", nowMs);
+        }
+        edit.apply();
+    }
+
+    long watchFetchSince() {
+        return prefs.getLong("uhr_abruf_seit", 0);
+    }
+
     boolean weather() {
         return prefs.getBoolean("wetter", true);
     }
