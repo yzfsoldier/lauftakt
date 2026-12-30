@@ -1,0 +1,59 @@
+package de.lauftakt.test.ui
+
+/** Alles, was die Oberfläche anzeigt. Sie kennt weder den Dienst noch das Garmin-SDK. */
+data class AppState(
+    val phase: Phase = Phase.OFF,
+    /** Ausführliche Meldung zur Verbindung, etwa von Garmin Connect. */
+    val status: String = "",
+    val targetPaceSeconds: Int = 360,
+    /** null, solange keine Aufzeichnung läuft. */
+    val run: RunState? = null,
+    val settings: SettingsState = SettingsState(),
+    val lastFile: String = "",
+    val diagnostics: List<Pair<String, String>> = emptyList(),
+    val lastCrash: String = "",
+    val version: String = "",
+)
+
+enum class Phase(val label: String) {
+    OFF("Aus"),
+    STANDBY("Bereit"),
+    WAITING("Warte auf Uhr"),
+    RUNNING("Läuft"),
+    PAUSED("Pause"),
+}
+
+data class RunState(
+    /** Geglättetes Tempo; null im Stand oder ohne Daten. */
+    val paceSeconds: Int? = null,
+    /** Abweichung vom Zieltempo als Anteil, positiv = zu schnell. */
+    val deviation: Float? = null,
+    val beat: Int = 0,
+    val beatNote: String = "",
+    val cadence: Int? = null,
+    val stepLengthM: Double? = null,
+    val distanceM: Int? = null,
+    val lastCue: String = "",
+    val muted: Boolean = false,
+    val speechMissing: Boolean = false,
+)
+
+data class SettingsState(
+    val usualCadence: Int = 164,
+    val volume: Int = 50,
+    val speech: Boolean = true,
+    val autoStart: Boolean = false,
+    val batteryRestricted: Boolean = false,
+)
+
+/** Alles, was die Oberfläche auslösen kann. */
+interface AppActions {
+    fun startOrStop()
+    fun toggleMute()
+    fun changePace(steps: Int)
+    fun changeCadence(steps: Int)
+    fun setVolume(value: Int)
+    fun setSpeech(on: Boolean)
+    fun setAutoStart(on: Boolean)
+    fun openBatterySettings()
+}

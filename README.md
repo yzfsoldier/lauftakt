@@ -4,7 +4,7 @@ Adaptives Lauf-Metronom: Die Forerunner 570 sendet Tempo und Schrittfrequenz liv
 das Handy spielt den passenden Takt über die Musik.
 
 - `uhr/` – Connect-IQ-Datenfeld (Monkey C)
-- `handy/` – Android-App (Java)
+- `handy/` – Android-App: Dienst und Regelung in Java, Oberfläche in Kotlin mit Jetpack Compose
 
 ## 1. Garmin-SDK laden (einmalig)
 
@@ -62,7 +62,7 @@ Die Werte stehen als Konstanten oben in `PaceController.java`.
 
 ### Automatisch starten (ab 0.6)
 
-Ist „Automatisch mit dem Lauf auf der Uhr starten“ eingeschaltet, bleibt die App in
+Ist unter „Einstellungen“ „Mit dem Lauf starten“ eingeschaltet, bleibt die App in
 Bereitschaft (Benachrichtigung „Lauftakt bereit“) und beginnt, sobald auf der Uhr ein Lauf
 startet. Danach geht sie zurück in Bereitschaft.
 
@@ -71,6 +71,16 @@ startet. Danach geht sie zurück in Bereitschaft.
 - Ohne Kopfhörer startet nur die Aufzeichnung; der Takt folgt, sobald welche verbunden sind.
 - Wer während eines Laufs „Stopp“ tippt, bekommt den automatischen Start erst beim nächsten
   Lauf wieder.
+
+## Oberfläche erweitern (ab 0.8)
+
+- `ui/` enthält nur Darstellung. Sie bekommt einen `AppState` und meldet Eingaben über
+  `AppActions`; Dienst und Garmin-SDK kennt sie nicht. `StateReader.kt` übersetzt dazwischen.
+- Neuer Bereich in der unteren Leiste: Eintrag in `Section` (`LauftaktApp.kt`) und eigener
+  Bildschirm. `Panel`, `Metric`, `Stepper` und `SwitchRow` sind die gemeinsamen Bausteine.
+- Farben stehen in `Theme.kt`, hell und dunkel folgen der Handy-Einstellung.
+- `./gradlew testDebugUnitTest` bedient die Bildschirme und legt Bilder unter
+  `handy/app/build/screens` ab.
 
 ## Stand (30.12.2026)
 

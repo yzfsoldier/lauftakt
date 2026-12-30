@@ -1,0 +1,92 @@
+package de.lauftakt.test
+
+import android.content.Context
+import android.os.PowerManager
+import android.os.SystemClock
+import de.lauftakt.test.ui.AppState
+import de.lauftakt.test.ui.Phase
+import de.lauftakt.test.ui.RunState
+import de.lauftakt.test.ui.SettingsState
+import java.util.Locale
+import kotlin.math.roundToInt
+
+/** Übersetzt den Zustand des Dienstes und die Einstellungen in das, was die Oberfläche anzeigt. */
+internal class StateReader(private val context: Context, private val settings: Settings) {
+    private val lastCrash = CrashLog.take(context)
+
+    fun read(): AppState {
+        val now = SystemClock.elapsedRealtime()
+        return AppState(
+            phase = phase(now),
+            status = WatchService.status,
+            targetPaceSeconds = settings.paceSeconds(),
+            run = if (WatchService.running) run() else null,
+            settings = SettingsState(
+                usualCadence = settings.usualCadence(),
+                volume = settings.volume(),
+                speech = settings.speech(),
+                autoStart = settings.autoStart(),
+                batteryRestricted = !context.getSystemService(PowerManager::class.java)
+                    .isIgnoringBatteryOptimizations(context.packageName),
+            ),
+            lastFile = WatchService.fileName,
+            diagnostics = diagnostics(now),
+            lastCrash = lastCrash,
+            version = BuildConfig.VERSION_NAME,
+        )
+    }
+
+    private fun phase(now: Long): Phase {
+        val lastArrival = WatchService.stats.lastArrivalMs
+        return when {
+            !WatchService.running -> if (WatchService.alive()) Phase.STANDBY else Phase.OFF
+            lastArrival < 0 || now - lastArrival > STALE_MS -> Phase.WAITING
+            WatchService.run.paused() -> Phase.PAUSED
+            else -> Phase.RUNNING
+        }
+    }
+
+    private fun run(): RunState {
+        val controller = WatchService.controller
+        val sample = WatchService.latest
+        val speed = controller.smoothSpeed().takeIf { it > MIN_SPEED }
+        return RunState(
+            paceSeconds = speed?.let { (1000 / it).roundToInt() },
+            deviation = speed?.let { (it / settings.targetSpeed() - 1).toFloat() },
+            beat = controller.beat().roundToInt(),
+            beatNote = when {
+                WatchService.muted -> " (stumm)"
+                WatchService.run.paused() || !controller.beatOn() -> " (Pause)"
+                else -> ""
+            },
+            cadence = sample?.cadence()?.takeIf { it >= 0 },
+            stepLengthM = sample?.stepLengthM()?.takeUnless { it.isNaN() },
+            distanceM = sample?.distanceM()?.takeIf { it >= 0 },
+            lastCue = WatchService.lastCue,
+            muted = WatchService.muted,
+            speechMissing = !WatchService.speechReady,
+        )
+    }
+
+    private fun diagnostics(now: Long): List<Pair<String, String>> {
+        val sample = WatchService.latest ?: return emptyList()
+        val stats = WatchService.stats
+        return listOf(
+            "Letzte Nachricht vor" to String.format(Locale.GERMANY, "%.1f s", (now - stats.lastArrivalMs) / 1000.0),
+            "Aktuelles Tempo der Uhr" to "${sample.pace()} min/km",
+            "Empfangen" to "${stats.received}",
+            "Verloren" to "${stats.lost}",
+            "Größte Lücke" to "${stats.maxGapMs} ms",
+            "Zusatzverzögerung" to "${stats.extraDelayMs} ms (max. ${stats.maxExtraDelayMs})",
+            "Bestätigung an Uhr nach" to "${sample.lastAckMs()} ms",
+            "Sendefehler" to "${sample.errors()}",
+            "Übersprungene Sekunden" to "${sample.skipped()}",
+        )
+    }
+
+    private companion object {
+        const val STALE_MS = 10_000L
+        /** Darunter (langsamer als etwa 33 min/km) gilt es als Stand. */
+        const val MIN_SPEED = 0.5
+    }
+}

@@ -1,0 +1,52 @@
+package de.lauftakt.test.ui
+
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import de.lauftakt.test.R
+
+/**
+ * Hauptbereiche der App. Ein neuer Bereich (Verlauf, Auswertung, weitere Sportarten …) braucht
+ * hier einen Eintrag und unten im `when` seinen Bildschirm.
+ */
+enum class Section(val title: String, @DrawableRes val icon: Int) {
+    RUN("Lauf", R.drawable.ic_run),
+    SETTINGS("Einstellungen", R.drawable.ic_tune),
+}
+
+@Composable
+fun LauftaktApp(state: AppState, actions: AppActions) {
+    var section by rememberSaveable { mutableStateOf(Section.RUN) }
+    Scaffold(
+        bottomBar = {
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+                Section.entries.forEach {
+                    NavigationBarItem(
+                        selected = it == section,
+                        onClick = { section = it },
+                        icon = { Icon(painterResource(it.icon), null) },
+                        label = { Text(it.title) },
+                    )
+                }
+            }
+        },
+    ) { inset ->
+        val modifier = Modifier.padding(inset)
+        when (section) {
+            Section.RUN -> RunScreen(state, actions, modifier)
+            Section.SETTINGS -> SettingsScreen(state, actions, modifier)
+        }
+    }
+}

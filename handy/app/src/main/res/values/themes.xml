@@ -1,0 +1,8 @@
+<resources>
+    <!-- Nur für den Moment vor dem ersten Bild; alles Weitere regelt ui/Theme.kt. -->
+    <style name="Theme.Lauftakt" parent="@android:style/Theme.DeviceDefault.DayNight">
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowBackground">@color/window</item>
+    </style>
+</resources>

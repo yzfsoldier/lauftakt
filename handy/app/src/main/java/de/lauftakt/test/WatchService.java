@@ -382,7 +382,7 @@ public class WatchService extends Service {
                             main.post(() -> onMessage(message, messageStatus, arrival));
                         });
                 names.append(names.length() > 0 ? ", " : "").append(device.getFriendlyName())
-                        .append(" (").append(connectIQ.getDeviceStatus(device)).append(")");
+                        .append(" (").append(describe(connectIQ.getDeviceStatus(device))).append(")");
             }
             connected = true;
             status = (running ? "Warte auf Daten von " : "Bereit, wartet auf Lauf mit ") + names;
@@ -390,6 +390,15 @@ public class WatchService extends Service {
             Log.e(TAG, "Registrierung fehlgeschlagen", e);
             status = "Fehler: " + e;
         }
+    }
+
+    private static String describe(IQDevice.IQDeviceStatus deviceStatus) {
+        return switch (deviceStatus) {
+            case CONNECTED -> "verbunden";
+            case NOT_CONNECTED -> "nicht verbunden";
+            case NOT_PAIRED -> "nicht gekoppelt";
+            default -> "Status unbekannt";
+        };
     }
 
     private void onMessage(List<Object> message, ConnectIQ.IQMessageStatus messageStatus, long arrival) {
@@ -477,7 +486,7 @@ public class WatchService extends Service {
         PendingIntent open = PendingIntent.getActivity(this, 0,
                 new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
         return new Notification.Builder(this, CHANNEL)
-                .setSmallIcon(android.R.drawable.ic_media_play)
+                .setSmallIcon(R.drawable.ic_run)
                 .setContentTitle(running ? "Lauftakt läuft" : "Lauftakt bereit")
                 .setContentText(running ? "Takt und Aufzeichnung aktiv" : "Startet mit dem Lauf auf der Uhr")
                 .setContentIntent(open)
