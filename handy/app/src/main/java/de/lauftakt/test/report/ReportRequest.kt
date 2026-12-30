@@ -1,0 +1,138 @@
+package de.lauftakt.test.report
+
+import de.lauftakt.test.history.RunParser
+import de.lauftakt.test.history.RunRecord
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/**
+ * Baut die Anfrage an das Sprachmodell. Gerechnet wird hier, das Modell soll nur deuten und
+ * formulieren. GPS-Positionen gehören nicht in die Anfrage.
+ */
+object ReportRequest {
+    private val DATE = DateTimeFormatter.ofPattern("d. MMMM yyyy", Locale.GERMANY)
+
+    // Mit Qwen4-35B-A3B an echten Läufen erprobt; Änderungen dort erneut prüfen.
+    private val RULES = """
+        Du wertest Läufe aus und schreibst auf Deutsch, per Du, sachlich und freundlich.
+
+        Regeln:
+        - Steht unter ziel_des_laeufers ein Ziel, richte Bericht und Vorschläge danach aus. Ist es leer, unterstelle keines und beschreibe den Lauf neutral. Das Zieltempo ist nur die Einstellung für diesen einen Lauf.
+        - Der verlauf zeigt den aktuellen Lauf in Abschnitten von 100 m. Suche darin nach Mustern, etwa Tempowechsel oder die Reaktion auf Ansagen. Takt ist der Metronomschlag, den die App vorgibt.
+        - Verwende ausschließlich die gelieferten Zahlen. Rechne nichts selbst aus und erfinde keine Werte.
+        - Was nicht in den Daten steht (etwa Wetter, Befinden oder ein fehlender Puls), erwähnst du nicht und vermutest du nicht.
+        - Eine kleinere Minutenzahl pro Kilometer bedeutet schneller. Schreibe „schneller als“ oder „langsamer als“, nie „unter“ oder „über“ einem Tempo.
+        - Wörter wie „durchgehend“, „stabil“ oder „ab Meter X“ nur, wenn wirklich jeder Abschnitt dazu passt.
+        - Nicht deuten: die ersten 100 m (Anlaufen aus dem Stand), einzelne Ausreißer von nur einem Abschnitt und Unterschiede der Schrittfrequenz von weniger als 4 Schritten/min.
+        - Der Bericht hat höchstens 4 kurze Sätze und höchstens 6 Zahlen. Nenne nur das Wichtigste: Gesamteindruck, die auffälligste Stelle im Verlauf und, falls ein früherer Lauf dabei ist, die wichtigste Veränderung.
+        - Einfache, natürliche Alltagssprache. Es wird gelaufen, nie gefahren.
+        - Höchstens 2 Vorschläge für den nächsten Lauf, der wichtigste zuerst. Jeder besteht aus einem Satz, ist beim Laufen umsetzbar und mit einem gelieferten Messwert begründet. Was schon gut lief, ist kein Vorschlag. Gibt es nichts zu verbessern, lass die Liste leer.
+        - Keine medizinischen Aussagen.
+    """.trimIndent()
+
+    private const val SCHEMA = """{"type":"object","additionalProperties":false,"required":["bericht","vorschlaege"],
+        "properties":{"bericht":{"type":"string"},"vorschlaege":{"type":"array","maxItems":2,"items":{"type":"object",
+        "additionalProperties":false,"required":["vorschlag","begruendung"],
+        "properties":{"vorschlag":{"type":"string"},"begruendung":{"type":"string"}}}}}}"""
+
+    /** Kennzahlen und Verlauf als JSON-Text, so wie das Modell sie sieht. */
+    fun data(run: RunRecord, previous: RunRecord?, goal: String): String = JSONObject()
+        .put("ziel_des_laeufers", goal)
+        .put("zielbereich", "bis zu ${(RunParser.TOLERANCE * 100).roundToInt()} % schneller oder langsamer als das Zieltempo")
+        .put("aktueller_lauf", summary(run))
+        .put("verlauf", JSONArray(course(run)))
+        .put("fruehere_laeufe", JSONArray(listOfNotNull(previous?.let(::summary))))
+        .toString(1)
+        .replace("\\/", "/") // unnötige Maskierung, die nur Token kostet
+
+    fun build(model: String, data: String): String = JSONObject()
+        .put("model", model)
+        .put(
+            "messages",
+            JSONArray()
+                .put(JSONObject().put("role", "system").put("content", RULES))
+                .put(JSONObject().put("role", "user").put("content", "Werte den aktuellen Lauf aus.\n\n$data")),
+        )
+        .put("temperature", 0.3)
+        .put("max_tokens", 8000)
+        .put("reasoning_effort", "medium")
+        .put("stream", false)
+        .put(
+            "response_format",
+            JSONObject().put("type", "json_schema").put(
+                "json_schema",
+                JSONObject().put("name", "laufbericht").put("strict", true).put("schema", JSONObject(SCHEMA)),
+            ),
+        )
+        .toString()
+
+    private fun summary(run: RunRecord): JSONObject {
+        val target = run.targetPaceSeconds
+        fun rated(pace: Int) = if (target == null) null else relation(pace, target)
+        val o = JSONObject()
+            .put("datum", Instant.ofEpochMilli(run.startedAtMs).atZone(ZoneId.systemDefault()).format(DATE))
+            .put("distanz", String.format(Locale.GERMANY, "%.2f km", run.distanceM / 1000.0))
+            .put("laufzeit", "${minutes((run.durationMs / 1000.0).roundToInt())} min")
+        if (target != null) o.put("zieltempo", pace(target))
+        o.put("tempo_im_schnitt", pace(run.paceSeconds) + (rated(run.paceSeconds)?.let { " ($it)" } ?: ""))
+        if (run.onTarget != null && run.tooFast != null) {
+            val good = (run.onTarget * 100).roundToInt()
+            val fast = (run.tooFast * 100).roundToInt()
+            o.put("anteil_im_zielbereich", "$good %")
+            o.put("anteil_zu_schnell", "$fast %")
+            o.put("anteil_zu_langsam", "${(100 - good - fast).coerceAtLeast(0)} %")
+        }
+        val kilometers = run.splits.filter { it.label.toIntOrNull() != null }.map { split ->
+            "Kilometer ${split.label}: ${pace(split.paceSeconds)}" + (rated(split.paceSeconds)?.let { ", $it" } ?: "")
+        }
+        o.put("kilometer", JSONArray(kilometers))
+        o.put("tempo_erste_haelfte", pace(run.firstHalfPace))
+        o.put("tempo_zweite_haelfte", pace(run.secondHalfPace))
+        run.cadence?.let { o.put("schrittfrequenz", "$it Schritte/min") }
+        run.heartRate?.let { o.put("puls_im_schnitt", "$it Schläge/min") }
+        run.maxHeartRate?.let { o.put("hoechster_puls", "$it Schläge/min") }
+        run.ascentM?.let { o.put("anstieg", "$it m") }
+        run.descentM?.let { o.put("abstieg", "$it m") }
+        o.put("pausen", if (run.pauses == 0) "keine" else "${run.pauses}, zusammen ${(run.pausedMs / 1000.0).roundToInt()} s")
+        return o
+    }
+
+    private fun course(run: RunRecord): List<String> {
+        val pulse = run.stretches.any { it.heartRate != null }
+        val altitude = run.stretches.any { it.altitudeM != null }
+        fun line(vararg cells: Pair<Boolean, Any?>) =
+            cells.filter { it.first }.joinToString(";") { it.second?.toString() ?: "" }
+        val head = line(
+            true to "bis_meter", true to "tempo_min_pro_km", true to "schritte_pro_min", true to "takt_pro_min",
+            pulse to "puls_pro_min", altitude to "hoehe_m", true to "ansage",
+        )
+        return listOf(head) + run.stretches.map {
+            line(
+                true to it.untilM, true to minutes(it.paceSeconds), true to it.cadence, true to it.beat,
+                pulse to it.heartRate, altitude to it.altitudeM, true to it.cues.joinToString("+", transform = ::cueName),
+            )
+        }
+    }
+
+    private fun cueName(cue: String) = when (cue) {
+        "FOLLOW_BEAT", "SHORTER_STEPS" -> "langsamer"
+        "FASTER" -> "schneller"
+        "ON_TARGET" -> "Tempo passt"
+        "NO_DATA" -> "keine Daten"
+        else -> cue
+    }
+
+    private fun relation(pace: Int, target: Int): String {
+        val d = pace - target
+        return if (d == 0) "genau im Ziel" else "${abs(d)} s pro km ${if (d > 0) "langsamer" else "schneller"} als das Ziel"
+    }
+
+    private fun minutes(seconds: Int) = String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60)
+    private fun pace(seconds: Int) = "${minutes(seconds)} min/km"
+}

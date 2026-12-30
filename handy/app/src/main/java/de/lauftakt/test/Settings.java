@@ -63,6 +63,28 @@ final class Settings {
         prefs.edit().putBoolean("autostart", on).apply();
     }
 
+    /** Adresse des Servers für KI-Berichte, leer wenn nicht eingerichtet. */
+    String reportServer() {
+        return prefs.getString("bericht_server", "");
+    }
+
+    String reportKey() {
+        return prefs.getString("bericht_schluessel", "");
+    }
+
+    /** Ziel des Läufers in eigenen Worten. */
+    String goal() {
+        return prefs.getString("ziel", "");
+    }
+
+    /** Ein leerer Schlüssel lässt den alten stehen, aber nur solange die Adresse gleich bleibt. */
+    void saveReport(String server, String key, String goal) {
+        String kept = server.equals(reportServer()) ? reportKey() : "";
+        prefs.edit().putString("bericht_server", server)
+                .putString("bericht_schluessel", key.isEmpty() ? kept : key)
+                .putString("ziel", goal).apply();
+    }
+
     static String formatPace(double secondsPerKm) {
         long s = Math.round(secondsPerKm);
         return String.format(Locale.ROOT, "%d:%02d", s / 60, s % 60);

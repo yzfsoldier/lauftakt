@@ -52,11 +52,17 @@ fun HistoryScreen(state: AppState, actions: AppActions, modifier: Modifier = Mod
     var selected by rememberSaveable { mutableStateOf<Long?>(null) }
     // Beim Öffnen und sobald eine Aufzeichnung beginnt oder endet.
     LaunchedEffect(state.run == null) { actions.loadHistory() }
+    LaunchedEffect(state.openRun) {
+        if (state.openRun != null) {
+            selected = state.openRun
+            actions.runOpened()
+        }
+    }
     val record = state.history?.find { it.id == selected }
     if (record != null) {
         BackHandler { selected = null }
         RunDetails(
-            record, onBack = { selected = null }, onExport = { actions.exportRun(record) },
+            record, state, onReport = { actions.createReport(record) }, onBack = { selected = null }, onExport = { actions.exportRun(record) },
             onDelete = {
                 selected = null
                 actions.deleteRun(record.id)
@@ -131,7 +137,8 @@ private fun RunRow(run: RunRecord, onClick: () -> Unit) {
 
 @Composable
 private fun RunDetails(
-    run: RunRecord, onBack: () -> Unit, onExport: () -> Unit, onDelete: () -> Unit, modifier: Modifier,
+    run: RunRecord, state: AppState, onReport: () -> Unit, onBack: () -> Unit, onExport: () -> Unit,
+    onDelete: () -> Unit, modifier: Modifier,
 ) {
     var confirming by rememberSaveable { mutableStateOf(false) }
     if (confirming) DeleteDialog(run, onDelete) { confirming = false }
@@ -158,6 +165,7 @@ private fun RunDetails(
                 Metric("Anstieg", run.ascentM?.toString() ?: "–", "m", Modifier.weight(1f))
             }
         }
+        ReportPanel(run.id, state, onReport)
         Panel {
             Text("Tempoverlauf", style = MaterialTheme.typography.titleMedium)
             PaceChart(run.points)

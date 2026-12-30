@@ -1,6 +1,7 @@
 package de.lauftakt.test.ui
 
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -9,6 +10,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -30,6 +32,7 @@ enum class Section(val title: String, @DrawableRes val icon: Int) {
 @Composable
 fun LauftaktApp(state: AppState, actions: AppActions) {
     var section by rememberSaveable { mutableStateOf(Section.RUN) }
+    LaunchedEffect(state.openRun) { if (state.openRun != null) section = Section.HISTORY }
     Scaffold(
         bottomBar = {
             NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
@@ -44,7 +47,7 @@ fun LauftaktApp(state: AppState, actions: AppActions) {
             }
         },
     ) { inset ->
-        val modifier = Modifier.padding(inset)
+        val modifier = Modifier.padding(inset).consumeWindowInsets(inset)
         when (section) {
             Section.RUN -> RunScreen(state, actions, modifier)
             Section.HISTORY -> HistoryScreen(state, actions, modifier)

@@ -8,6 +8,9 @@
     <!-- Voraussetzung für den Diensttyp connectedDevice. Bluetooth selbst läuft über Garmin Connect. -->
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Nur für KI-Berichte über den selbst eingetragenen Server. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
     <queries>
         <intent>
@@ -36,5 +39,10 @@
             android:name=".WatchService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice|mediaPlayback" />
+
+        <service
+            android:name=".report.ReportService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
     </application>
 </manifest>

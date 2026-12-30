@@ -100,6 +100,23 @@ andere im Verlauf; aktuelle Werte stehen unter „Einstellungen“ → „Verbin
 - Exportierte CSV-Dateien und Sicherungen enthalten die Positionen, also auch den Startpunkt.
 - Bodenkontaktzeit und andere Running Dynamics gibt Garmin Datenfeldern nicht frei.
 
+## KI-Berichte (ab 0.13)
+
+Ein selbst betriebenes Sprachmodell (OpenAI-kompatible Schnittstelle, etwa Strata) wertet auf
+Knopfdruck einen Lauf aus. Adresse, API-Schlüssel und eigenes Ziel stehen unter
+„Einstellungen“ → „KI-Berichte“, die Taste „Bericht erstellen“ auf der Seite des Laufs.
+
+- Nur HTTPS. Ohne Pfad ergänzt die App `/v1`. Verwendet wird das erste Modell aus `/v1/models`.
+- Ein Bericht dauert ein bis drei Minuten. Der Reverse Proxy muss so lange warten, bei nginx
+  etwa mit `proxy_read_timeout 600s;` (Vorgabe sind 60 s).
+- Der Bericht entsteht in einem eigenen Hintergrunddienst (`ReportService`), die App darf
+  solange geschlossen werden. Eine Benachrichtigung meldet das Ergebnis und öffnet den Lauf.
+- Gesendet werden Ziel, Kennzahlen und Verlauf je 100 m sowie die Kennzahlen des vorherigen
+  Laufs ab 1 km, aber keine GPS-Positionen.
+- Berichte liegen neben den Läufen (`bericht_<id>.json`) und sind nicht Teil der Sicherung.
+- Der Schlüssel liegt im privaten Speicher der App, zusätzlich verschlüsselt ist er nicht.
+- `report/ReportRequest.kt` enthält Anweisung und Daten, erprobt mit Qwen4-35B-A3B und Denkmodus.
+
 ## Oberfläche erweitern (ab 0.8)
 
 - `ui/` enthält nur Darstellung. Sie bekommt einen `AppState` und meldet Eingaben über

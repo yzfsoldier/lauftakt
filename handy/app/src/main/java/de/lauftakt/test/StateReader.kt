@@ -3,6 +3,7 @@ package de.lauftakt.test
 import android.content.Context
 import android.os.PowerManager
 import android.os.SystemClock
+import de.lauftakt.test.report.ReportRunner
 import de.lauftakt.test.ui.AppState
 import de.lauftakt.test.ui.Phase
 import de.lauftakt.test.ui.RunState
@@ -28,8 +29,13 @@ internal class StateReader(private val context: Context, private val settings: S
                 autoStart = settings.autoStart(),
                 batteryRestricted = !context.getSystemService(PowerManager::class.java)
                     .isIgnoringBatteryOptimizations(context.packageName),
+                reportServer = settings.reportServer(),
+                reportKeySet = settings.reportKey().isNotEmpty(),
+                goal = settings.goal(),
             ),
             storageError = WatchService.storageError,
+            reports = ReportRunner.reports,
+            reportJob = ReportRunner.job,
             diagnostics = diagnostics(now),
             lastCrash = lastCrash,
             version = BuildConfig.VERSION_NAME,

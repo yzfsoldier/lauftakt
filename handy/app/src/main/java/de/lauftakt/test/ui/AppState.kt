@@ -1,6 +1,8 @@
 package de.lauftakt.test.ui
 
 import de.lauftakt.test.history.RunRecord
+import de.lauftakt.test.report.ReportRunner
+import de.lauftakt.test.report.RunReport
 
 /** Alles, was die Oberfläche anzeigt. Sie kennt weder den Dienst noch das Garmin-SDK. */
 data class AppState(
@@ -15,6 +17,11 @@ data class AppState(
     val storageError: String = "",
     /** Aufgezeichnete Läufe, neueste zuerst; null, solange sie noch nicht geladen sind. */
     val history: List<RunRecord>? = null,
+    /** KI-Berichte nach Kennung des Laufs. */
+    val reports: Map<Long, RunReport> = emptyMap(),
+    val reportJob: ReportRunner.Job? = null,
+    /** Lauf, der nach dem Tippen auf eine Benachrichtigung erscheinen soll. */
+    val openRun: Long? = null,
     val diagnostics: List<Pair<String, String>> = emptyList(),
     val lastCrash: String = "",
     val version: String = "",
@@ -51,6 +58,10 @@ data class SettingsState(
     val speech: Boolean = true,
     val autoStart: Boolean = false,
     val batteryRestricted: Boolean = false,
+    /** Leer, solange kein Server für KI-Berichte eingetragen ist. */
+    val reportServer: String = "",
+    val reportKeySet: Boolean = false,
+    val goal: String = "",
 )
 
 /** Alles, was die Oberfläche auslösen kann. */
@@ -68,4 +79,7 @@ interface AppActions {
     fun exportRun(run: RunRecord)
     fun exportAll()
     fun deleteRun(id: Long)
+    fun createReport(run: RunRecord)
+    fun runOpened()
+    fun saveReportSettings(server: String, key: String, goal: String)
 }

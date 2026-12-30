@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -29,7 +30,7 @@ import kotlin.math.roundToInt
 fun SettingsScreen(state: AppState, actions: AppActions, modifier: Modifier = Modifier) {
     val settings = state.settings
     Column(
-        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text("Einstellungen", Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.headlineSmall)
@@ -64,6 +65,7 @@ fun SettingsScreen(state: AppState, actions: AppActions, modifier: Modifier = Mo
                 "Schrittfrequenz", settings.usualCadence.toString(), "Schritte/min", 36, actions::changeCadence,
             )
         }
+        ReportSettings(settings, actions)
         Panel {
             Text("Datensicherung", style = MaterialTheme.typography.titleMedium)
             Label("Deine Läufe liegen nur in der App. Sichere sie vor einem Handywechsel oder einer Deinstallation. " +

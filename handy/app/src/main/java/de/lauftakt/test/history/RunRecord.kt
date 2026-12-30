@@ -25,6 +25,12 @@ data class RunRecord(
     val tooFast: Float?,
     val points: List<RunPoint>,
     val splits: List<Split>,
+    /** Verlauf in Abschnitten von 100 m, der Rest am Ende fehlt. */
+    val stretches: List<Stretch>,
+    val firstHalfPace: Int,
+    val secondHalfPace: Int,
+    val pauses: Int,
+    val pausedMs: Long,
 ) {
     /** Zwei Läufe können nicht gleichzeitig beginnen. */
     val id: Long get() = startedAtMs
@@ -35,6 +41,13 @@ data class RunRecord(
 data class RunPoint(
     val distanceM: Int, val pace: Float?, val targetPace: Float?, val heartRate: Float?,
     val altitudeM: Float?, val latitude: Double?, val longitude: Double?,
+)
+
+data class Stretch(
+    val untilM: Int, val paceSeconds: Int, val cadence: Int?, val beat: Int?,
+    val heartRate: Int?, val altitudeM: Int?,
+    /** Ansagen in diesem Abschnitt, benannt wie PaceController.Cue. */
+    val cues: List<String>,
 )
 
 /** Ein voller Kilometer oder der Rest am Ende. */

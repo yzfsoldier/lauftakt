@@ -4,15 +4,19 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import de.lauftakt.test.history.RunParser
 import de.lauftakt.test.history.RunRecord
+import de.lauftakt.test.report.ReportRunner
+import de.lauftakt.test.report.RunReport
 import de.lauftakt.test.ui.AppActions
 import de.lauftakt.test.ui.AppState
 import de.lauftakt.test.ui.LauftaktApp
@@ -21,6 +25,7 @@ import de.lauftakt.test.ui.Phase
 import de.lauftakt.test.ui.RunState
 import de.lauftakt.test.ui.SettingsState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -50,6 +55,9 @@ class ScreenTest {
         override fun exportRun(run: RunRecord) { calls += "export ${run.id}" }
         override fun exportAll() { calls += "exportAll" }
         override fun deleteRun(id: Long) { calls += "delete $id" }
+        override fun createReport(run: RunRecord) { calls += "report ${run.id}" }
+        override fun runOpened() { calls += "opened" }
+        override fun saveReportSettings(server: String, key: String, goal: String) { calls += "server $server|$key|$goal" }
     }
     private val idle = AppState(
         Phase.STANDBY, "Bereit, wartet auf Lauf mit Forerunner 570 (verbunden)", 330,
@@ -160,6 +168,74 @@ class ScreenTest {
         compose.onNodeWithContentDescription("Umriss der Strecke").assertExists()
         compose.onNodeWithText("250 W").assertExists()
         compose.onNodeWithText("100 kcal").assertExists()
+    }
+
+    private val reportRun = RunParser.parse(RunParserTest.file(3000, RunParserTest.START).lineSequence())!!
+    private val withServer = idle.copy(
+        history = listOf(reportRun), settings = SettingsState(reportServer = "https://llm.example/v1", reportKeySet = true),
+    )
+
+    private fun openRun(state: AppState) {
+        show(state, dark = false)
+        compose.onNodeWithText("Verlauf").performClick()
+        compose.onNodeWithText("3,00 km").performClick()
+    }
+
+    @Test fun reportIsHiddenWithoutServer() {
+        openRun(withServer.copy(settings = SettingsState()))
+        compose.onNodeWithText("KI-Bericht").assertDoesNotExist()
+    }
+
+    @Test fun reportCanBeRequestedAndShowsError() {
+        openRun(withServer.copy(reportJob = ReportRunner.Job(reportRun.id, "Server nicht erreichbar.")))
+        compose.onNodeWithText("Server nicht erreichbar.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Bericht erstellen").performScrollTo().performClick()
+        assertEquals("report ${reportRun.id}", calls.last())
+    }
+
+    @Test fun notificationOpensRun() {
+        show(withServer.copy(openRun = reportRun.id))
+        compose.waitForIdle()
+        compose.onNodeWithText("KI-Bericht").assertExists()
+        assertTrue("opened" in calls)
+    }
+
+    @Test fun reportShowsProgress() {
+        openRun(withServer.copy(reportJob = ReportRunner.Job(reportRun.id, null)))
+        compose.onNodeWithText("Der Bericht wird erstellt.", substring = true).assertExists()
+        compose.onNodeWithText("Bericht erstellen").assertDoesNotExist()
+    }
+
+    @Test @Config(qualifiers = "w360dp-h1100dp-xhdpi")
+    fun savedReportIsShown() {
+        val report = RunReport(
+            "Sehr gleichmäßig: Deine Kilometer liegen alle zwischen 5:34 und 5:39 min/km. Zum Schluss wurde es etwas langsamer.",
+            listOf(RunReport.Suggestion("Bleib im letzten Drittel bewusst am Zieltempo.", "Zwischen 4500 und 5000 m lagst du bei bis zu 5:50 min/km.")),
+            "qwen4-35b-a3b-balanced", listOf("39"),
+        )
+        openRun(withServer.copy(reports = mapOf(reportRun.id to report)))
+        save("ki-bericht")
+        compose.onNodeWithText("Für den nächsten Lauf").assertIsDisplayed()
+        compose.onNodeWithText("Nicht in deinen Messwerten gefunden: 39").assertExists()
+        compose.onNodeWithText("Kann Fehler enthalten.", substring = true).assertExists()
+        compose.onNodeWithText("Neu erstellen").assertExists()
+    }
+
+    @Test @Config(qualifiers = "w360dp-h1900dp-xhdpi")
+    fun reportSettingsAcceptOnlyHttps() {
+        show(withServer, dark = false)
+        compose.onNodeWithText("Einstellungen").performClick()
+        save("ki-einstellungen")
+        compose.onNodeWithText("Übernehmen").assertIsNotEnabled()
+        compose.onNodeWithText("Serveradresse").performTextReplacement("http://llm.example")
+        compose.onNodeWithText("Bitte eine gültige https-Adresse eingeben").assertExists()
+        compose.onNodeWithText("Übernehmen").assertIsNotEnabled()
+        compose.onNodeWithText("Serveradresse").performTextReplacement("neu.example/")
+        compose.onNodeWithText("Für die neue Adresse bitte erneut eingeben").assertExists()
+        compose.onNodeWithText("API-Schlüssel").performTextReplacement("test-schluessel")
+        compose.onNodeWithText("Dein Ziel").performTextReplacement("Gleichmäßig laufen")
+        compose.onNodeWithText("Übernehmen").performClick()
+        assertEquals("server https://neu.example/v1|test-schluessel|Gleichmäßig laufen", calls.last())
     }
 
     @Test fun runIsDeletedOnlyAfterConfirmation() {

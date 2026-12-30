@@ -16,12 +16,14 @@ object RunParser {
     private const val TIMER_ON = 3
     private const val START_WITHIN_MS = 30_000L
     private const val MIN_LAST_SPLIT_M = 100
+    private const val STRETCH_M = 100
 
     private class Row(
         val wall: Long, val time: Long, val speed: Double, val cadence: Int,
         val distance: Int, val target: Double?, val heartRate: Int?, val segment: Int,
         val timer: Long?, val altitude: Double?, val ascent: Int?, val descent: Int?,
         val latitude: Double?, val longitude: Double?, val calories: Int?, val power: Int?, val effect: Double?,
+        val beat: Double?, val cue: String,
     )
 
     /** Liefert null, wenn die Datei keinen Lauf enthält. */
@@ -62,6 +64,9 @@ object RunParser {
             val values = rows.mapNotNull(value)
             return values.lastOrNull()?.let { (it - if (fromStart) 0 else values.first()).coerceAtLeast(0) }
         }
+        val half = covered.last() / 2.0
+        val halfTime = timeAt(half, elapsed, covered)
+        val gaps = rows.zipWithNext().filter { (a, b) -> a.segment != b.segment }.map { (a, b) -> b.time - a.time }
         return RunRecord(
             rows.first().wall, covered.last(), elapsed.last(),
             cadence = if (steps.isEmpty()) null else steps.average().roundToInt(),
@@ -77,6 +82,11 @@ object RunParser {
             tooFast = share { it > TOLERANCE },
             points = points,
             splits = splits(elapsed, covered),
+            stretches = stretches(rows, elapsed, covered),
+            firstHalfPace = (halfTime / half).roundToInt(),
+            secondHalfPace = ((elapsed.last() - halfTime) / half).roundToInt(),
+            pauses = gaps.size,
+            pausedMs = gaps.sum(),
         )
     }
 
@@ -116,6 +126,7 @@ object RunParser {
                 number("timer_ms"), decimal("altitude_m"), number("ascent_m")?.toInt(), number("descent_m")?.toInt(),
                 decimal("latitude"), decimal("longitude"), number("calories")?.toInt(), number("power_w")?.toInt(),
                 decimal("training_effect"),
+                decimal("beat")?.takeIf { it > 0 && number("beat_on") == 1L }, columns["cue"]?.let(cells::getOrNull).orEmpty(),
             )
         }
         return rows
@@ -151,6 +162,31 @@ object RunParser {
             )
         }
         return points
+    }
+
+    /** Laufzeit in ms bei einer Strecke, zwischen den Messungen interpoliert. */
+    private fun timeAt(meters: Double, elapsed: LongArray, covered: IntArray): Double {
+        if (meters <= 0) return 0.0
+        val i = covered.indexOfFirst { it >= meters }
+        if (i < 0) return elapsed.last().toDouble()
+        val fromTime = if (i == 0) 0L else elapsed[i - 1]
+        val fromMeters = if (i == 0) 0 else covered[i - 1]
+        return fromTime + (meters - fromMeters) / (covered[i] - fromMeters) * (elapsed[i] - fromTime)
+    }
+
+    private fun stretches(rows: List<Row>, elapsed: LongArray, covered: IntArray): List<Stretch> {
+        val parts = rows.indices.groupBy { (covered[it] + STRETCH_M - 1) / STRETCH_M * STRETCH_M }
+        fun mean(values: List<Number>) = if (values.isEmpty()) null else values.map { it.toDouble() }.average().roundToInt()
+        return (STRETCH_M..covered.last() step STRETCH_M).map { end ->
+            val part = parts[end].orEmpty().map(rows::get)
+            val time = timeAt(end.toDouble(), elapsed, covered) - timeAt(end.toDouble() - STRETCH_M, elapsed, covered)
+            Stretch(
+                end, (time / STRETCH_M).roundToInt(),
+                mean(part.map { it.cadence }.filter { it > 0 }), mean(part.mapNotNull { it.beat }),
+                mean(part.mapNotNull { it.heartRate }), mean(part.mapNotNull { it.altitude }),
+                part.map { it.cue }.filter { it.isNotEmpty() },
+            )
+        }
     }
 
     private fun splits(elapsed: LongArray, covered: IntArray): List<Split> {

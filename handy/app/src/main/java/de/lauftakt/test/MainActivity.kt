@@ -19,6 +19,9 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import de.lauftakt.test.history.RunRecord
 import de.lauftakt.test.history.RunRepository
+import de.lauftakt.test.report.ReportClient
+import de.lauftakt.test.report.ReportRunner
+import de.lauftakt.test.report.ReportService
 import de.lauftakt.test.ui.AppActions
 import de.lauftakt.test.ui.AppState
 import de.lauftakt.test.ui.LauftaktApp
@@ -50,10 +53,12 @@ class MainActivity : ComponentActivity(), AppActions {
         if (uri != null) changeHistory { recording -> "Exportiert: ${count(runs.exportAll(uri, recording))}" }
     }
     private var state by mutableStateOf(AppState())
+    private var openRun: Long? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         exportId = savedInstanceState?.getLong(EXPORT_ID) ?: 0L
+        if (savedInstanceState == null) openRun = ReportService.runToOpen(intent)
         settings = Settings(this)
         reader = StateReader(this, settings)
         refresh()
@@ -70,6 +75,17 @@ class MainActivity : ComponentActivity(), AppActions {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openRun = ReportService.runToOpen(intent) ?: return
+        refresh()
+    }
+
+    override fun runOpened() {
+        openRun = null
+        refresh()
     }
 
     override fun onResume() {
@@ -133,7 +149,7 @@ class MainActivity : ComponentActivity(), AppActions {
     }
 
     private fun refresh() {
-        state = reader.read().copy(history = history)
+        state = reader.read().copy(history = history, openRun = openRun)
     }
 
     override fun loadHistory() = changeHistory { null }
@@ -150,7 +166,23 @@ class MainActivity : ComponentActivity(), AppActions {
 
     override fun deleteRun(id: Long) = changeHistory { recording ->
         runs.delete(id, recording)
+        ReportRunner.delete(applicationContext, RunRepository.directory(this), id)
         "Lauf gelöscht"
+    }
+
+    override fun createReport(run: RunRecord) {
+        val previous = history.orEmpty()
+            .filter { it.startedAtMs < run.startedAtMs && it.distanceM >= MIN_COMPARED_M }.maxByOrNull { it.startedAtMs }
+        ReportRunner.start(
+            applicationContext, RunRepository.directory(this), run, previous, settings.goal(),
+            ReportClient(settings.reportServer(), settings.reportKey()),
+        )
+        refresh()
+    }
+
+    override fun saveReportSettings(server: String, key: String, goal: String) {
+        settings.saveReport(server, key, goal)
+        refresh()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -170,7 +202,9 @@ class MainActivity : ComponentActivity(), AppActions {
                     Log.e("Lauftakt", "Aktion im Verlauf", e)
                     "Fehlgeschlagen: ${e.message}"
                 }
-                message to runs.load(recording)
+                val loaded = runs.load(recording)
+                ReportRunner.load(RunRepository.directory(this@MainActivity))
+                message to loaded
             }
             history = loaded
             refresh()
@@ -188,5 +222,7 @@ class MainActivity : ComponentActivity(), AppActions {
 
     private companion object {
         const val EXPORT_ID = "exportId"
+        /** Kürzere Läufe taugen nicht zum Vergleich. */
+        const val MIN_COMPARED_M = 1000
     }
 }
