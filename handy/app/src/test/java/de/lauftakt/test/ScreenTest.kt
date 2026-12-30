@@ -71,6 +71,7 @@ class ScreenTest {
         override fun fetchFromWatch() { calls += "fetch" }
         override fun setLiveDirect(on: Boolean) { calls += "liveDirect $on" }
         override fun shareLiveProtocol() { calls += "protocol" }
+        override fun watchValues(on: Boolean) { calls += "values $on" }
         override fun loadHistory() { calls += "history" }
         override fun importRuns() { calls += "import" }
         override fun exportRun(run: RunRecord) { calls += "export ${run.id}" }
@@ -168,7 +169,7 @@ class ScreenTest {
         save("einstellungen-unten")
         compose.onNodeWithText("Messwerte anzeigen").performScrollTo().performClick()
         compose.onNodeWithText("1840").performScrollTo().assertIsDisplayed()
-        assertEquals(listOf("autoStart false", "battery", "speech false", "cadence 1", "exportAll", "import"), calls)
+        assertEquals(listOf("autoStart false", "battery", "speech false", "cadence 1", "exportAll", "import", "values true"), calls)
     }
 
     @Test fun historyOpensRunAndReturns() {
@@ -315,6 +316,32 @@ class ScreenTest {
         state = idle.copy(settings = state.settings.copy(watchFetchBusy = true))
         compose.onNodeWithText("Jetzt abrufen").assertIsNotEnabled()
         assertEquals(listOf("watchFetch true", "fetch"), calls)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h3200dp-xhdpi")
+    fun measurementsAreShownWithoutRun() {
+        var state by mutableStateOf(idle.copy(diagnostics = emptyList(), receiving = false))
+        compose.setContent { LauftaktTheme(false) { LauftaktApp(state, actions) } }
+        compose.onNodeWithText("Einstellungen").performClick()
+        compose.onNodeWithText("Messwerte anzeigen").performScrollTo().performClick()
+        compose.onNodeWithText("Öffne auf der Uhr", substring = true).assertExists()
+        state = state.copy(settings = state.settings.copy(autoStart = false))
+        compose.onNodeWithText("Vor einem Lauf kommen", substring = true).assertExists()
+        compose.onNodeWithText("Schalte dafür oben", substring = true).assertExists()
+        assertEquals(listOf("values true"), calls)
+        state = idle.copy(realtime = emptyList())
+        compose.onNodeWithText("Warte auf die ersten Werte …").assertExists()
+        state = idle.copy(
+            diagnostics = listOf("Letzte Nachricht vor" to "0,4 s", "GPS-Empfang" to "4 von 4"), receiving = true,
+            realtime = listOf("Letzter Wert vor" to "0,8 s", "Puls" to "64/min", "Ruhepuls" to "48/min", "Schritte heute" to "8.421 von 10.000", "Atemfrequenz" to "14/min"),
+        )
+        compose.onNodeWithText("64/min").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Öffne auf der Uhr", substring = true).assertDoesNotExist()
+        save("messwerte-ohne-lauf")
+        compose.onNodeWithText("Messwerte ausblenden").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("values true", "values false"), calls)
     }
 
     @Test

@@ -67,6 +67,7 @@ class MainActivity : ComponentActivity(), AppActions {
         if (granted) afterPermission() else Toast.makeText(this, "Ohne „Geräte in der Nähe“ kommt die App nicht an die Uhr.", Toast.LENGTH_LONG).show()
     }
     private var afterPermission = {}
+    private var watchingValues = false
     /** Stand von [WatchFetcher.changes], den der Verlauf schon zeigt. */
     private var seenChanges = WatchFetcher.changes
     private var state by mutableStateOf(AppState())
@@ -179,6 +180,11 @@ class MainActivity : ComponentActivity(), AppActions {
         refresh()
     }
 
+    override fun watchValues(on: Boolean) {
+        watchingValues = on
+        LiveLink.active?.watch(on)
+    }
+
     override fun shareLiveProtocol() {
         val text = LiveLink.protocolText().ifEmpty { "Noch keine direkte Verbindung aufgebaut." }
         startActivity(Intent.createChooser(
@@ -233,6 +239,8 @@ class MainActivity : ComponentActivity(), AppActions {
     }
 
     private fun refresh() {
+        // Die Verbindung kann erst nach dem Öffnen der Anzeige entstanden sein.
+        LiveLink.active?.watch(watchingValues)
         if (seenChanges != WatchFetcher.changes) {
             seenChanges = WatchFetcher.changes
             loadHistory()

@@ -136,6 +136,14 @@ dazu Rekorde. Aufzeichnungen unter 200 m zählen nicht.
 
 ## Messwerte der Uhr (ab Handy-App 0.12 und Datenfeld 0.3)
 
+Unter „Einstellungen“ → „Verbindung zur Uhr“ → „Messwerte anzeigen“ gibt es ab 0.25 zwei Gruppen:
+
+- **Direkt von der Uhr:** Puls, Ruhepuls, Schritte und Atemfrequenz aus den Echtzeit-Diensten der Uhr,
+  auch vom Zifferblatt aus und ohne Datenfeld. Braucht „Ohne Garmin Connect empfangen“. Die App
+  abonniert sie nur, solange die Anzeige offen ist, um den Akku der Uhr zu schonen.
+- **Vom Datenfeld:** Tempo, GPS, Höhe usw., sobald auf der Uhr eine Laufaktivität mit dem Datenfeld
+  geöffnet ist. Der Lauf muss nicht gestartet sein, „Mit dem Lauf starten“ aber eingeschaltet.
+
 Neben Tempo, Schrittfrequenz und Distanz sendet die Uhr Puls, Laufzeit, Höhe, Anstieg,
 Abstieg, GPS-Position und -Genauigkeit, Kalorien, Laufleistung und Training Effect. Was sie
 gerade nicht liefert, bleibt in der CSV leer. Beim Laufen erscheint nur der Puls, alles

@@ -83,6 +83,11 @@ class RecordingTest {
         }
         assertTrue(WatchService.receiving())
         assertFalse(WatchService.running)
+        val shown = StateReader(service.get(), Settings(service.get())).read()
+        assertTrue(shown.receiving)
+        assertEquals("Werte ohne Lauf sichtbar", "80/min", shown.diagnostics.toMap()["Puls"])
+        assertEquals("60", shown.diagnostics.toMap()["Empfangen"])
+        assertEquals("Nichts aufgezeichnet", "", WatchService.recording)
         assertEquals("Noch kein Versuch", before, WatchFetcher.status)
         main.idleFor(Duration.ofMinutes(3))
         assertFalse(WatchService.receiving())

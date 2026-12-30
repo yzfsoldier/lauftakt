@@ -11,6 +11,8 @@ import android.os.SystemClock
 import android.util.Log
 import de.lauftakt.test.watch.AppReceiver
 import de.lauftakt.test.watch.GattLink
+import de.lauftakt.test.watch.RealtimeService
+import de.lauftakt.test.watch.RealtimeValues
 import de.lauftakt.test.watch.SessionListener
 import de.lauftakt.test.watch.WatchFile
 import de.lauftakt.test.watch.WatchSession
@@ -37,6 +39,13 @@ class LiveLink(context: Context, private val app: String, private val listener: 
     private var link: GattLink? = null
     private var session: WatchSession? = null
     private var receiver: AppReceiver? = null
+    /** Echtzeit-Werte kosten Akku, deshalb nur, solange sie jemand ansieht. */
+    private var watching = false
+    var values = RealtimeValues()
+        private set
+    /** Ankunft des letzten Echtzeit-Werts, -1 = noch keiner. */
+    var valuesAt = -1L
+        private set
     private var stopped = false
     private var paused = false
     /** Unterscheidet Verbindungen, damit Nachzügler einer alten nichts mehr bewirken. */
@@ -72,6 +81,16 @@ class LiveLink(context: Context, private val app: String, private val listener: 
         if (!paused || stopped) return
         paused = false
         main.postDelayed({ open(false) }, SWITCH_MS)
+    }
+
+    fun watch(on: Boolean) {
+        if (watching == on) return
+        watching = on
+        subscribe()
+    }
+
+    private fun subscribe() {
+        session?.realtime(if (watching) RealtimeService.entries.toSet() else emptySet())
     }
 
     private fun release() {
@@ -149,6 +168,11 @@ class LiveLink(context: Context, private val app: String, private val listener: 
             override fun finished() = Unit
             // Der Kanal für Nachrichten ist davon unabhängig und bleibt offen.
             override fun failed(reason: String) = log(reason)
+            override fun ready() = subscribe()
+            override fun realtime(service: RealtimeService, data: ByteArray) {
+                values = values.with(service, data)
+                valuesAt = SystemClock.elapsedRealtime()
+            }
         }, onlyGreet = true)
         link.open()
     }

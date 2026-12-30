@@ -49,6 +49,8 @@ internal class StateReader(private val context: Context, private val settings: S
             weather = WeatherStore.weather,
             ratings = RatingStore.ratings,
             diagnostics = diagnostics(now),
+            receiving = WatchService.receiving(),
+            realtime = LiveLink.active?.let { realtime(it, now) },
             lastCrash = lastCrash,
             version = BuildConfig.VERSION_NAME,
         )
@@ -91,7 +93,7 @@ internal class StateReader(private val context: Context, private val settings: S
         val sample = WatchService.latest ?: return emptyList()
         val stats = WatchService.stats
         return listOf(
-            "Letzte Nachricht vor" to String.format(Locale.GERMANY, "%.1f s", (now - stats.lastArrivalMs) / 1000.0),
+            "Letzte Nachricht vor" to age(now - stats.lastArrivalMs),
             "Aktuelles Tempo der Uhr" to "${sample.pace()} min/km",
             "Puls" to (sample.heartRate().takeIf { it > 0 }?.let { "$it/min" } ?: "–"),
             "Schrittlänge" to (sample.stepLengthM().takeUnless { it.isNaN() }
@@ -105,6 +107,23 @@ internal class StateReader(private val context: Context, private val settings: S
             "Übersprungene Sekunden" to "${sample.skipped()}",
         ) + (sample.extras()?.let(::sensors) ?: emptyList())
     }
+
+    /** Was die Uhr von sich aus meldet, unabhängig vom Datenfeld. */
+    private fun realtime(link: LiveLink, now: Long): List<Pair<String, String>> {
+        if (link.valuesAt < 0) return emptyList()
+        val v = link.values
+        return listOf(
+            "Letzter Wert vor" to age(now - link.valuesAt),
+            "Puls" to (v.heartRate?.let { "$it/min" } ?: "–"),
+            "Ruhepuls" to (v.restingHeartRate?.let { "$it/min" } ?: "–"),
+            "Schritte heute" to (v.steps?.let { steps ->
+                String.format(Locale.GERMANY, "%,d", steps) + (v.stepGoal?.let { String.format(Locale.GERMANY, " von %,d", it) } ?: "")
+            } ?: "–"),
+            "Atemfrequenz" to (v.breaths?.let { "$it/min" } ?: "–"),
+        )
+    }
+
+    private fun age(ms: Long) = if (ms < 100_000) String.format(Locale.GERMANY, "%.1f s", ms / 1000.0) else "${ms / 60_000} min"
 
     /** Zeigt schon vor dem Lauf, welche Werte die Uhr liefert. */
     private fun sensors(extras: WatchSample.Extras) = listOf(

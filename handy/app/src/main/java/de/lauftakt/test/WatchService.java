@@ -570,6 +570,12 @@ public class WatchService extends Service {
         boolean runStarted = autoStart.onSample(arrival, s.seq(), s.timerState());
         if (!running) {
             if (!runStarted || !settings.autoStart()) {
+                // Nur für die Anzeige der Messwerte; aufgezeichnet wird nichts.
+                if (arrival - stats.lastArrivalMs > 60_000) {
+                    stats = new LinkStats();
+                }
+                stats.add(s, arrival);
+                latest = s;
                 return;
             }
             beginSession(true);

@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlin.math.roundToInt
 
 @Composable
@@ -109,24 +110,39 @@ fun SettingsScreen(state: AppState, actions: AppActions, modifier: Modifier = Mo
                 FilledTonalButton(actions::importRuns, Modifier.weight(1f)) { Text("Importieren") }
             }
         }
-        Connection(state)
+        Connection(state, actions)
         Label("Version ${state.version}", Modifier.padding(horizontal = 4.dp))
     }
 }
 
 @Composable
-private fun Connection(state: AppState) {
+private fun Connection(state: AppState, actions: AppActions) {
     var open by rememberSaveable { mutableStateOf(false) }
     Panel {
         Text("Verbindung zur Uhr", style = MaterialTheme.typography.titleMedium)
         Label(state.status)
-        if (state.diagnostics.isNotEmpty()) {
-            TextButton({ open = !open }) { Text(if (open) "Messwerte ausblenden" else "Messwerte anzeigen") }
-            if (open) {
-                state.diagnostics.forEach { (name, value) ->
-                    ValueRow(name, value)
-                }
+        TextButton({ open = !open }) { Text(if (open) "Messwerte ausblenden" else "Messwerte anzeigen") }
+        if (open) {
+            // Endet auch, wenn das Handy gesperrt oder die App verlassen wird.
+            LifecycleResumeEffect(Unit) {
+                actions.watchValues(true)
+                onPauseOrDispose { actions.watchValues(false) }
             }
+            Text("Direkt von der Uhr", style = MaterialTheme.typography.titleSmall)
+            val realtime = state.realtime
+            when {
+                realtime == null && !state.settings.liveDirect -> Label("Schalte dafür oben „Ohne Garmin Connect empfangen“ ein.")
+                realtime == null -> Label("Gerade keine direkte Verbindung zur Uhr.")
+                realtime.isEmpty() -> Label("Warte auf die ersten Werte …")
+                else -> realtime.forEach { (name, value) -> ValueRow(name, value) }
+            }
+            Text("Vom Datenfeld beim Laufen", style = MaterialTheme.typography.titleSmall)
+            if (!state.receiving) Label(when {
+                state.run != null -> "Gerade kommen keine Messwerte an."
+                !state.settings.autoStart -> "Vor einem Lauf kommen Messwerte nur an, wenn „Mit dem Lauf starten“ eingeschaltet ist."
+                else -> "Öffne auf der Uhr eine Laufaktivität mit dem Datenfeld. Starten musst du den Lauf dafür nicht."
+            })
+            state.diagnostics.forEach { (name, value) -> ValueRow(name, value) }
         }
     }
     if (state.lastCrash.isNotEmpty()) {

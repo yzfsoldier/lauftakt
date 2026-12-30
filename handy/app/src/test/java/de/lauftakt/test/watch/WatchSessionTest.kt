@@ -71,6 +71,57 @@ class WatchSessionTest {
         assertTrue("${watch.messages}", watch.messages.isNotEmpty() && watch.messages.all { it in setOf(5000, 5050) })
     }
 
+    @Test fun echtzeitWerteNurAufWunsch() {
+        val watch = FakeWatch(clock, file).apply { refuse = RealtimeService.RESPIRATION.id }
+        var values = RealtimeValues()
+        val log = ArrayList<String>()
+        var session: WatchSession? = null
+        var ready = false
+        val listener = object : SessionListener {
+            override fun log(line: String) { log += line }
+            override fun listed(files: List<WatchFile>, load: (List<WatchFile>) -> Unit) = error("nicht erwartet")
+            override fun loaded(file: WatchFile, bytes: ByteArray) = error("nicht erwartet")
+            override fun finished() = error("nicht erwartet")
+            override fun failed(reason: String) = error(reason)
+            override fun ready() { ready = true }
+            override fun realtime(service: RealtimeService, data: ByteArray) { values = values.with(service, data) }
+        }
+        session = WatchSession(watch, clock, WatchSession.Phone("S23", "samsung", "dm1q"), listener, onlyGreet = true)
+        watch.toPhone = session::received
+        session.start()
+        fun wait() = clock.runUntil(clock.now + 20_000) { false }
+        wait()
+        assertTrue(ready)
+        assertEquals(emptyList<Int>(), watch.services)
+        session.realtime(RealtimeService.entries.toSet())
+        wait()
+        assertEquals("Je eine Anmeldung, die abgelehnte nicht wiederholt", listOf(6, 7, 21), watch.services.sorted())
+        assertTrue(log.any { "Atemfrequenz: von der Uhr abgelehnt" in it })
+        watch.realtime(RealtimeService.HEART_RATE, byteArrayOf(3, 64, 48, -1, -1))
+        watch.realtime(RealtimeService.STEPS, Writer().u32(8421).u32(10_000).bytes())
+        wait()
+        assertEquals(RealtimeValues(64, 48, 8421, 10_000), values)
+        session.realtime(emptySet())
+        wait()
+        assertEquals(listOf(6, 7), watch.closed.sorted())
+        watch.realtime(RealtimeService.HEART_RATE, byteArrayOf(3, 99, 48))
+        wait()
+        assertEquals("Nach dem Abbestellen zählt nichts mehr", 64, values.heartRate)
+        session.realtime(setOf(RealtimeService.HEART_RATE))
+        watch.realtime(RealtimeService.HEART_RATE, byteArrayOf(3, 70, 48))
+        wait()
+        assertEquals("Erneut abonnieren geht", 3, watch.services.count { it != 7 && it != 0 })
+        assertTrue("Die Sitzung bleibt lesend", watch.messages.all { it in setOf(5000, 5050) })
+    }
+
+    @Test fun unbekannteEchtzeitWerteBleibenLeer() {
+        val none = RealtimeValues()
+        assertEquals(none, none.with(RealtimeService.HEART_RATE, byteArrayOf(0, 0, -1)))
+        assertEquals(none, none.with(RealtimeService.RESPIRATION, byteArrayOf(-2)))
+        assertEquals(14, none.with(RealtimeService.RESPIRATION, byteArrayOf(14)).breaths)
+        for (service in RealtimeService.entries) assertEquals(none, none.with(service, ByteArray(0)))
+    }
+
     @Test fun nichtsNeues() = run({ emptyList() }) { }.let {
         assertTrue(it.complete)
         assertEquals(listOf(9, 9), it.watch.services)

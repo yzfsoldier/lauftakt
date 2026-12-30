@@ -44,6 +44,9 @@ interface SessionListener {
     fun loaded(file: WatchFile, bytes: ByteArray)
     fun finished()
     fun failed(reason: String)
+    /** Nur mit `onlyGreet`: Die Uhr ist bereit für [WatchSession.realtime]. */
+    fun ready() = Unit
+    fun realtime(service: RealtimeService, data: ByteArray) = Unit
 }
 
 /**
@@ -122,6 +125,49 @@ class WatchSession(
         open.clear()
     }
 
+    /** Abonniert genau die [wanted] Echtzeit-Dienste und beendet die übrigen. */
+    fun realtime(wanted: Set<RealtimeService>) {
+        if (over || stage != Stage.HOLD) return
+        for ((key, channel) in open.entries.map { it.key to it.value }) {
+            val service = RealtimeService.of(channel.service) ?: continue
+            if (service in wanted) continue
+            open.remove(key)
+            channel.reliable?.close()
+            link.send(Writer().u8(0).u8(CLOSE).u64(CLIENT).u16(channel.service).u8(channel.handle).bytes())
+        }
+        realtimeWanted = wanted
+        for (service in wanted) subscribe(service, 1)
+    }
+
+    private var realtimeWanted = emptySet<RealtimeService>()
+    private val refused = HashSet<RealtimeService>()
+
+    private fun subscribe(service: RealtimeService, attempt: Int) {
+        if (over || service !in realtimeWanted || service in refused || open.values.any { it.service == service.id }) return
+        if (attempt > 3) return listener.log("${service.title}: keine Antwort der Uhr")
+        link.send(Writer().u8(0).u8(REGISTER).u64(CLIENT).u16(service.id).u8(0).bytes())
+        clock.after(3000) { subscribe(service, attempt + 1) }
+    }
+
+    private fun realtimeRegistered(service: RealtimeService, status: Int, r: Reader) {
+        if (status != 0) {
+            refused += service
+            return listener.log("${service.title}: von der Uhr abgelehnt (Status $status)")
+        }
+        if (open.values.any { it.service == service.id }) return
+        val handle = r.u8()
+        val receive: (ByteArray) -> Unit = { listener.realtime(service, it) }
+        val reliable = if (r.left > 0 && r.u8() != 0) ReliableChannel(handle, link::payload, clock, link::send, receive) else null
+        val channel = Open(service.id, handle, reliable, receive)
+        if (service !in realtimeWanted) { // inzwischen abbestellt
+            reliable?.close()
+            link.send(Writer().u8(0).u8(CLOSE).u64(CLIENT).u16(service.id).u8(handle).bytes())
+            return
+        }
+        listener.log("${service.title}: Echtzeit auf Kanal %02x".format(handle))
+        open[if (reliable != null) 0x80 or (handle and 7) else handle] = channel
+    }
+
     fun received(packet: ByteArray) {
         if (over || packet.isEmpty()) return
         try {
@@ -152,6 +198,7 @@ class WatchSession(
                 val key = open.entries.firstOrNull { it.value.service == service && it.value.handle == handle }?.key ?: return
                 open.remove(key)?.reliable?.close()
                 listener.log("Uhr schließt Kanal %02x (Dienst %04x)".format(handle, service))
+                if (RealtimeService.of(service) != null) return
                 if (service == GFDI) fail("Die Uhr hat die Verbindung zur App beendet.") else streamDone()
             }
             else -> listener.log("Verwaltung, Typ $type")
@@ -159,6 +206,7 @@ class WatchSession(
     }
 
     private fun registered(service: Int, status: Int, r: Reader) {
+        RealtimeService.of(service)?.let { return realtimeRegistered(it, status, r) }
         if (status == IN_USE && r.left >= 2 && service == GFDI && switches < 4) {
             val free = r.u16()
             switches++
@@ -294,6 +342,7 @@ class WatchSession(
             timer?.cancel()
             stage = Stage.HOLD
             listener.log("Sitzung mit der Uhr steht")
+            listener.ready()
             return
         }
         stage = Stage.LIST

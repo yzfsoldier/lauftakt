@@ -33,6 +33,10 @@ data class AppState(
     /** Lauf, der im Verlauf erscheinen soll, etwa nach dem Tippen auf eine Benachrichtigung. */
     val openRun: Long? = null,
     val diagnostics: List<Pair<String, String>> = emptyList(),
+    /** Das Datenfeld sendet gerade, auch ohne laufenden Lauf. */
+    val receiving: Boolean = false,
+    /** Echtzeit-Werte der Uhr selbst; leer = noch keine, null = keine direkte Verbindung. */
+    val realtime: List<Pair<String, String>>? = null,
     val lastCrash: String = "",
     val version: String = "",
 )
@@ -105,6 +109,8 @@ interface AppActions {
     fun fetchFromWatch()
     fun setLiveDirect(on: Boolean)
     fun shareLiveProtocol()
+    /** Die Messwerte sind gerade zu sehen; nur dann sendet die Uhr Echtzeit-Werte. */
+    fun watchValues(on: Boolean)
     fun setWeather(on: Boolean)
     fun setMap(on: Boolean)
     /** Null, wenn die Kachel nicht verfügbar ist. */

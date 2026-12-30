@@ -41,6 +41,10 @@ class FakeWatch(private val clock: FakeClock, private val file: ByteArray) : Lin
     /** Diese Dateianfrage lehnt die Uhr ab, 0 = keine. */
     var deny = 0
     private var pulls = 0
+    /** Diesen Dienst nutzt schon eine andere App. */
+    var refuse = 0
+
+    fun realtime(service: RealtimeService, data: ByteArray) = deliver(byteArrayOf((0x20 + service.id).toByte()) + data)
 
     val messages = ArrayList<Int>()
     val services = ArrayList<Int>()
@@ -85,6 +89,10 @@ class FakeWatch(private val clock: FakeClock, private val file: ByteArray) : Lin
                     deliver(Writer().u8(0).u8(1).u64(1).u16(6).u8(0).u8(0x35).bytes())
                     if (greets) say(5024, Writer().u16(150).u16(4570).u32(12345678).u16(1234).u16(500)
                         .text("FR570").text("Forerunner").text("Forerunner 570").bytes())
+                }
+                RealtimeService.of(service) != null -> {
+                    services += service
+                    if (service == refuse) answer { u8(3).u16(0x2812) } else answer { u8(0).u8(0x20 + service).u8(0) }
                 }
                 else -> {
                     stream = ReliableChannel(2, { payload }, clock, ::deliver, ::streamRequest)
