@@ -74,6 +74,9 @@ class ReportTest {
         val data = ReportRequest.data(run, run, "Ruhig laufen")
         val o = JSONObject(data)
         assertEquals("Ruhig laufen", o.getString("ziel_des_laeufers"))
+        val current = o.getJSONObject("aktueller_lauf")
+        assertTrue(current.getJSONArray("kilometer").getString(0).contains(Regex(", Puls 1[34]\\d$")))
+        assertTrue(current.getString("hoehe").matches(Regex("zwischen 5\\d und 80 m")))
         assertEquals("bis_meter;tempo_min_pro_km;schritte_pro_min;takt_pro_min;puls_pro_min;hoehe_m;ansage", o.getJSONArray("verlauf").getString(0))
         assertEquals(19, o.getJSONArray("verlauf").length())
         assertEquals("60 m", o.getJSONObject("aktueller_lauf").getString("anstieg"))
@@ -95,7 +98,7 @@ class ReportTest {
         val o = JSONObject(ReportRequest.data(plain, null, ""))
         assertFalse(o.getJSONObject("aktueller_lauf").has("zieltempo"))
         assertEquals(0, o.getJSONArray("fruehere_laeufe").length())
-        assertEquals("Kilometer 1: 5:33 min/km", o.getJSONObject("aktueller_lauf").getJSONArray("kilometer").getString(0))
+        assertEquals("Kilometer 1: 5:33 min/km, Puls 150", o.getJSONObject("aktueller_lauf").getJSONArray("kilometer").getString(0))
     }
 
     @Test fun badFormatIsRetriedOnce() {
