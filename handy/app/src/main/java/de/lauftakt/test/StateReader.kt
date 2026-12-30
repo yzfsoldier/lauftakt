@@ -3,6 +3,7 @@ package de.lauftakt.test
 import android.content.Context
 import android.os.PowerManager
 import android.os.SystemClock
+import de.lauftakt.test.rating.RatingStore
 import de.lauftakt.test.report.ReportRunner
 import de.lauftakt.test.ui.AppState
 import de.lauftakt.test.ui.Phase
@@ -39,6 +40,7 @@ internal class StateReader(private val context: Context, private val settings: S
             reports = ReportRunner.reports,
             reportJob = ReportRunner.job,
             weather = WeatherStore.weather,
+            ratings = RatingStore.ratings,
             diagnostics = diagnostics(now),
             lastCrash = lastCrash,
             version = BuildConfig.VERSION_NAME,

@@ -87,6 +87,12 @@ die Dateien dort bleiben unverändert liegen.
 - Eine Deinstallation löscht alle Läufe in der App. Vorher und vor einem Handywechsel daher
   sichern.
 
+## Bewertung und Notizen (ab 0.18)
+
+Auf der Seite eines Laufs: Anstrengung (1–10), Gefühl (fünf Stufen) und Notizen, alles
+freiwillig. Die Angaben liegen neben dem Lauf (`bewertung_<id>.json`), sind Teil der
+Datensicherung und gehen an KI-Berichte. Der CSV-Export eines einzelnen Laufs enthält sie nicht.
+
 ## Statistik (ab 0.16)
 
 Distanz, Laufzeit, Tempo, Tempotreue, Puls und Anstieg je Woche, Monat, Jahr oder insgesamt,

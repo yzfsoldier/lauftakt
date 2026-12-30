@@ -19,6 +19,8 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import de.lauftakt.test.history.RunRecord
 import de.lauftakt.test.history.RunRepository
+import de.lauftakt.test.rating.RatingStore
+import de.lauftakt.test.rating.RunRating
 import de.lauftakt.test.report.ReportClient
 import de.lauftakt.test.report.ReportException
 import de.lauftakt.test.report.ReportRunner
@@ -193,7 +195,13 @@ class MainActivity : ComponentActivity(), AppActions {
         runs.delete(id, recording)
         ReportRunner.delete(applicationContext, RunRepository.directory(this), id)
         WeatherStore.delete(RunRepository.directory(this), id)
+        RatingStore.delete(RunRepository.directory(this), id)
         "Lauf gelöscht"
+    }
+
+    override fun saveRating(id: Long, rating: RunRating) = changeHistory {
+        RatingStore.save(RunRepository.directory(this), id, rating)
+        null
     }
 
     override fun createReport(run: RunRecord) {
@@ -251,6 +259,7 @@ class MainActivity : ComponentActivity(), AppActions {
                 val loaded = runs.load(recording)
                 ReportRunner.load(RunRepository.directory(this@MainActivity))
                 WeatherStore.load(RunRepository.directory(this@MainActivity))
+                RatingStore.load(RunRepository.directory(this@MainActivity))
                 message to loaded
             }
             history = loaded

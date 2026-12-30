@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -13,10 +14,13 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import de.lauftakt.test.history.RunParser
 import de.lauftakt.test.history.RunRecord
+import de.lauftakt.test.rating.Feeling
+import de.lauftakt.test.rating.RunRating
 import de.lauftakt.test.report.ReportRunner
 import de.lauftakt.test.report.RunReport
 import de.lauftakt.test.ui.AppActions
@@ -64,6 +68,7 @@ class ScreenTest {
         override fun createReport(run: RunRecord) { calls += "report ${run.id}" }
         override fun testReportServer(server: String, key: String) { calls += "test $server|$key" }
         override fun setWeather(on: Boolean) { calls += "weather $on" }
+        override fun saveRating(id: Long, rating: RunRating) { calls += "rate $rating" }
         override fun openRun(id: Long) { calls += "open $id" }
         override fun runOpened() { calls += "opened" }
         override fun saveReportSettings(server: String, key: String, goal: String) { calls += "server $server|$key|$goal" }
@@ -287,6 +292,36 @@ class ScreenTest {
         save("statistik-leer")
         compose.onNodeWithText("Noch keine Läufe").assertIsDisplayed()
         compose.onNodeWithText("Rekorde").assertDoesNotExist()
+    }
+
+    @Test fun runCanBeRated() {
+        openRun(withServer)
+        compose.onNodeWithText("Lauf bewerten").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Anstrengung").performSemanticsAction(SemanticsActions.SetProgress) { it(7f) }
+        compose.onNodeWithText("7 von 10, anstrengend").assertExists()
+        compose.onNodeWithContentDescription("Gut").performScrollTo().performClick()
+        compose.onNodeWithText("Notizen").performTextReplacement(" Beine waren schwer. ")
+        compose.onNodeWithText("Speichern").performScrollTo().performClick()
+        assertEquals("rate ${RunRating(7, Feeling.GOOD, "Beine waren schwer.")}", calls.last())
+        compose.onNodeWithText("Speichern").assertDoesNotExist()
+    }
+
+    @Test @Config(qualifiers = "w360dp-h1100dp-xhdpi")
+    fun savedRatingIsShownAndCanBeCleared() {
+        val rating = RunRating(7, Feeling.GOOD, "Beine waren anfangs schwer, nach zwei Kilometern lief es rund.")
+        show(withServer.copy(ratings = mapOf(reportRun.id to rating)), dark = false)
+        compose.onNodeWithText("Verlauf").performClick()
+        compose.onNodeWithText("· 🙂", substring = true).assertExists()
+        compose.onNodeWithText("3,00 km").performClick()
+        save("bewertung")
+        compose.onNodeWithText("7 von 10, anstrengend").assertIsDisplayed()
+        compose.onNodeWithText("Bearbeiten").performClick()
+        save("bewertung-formular")
+        compose.onNodeWithContentDescription("Anstrengung").performSemanticsAction(SemanticsActions.SetProgress) { it(0f) }
+        compose.onNodeWithContentDescription("Gut").performScrollTo().performClick()
+        compose.onNodeWithText("Notizen").performTextReplacement("")
+        compose.onNodeWithText("Speichern").performScrollTo().performClick()
+        assertEquals("rate ${RunRating()}", calls.last())
     }
 
     @Test fun notificationOpensRun() {

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -38,6 +39,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import de.lauftakt.test.R
 import de.lauftakt.test.history.RunRecord
+import de.lauftakt.test.rating.RunRating
 import de.lauftakt.test.weather.Weather
 import java.time.Instant
 import java.time.ZoneId
@@ -65,7 +67,7 @@ fun HistoryScreen(state: AppState, actions: AppActions, modifier: Modifier = Mod
     if (record != null) {
         BackHandler { selected = null }
         RunDetails(
-            record, state, onReport = { actions.createReport(record) }, onBack = { selected = null }, onExport = { actions.exportRun(record) },
+            record, state, onRate = { actions.saveRating(record.id, it) }, onReport = { actions.createReport(record) }, onBack = { selected = null }, onExport = { actions.exportRun(record) },
             onDelete = {
                 selected = null
                 actions.deleteRun(record.id)
@@ -108,7 +110,7 @@ private fun RunList(
                 }
             }
         }
-        items(runs, key = { it.id }) { RunRow(it, state.weather[it.id]) { onOpen(it.id) } }
+        items(runs, key = { it.id }) { RunRow(it, state.weather[it.id], state.ratings[it.id]) { onOpen(it.id) } }
         if (short > 0) {
             item {
                 Row(
@@ -128,14 +130,18 @@ private fun RunList(
 }
 
 @Composable
-private fun RunRow(run: RunRecord, weather: Weather?, onClick: () -> Unit) {
+private fun RunRow(run: RunRecord, weather: Weather?, rating: RunRating?, onClick: () -> Unit) {
     val shape = RoundedCornerShape(20.dp)
     Surface(
         Modifier.fillMaxWidth().clip(shape).clickable(onClick = onClick), shape,
         MaterialTheme.colorScheme.surfaceContainer,
     ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Label(formatDate(run.startedAtMs) + (weather?.let { " · ${formatTemperature(it.temperature)}" } ?: ""))
+            Label(
+                listOfNotNull(
+                    formatDate(run.startedAtMs), weather?.let { formatTemperature(it.temperature) }, rating?.feeling?.symbol,
+                ).joinToString(" · "),
+            )
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom,
@@ -149,13 +155,13 @@ private fun RunRow(run: RunRecord, weather: Weather?, onClick: () -> Unit) {
 
 @Composable
 private fun RunDetails(
-    run: RunRecord, state: AppState, onReport: () -> Unit, onBack: () -> Unit, onExport: () -> Unit,
+    run: RunRecord, state: AppState, onRate: (RunRating) -> Unit, onReport: () -> Unit, onBack: () -> Unit, onExport: () -> Unit,
     onDelete: () -> Unit, modifier: Modifier,
 ) {
     var confirming by rememberSaveable { mutableStateOf(false) }
     if (confirming) DeleteDialog(run, onDelete) { confirming = false }
     Column(
-        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -177,6 +183,7 @@ private fun RunDetails(
                 Metric("Anstieg", run.ascentM?.toString() ?: "–", "m", Modifier.weight(1f))
             }
         }
+        RatingPanel(state.ratings[run.id], onRate)
         ReportPanel(run.id, state, onReport)
         Panel {
             Text("Tempoverlauf", style = MaterialTheme.typography.titleMedium)

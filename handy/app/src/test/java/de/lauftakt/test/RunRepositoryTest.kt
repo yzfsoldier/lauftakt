@@ -7,6 +7,9 @@ import android.database.MatrixCursor
 import android.net.Uri
 import android.provider.MediaStore
 import de.lauftakt.test.history.RunRepository
+import de.lauftakt.test.rating.Feeling
+import de.lauftakt.test.rating.RatingStore
+import de.lauftakt.test.rating.RunRating
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -103,6 +106,32 @@ class RunRepositoryTest {
         val backup = picked("backup2.zip", zip.toByteArray())
         assertEquals(RunRepository.ImportResult(2, 0, 0), repository().import(listOf(backup), null))
         assertEquals(before, repository().load(null))
+    }
+
+    @Test fun backupContainsRatings() {
+        download(1, "lauftakt_a.csv", RunParserTest.file(900, 1000))
+        val before = repository().load(null)
+        val rating = RunRating(8, Feeling.BAD, "Müde\nund \"Seitenstechen\"")
+        RatingStore.save(directory, 1000, rating)
+        val target = Uri.parse("content://dokumente/backup.zip")
+        val zip = ByteArrayOutputStream()
+        shadowOf(resolver).registerOutputStream(target, zip)
+        assertEquals("Bewertungen zählen nicht als Läufe", 1, repository().exportAll(target, null))
+
+        files.clear()
+        directory.deleteRecursively()
+        val backup = picked("backup2.zip", zip.toByteArray())
+        assertEquals(RunRepository.ImportResult(1, 0, 0), repository().import(listOf(backup), null))
+        assertEquals(before, repository().load(null))
+        RatingStore.load(directory)
+        assertEquals(mapOf(1000L to rating), RatingStore.ratings)
+
+        // Eine neuere Bewertung in der App bleibt beim erneuten Import erhalten.
+        RatingStore.save(directory, 1000, RunRating(effort = 3))
+        assertEquals(RunRepository.ImportResult(0, 1, 0), repository().import(listOf(backup), null))
+        RatingStore.load(directory)
+        assertEquals(RunRating(effort = 3), RatingStore.ratings[1000])
+        RatingStore.delete(directory, 1000)
     }
 
     @Test fun singleExportIsUnchangedCsv() {

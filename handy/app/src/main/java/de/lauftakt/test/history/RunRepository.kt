@@ -7,6 +7,8 @@ import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
 import android.util.Log
+import de.lauftakt.test.rating.RatingStore
+import de.lauftakt.test.rating.RunRating
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.IOException
@@ -70,7 +72,9 @@ class RunRepository(private val resolver: ContentResolver, private val directory
                     else ZipInputStream(input).let { zip ->
                         while (true) {
                             val entry = zip.nextEntry ?: break
-                            if (!entry.isDirectory) add(zip)
+                            val rated = RatingStore.runId(entry.name)
+                            if (rated != null) addRating(zip, rated)
+                            else if (!entry.isDirectory) add(zip)
                         }
                     }
                 }
@@ -82,6 +86,18 @@ class RunRepository(private val resolver: ContentResolver, private val directory
         return ImportResult(added, known, unreadable)
     }
 
+    /** Eine schon vorhandene Bewertung in der App hat Vorrang vor der aus dem Backup. */
+    private fun addRating(input: InputStream, runId: Long) {
+        if (RatingStore.file(directory, runId).exists()) return
+        val temp = File(directory, "import.tmp")
+        try {
+            copy(input, temp)
+            RunRating.fromJson(temp.readText())?.let { RatingStore.save(directory, runId, it) }
+        } finally {
+            temp.delete()
+        }
+    }
+
     /** Schreibt einen Lauf als CSV in die vom Nutzer gewählte Datei. */
     @Synchronized
     fun export(id: Long, target: Uri, recording: String?) {
@@ -89,7 +105,7 @@ class RunRepository(private val resolver: ContentResolver, private val directory
         create(target).use { output -> file.inputStream().use { it.copyTo(output) } }
     }
 
-    /** Schreibt alle Läufe in ein ZIP, das [import] wieder lesen kann. Liefert ihre Anzahl. */
+    /** Schreibt alle Läufe samt Bewertungen in ein ZIP, das [import] wieder lesen kann. Liefert ihre Anzahl. */
     @Synchronized
     fun exportAll(target: Uri, recording: String?): Int {
         adoptDownloads()
@@ -99,6 +115,12 @@ class RunRepository(private val resolver: ContentResolver, private val directory
                 zip.putNextEntry(ZipEntry(exportName(record)))
                 file.inputStream().use { it.copyTo(zip) }
                 zip.closeEntry()
+                val rating = RatingStore.file(directory, record.id)
+                if (rating.exists()) {
+                    zip.putNextEntry(ZipEntry(rating.name))
+                    rating.inputStream().use { it.copyTo(zip) }
+                    zip.closeEntry()
+                }
             }
         }
         return runs.size

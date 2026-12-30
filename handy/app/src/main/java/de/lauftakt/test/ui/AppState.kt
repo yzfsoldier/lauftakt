@@ -1,6 +1,7 @@
 package de.lauftakt.test.ui
 
 import de.lauftakt.test.history.RunRecord
+import de.lauftakt.test.rating.RunRating
 import de.lauftakt.test.report.ReportRunner
 import de.lauftakt.test.report.RunReport
 import de.lauftakt.test.weather.Weather
@@ -23,6 +24,8 @@ data class AppState(
     val reportJob: ReportRunner.Job? = null,
     /** Wetter nach Kennung des Laufs. */
     val weather: Map<Long, Weather> = emptyMap(),
+    /** Eigene Bewertungen nach Kennung des Laufs. */
+    val ratings: Map<Long, RunRating> = emptyMap(),
     val connectionTest: ConnectionTest? = null,
     /** Lauf, der im Verlauf erscheinen soll, etwa nach dem Tippen auf eine Benachrichtigung. */
     val openRun: Long? = null,
@@ -89,6 +92,8 @@ interface AppActions {
     fun exportRun(run: RunRecord)
     fun exportAll()
     fun deleteRun(id: Long)
+    /** Eine leere Bewertung entfernt die vorhandene. */
+    fun saveRating(id: Long, rating: RunRating)
     fun createReport(run: RunRecord)
     fun openRun(id: Long)
     fun runOpened()
