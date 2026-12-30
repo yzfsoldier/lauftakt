@@ -8,7 +8,10 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import de.lauftakt.test.history.RunParser
 import de.lauftakt.test.ui.AppActions
 import de.lauftakt.test.ui.AppState
 import de.lauftakt.test.ui.LauftaktApp
@@ -41,6 +44,7 @@ class ScreenTest {
         override fun setSpeech(on: Boolean) { calls += "speech $on" }
         override fun setAutoStart(on: Boolean) { calls += "autoStart $on" }
         override fun openBatterySettings() { calls += "battery" }
+        override fun loadHistory() { calls += "history" }
     }
     private val idle = AppState(
         Phase.STANDBY, "Bereit, wartet auf Lauf mit Forerunner 570 (verbunden)", 330,
@@ -110,6 +114,24 @@ class ScreenTest {
         compose.onNodeWithText("Messwerte anzeigen").performScrollTo().performClick()
         compose.onNodeWithText("1840").performScrollTo().assertIsDisplayed()
         assertEquals(listOf("autoStart false", "battery", "speech false", "cadence 1"), calls)
+    }
+
+    @Test fun historyOpensRunAndReturns() {
+        // Drei Kilometer mit Ziel 5:30, der zweite schneller.
+        val lines = sequenceOf(RunParserTest.HEADER) + RunParserTest.run(3000) { if (it in 1000..2000) 3.3 else 3.0 }
+        val runs = listOf(RunParser.parse(7, lines)!!, RunParser.parse(8, sequenceOf(RunParserTest.HEADER) + RunParserTest.run(100) { 3.0 })!!)
+        show(idle.copy(history = runs))
+        compose.onNodeWithText("Verlauf").performClick()
+        save("verlauf-dunkel")
+        compose.onNodeWithText("1 Aufzeichnung unter 200 m ausgeblendet").assertIsDisplayed()
+        compose.onNodeWithText("3,00 km").performClick()
+        compose.onNodeWithContentDescription("Diagramm des Tempos über 3,00 km").performScrollTo().performTouchInput { click(center) }
+        compose.onNodeWithText("Bei 1,", substring = true).assertExists()
+        save("lauf-details-dunkel")
+        compose.onNodeWithText("5:03 min/km").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Zurück zum Verlauf").performScrollTo().performClick()
+        compose.onNodeWithText("3,00 km").assertIsDisplayed()
+        assertEquals(listOf("history"), calls)
     }
 
     @Test @Config(qualifiers = "w360dp-h640dp-xhdpi", fontScale = 1.3f)

@@ -67,6 +67,15 @@ fun Metric(label: String, value: String, unit: String, modifier: Modifier = Modi
     }
 }
 
+/** Zeile mit Bezeichnung links und Wert rechts. */
+@Composable
+fun ValueRow(name: String, value: String) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Label(name)
+        Text(value, style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"))
+    }
+}
+
 /** Wert mit Tasten zum Verringern und Erhöhen. */
 @Composable
 fun Stepper(

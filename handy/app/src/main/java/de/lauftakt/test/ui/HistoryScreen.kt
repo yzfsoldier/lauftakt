@@ -1,0 +1,173 @@
+package de.lauftakt.test.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import de.lauftakt.test.R
+import de.lauftakt.test.history.RunRecord
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.roundToInt
+
+/** Kürzere Aufzeichnungen sind meist Tests zu Hause. */
+private const val MIN_DISTANCE_M = 200
+
+@Composable
+fun HistoryScreen(state: AppState, actions: AppActions, modifier: Modifier = Modifier) {
+    var selected by rememberSaveable { mutableStateOf<Long?>(null) }
+    // Beim Öffnen und sobald eine Aufzeichnung beginnt oder endet.
+    LaunchedEffect(state.run == null) { actions.loadHistory() }
+    val record = state.history?.find { it.id == selected }
+    if (record != null) {
+        BackHandler { selected = null }
+        RunDetails(record, { selected = null }, modifier)
+    } else {
+        RunList(state.history, { selected = it }, modifier)
+    }
+}
+
+@Composable
+private fun RunList(history: List<RunRecord>?, onOpen: (Long) -> Unit, modifier: Modifier) {
+    val runs = history.orEmpty().filter { it.distanceM >= MIN_DISTANCE_M }
+    val hidden = history.orEmpty().size - runs.size
+    LazyColumn(
+        modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            Column(Modifier.padding(horizontal = 4.dp)) {
+                Text("Verlauf", style = MaterialTheme.typography.headlineSmall)
+                if (runs.isNotEmpty()) {
+                    val count = if (runs.size == 1) "1 Lauf" else "${runs.size} Läufe"
+                    Label("$count, zusammen ${formatKm(runs.sumOf { it.distanceM })} km")
+                }
+            }
+        }
+        if (runs.isEmpty()) {
+            item {
+                Panel {
+                    if (history == null) Label("Läufe werden geladen …")
+                    else {
+                        Text("Noch keine Läufe", style = MaterialTheme.typography.titleMedium)
+                        Label("Nach deinem nächsten Lauf erscheint er hier.")
+                    }
+                }
+            }
+        }
+        items(runs, key = { it.id }) { RunRow(it) { onOpen(it.id) } }
+        if (hidden > 0) {
+            item {
+                Label(
+                    (if (hidden == 1) "1 Aufzeichnung" else "$hidden Aufzeichnungen") +
+                        " unter $MIN_DISTANCE_M m ausgeblendet",
+                    Modifier.padding(horizontal = 4.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RunRow(run: RunRecord, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(20.dp)
+    Surface(
+        Modifier.fillMaxWidth().clip(shape).clickable(onClick = onClick), shape,
+        MaterialTheme.colorScheme.surfaceContainer,
+    ) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Label(formatDate(run.startedAtMs))
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom,
+            ) {
+                Text("${formatKm(run.distanceM)} km", style = numberStyle(28))
+                Label("${formatDuration(run.durationMs)}   ${formatPace(run.paceSeconds)} min/km")
+            }
+        }
+    }
+}
+
+@Composable
+private fun RunDetails(run: RunRecord, onBack: () -> Unit, modifier: Modifier) {
+    Column(
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onBack) { Icon(painterResource(R.drawable.ic_back), "Zurück zum Verlauf") }
+            Text(formatDate(run.startedAtMs), style = MaterialTheme.typography.titleLarge)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Metric("Distanz", formatKm(run.distanceM), "km", Modifier.weight(1f))
+            Metric("Laufzeit", formatDuration(run.durationMs), "", Modifier.weight(1f))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Metric("Tempo", formatPace(run.paceSeconds), "min/km", Modifier.weight(1f))
+            Metric("Schritte", run.cadence?.toString() ?: "–", "/min", Modifier.weight(1f))
+        }
+        Panel {
+            Text("Tempoverlauf", style = MaterialTheme.typography.titleMedium)
+            PaceChart(run.points)
+        }
+        val onTarget = run.onTarget
+        val tooFast = run.tooFast
+        val target = run.targetPaceSeconds
+        if (onTarget != null && tooFast != null && target != null) {
+            val fast = (tooFast * 100).roundToInt()
+            val good = (onTarget * 100).roundToInt()
+            Panel {
+                Text("Zieltempo ${formatPace(target)} min/km", style = MaterialTheme.typography.titleMedium)
+                ValueRow("Tempo passt (±3 %)", "$good %")
+                ValueRow("Zu schnell", "$fast %")
+                ValueRow("Zu langsam", "${(100 - good - fast).coerceAtLeast(0)} %")
+            }
+        }
+        if (run.splits.isNotEmpty()) {
+            Panel {
+                Text("Kilometer", style = MaterialTheme.typography.titleMedium)
+                run.splits.forEach { ValueRow(it.label, "${formatPace(it.paceSeconds)} min/km") }
+            }
+        }
+    }
+}
+
+fun formatKm(meters: Int): String = String.format(Locale.GERMANY, "%.2f", meters / 1000.0)
+
+private fun formatDuration(ms: Long): String {
+    val s = ms / 1000
+    return if (s >= 3600) String.format(Locale.ROOT, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
+    else String.format(Locale.ROOT, "%d:%02d", s / 60, s % 60)
+}
+
+private val dateFormat = DateTimeFormatter.ofPattern("d. MMM yyyy, HH:mm", Locale.GERMANY)
+
+private fun formatDate(ms: Long) = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).format(dateFormat)

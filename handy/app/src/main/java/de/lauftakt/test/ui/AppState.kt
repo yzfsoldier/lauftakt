@@ -1,5 +1,7 @@
 package de.lauftakt.test.ui
 
+import de.lauftakt.test.history.RunRecord
+
 /** Alles, was die Oberfläche anzeigt. Sie kennt weder den Dienst noch das Garmin-SDK. */
 data class AppState(
     val phase: Phase = Phase.OFF,
@@ -10,6 +12,8 @@ data class AppState(
     val run: RunState? = null,
     val settings: SettingsState = SettingsState(),
     val lastFile: String = "",
+    /** Aufgezeichnete Läufe, neueste zuerst; null, solange sie noch nicht geladen sind. */
+    val history: List<RunRecord>? = null,
     val diagnostics: List<Pair<String, String>> = emptyList(),
     val lastCrash: String = "",
     val version: String = "",
@@ -56,4 +60,5 @@ interface AppActions {
     fun setSpeech(on: Boolean)
     fun setAutoStart(on: Boolean)
     fun openBatterySettings()
+    fun loadHistory()
 }

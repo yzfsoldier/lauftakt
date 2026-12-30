@@ -72,10 +72,19 @@ startet. Danach geht sie zurück in Bereitschaft.
 - Wer während eines Laufs „Stopp“ tippt, bekommt den automatischen Start erst beim nächsten
   Lauf wieder.
 
+## Verlauf (ab 0.9)
+
+Der Verlauf zeigt alle Aufzeichnungen ab 200 m mit Distanz, Laufzeit ohne Pausen, Tempo,
+Diagramm, Zieltreue und Kilometerzeiten. Es gibt keine eigene Datenbank: Grundlage sind die
+CSV-Dateien. Wer eine löscht, entfernt damit auch den Lauf. Nach einer Deinstallation zeigt
+Android der App ihre alten Dateien nicht mehr; Updates sind unproblematisch.
+
 ## Oberfläche erweitern (ab 0.8)
 
 - `ui/` enthält nur Darstellung. Sie bekommt einen `AppState` und meldet Eingaben über
   `AppActions`; Dienst und Garmin-SDK kennt sie nicht. `StateReader.kt` übersetzt dazwischen.
+- `history/` wertet die CSV-Dateien für den Verlauf aus (`RunParser`) und findet sie unter
+  `Download/Lauftakt` (`RunRepository`).
 - Neuer Bereich in der unteren Leiste: Eintrag in `Section` (`LauftaktApp.kt`) und eigener
   Bildschirm. `Panel`, `Metric`, `Stepper` und `SwitchRow` sind die gemeinsamen Bausteine.
 - Farben stehen in `Theme.kt`, hell und dunkel folgen der Handy-Einstellung.

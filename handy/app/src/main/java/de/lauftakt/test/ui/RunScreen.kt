@@ -158,7 +158,7 @@ private fun Running(state: AppState, run: RunState, actions: AppActions) {
         Metric("Schritte", run.cadence?.toString() ?: "–", "/min", Modifier.weight(1f))
     }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Metric("Distanz", run.distanceM?.let { german("%.2f", it / 1000.0) } ?: "–", "km", Modifier.weight(1f))
+        Metric("Distanz", run.distanceM?.let(::formatKm) ?: "–", "km", Modifier.weight(1f))
         Metric("Schrittlänge", run.stepLengthM?.let { german("%.2f", it) } ?: "–", "m", Modifier.weight(1f))
     }
     Panel {

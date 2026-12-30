@@ -79,10 +79,7 @@ private fun Connection(state: AppState) {
             TextButton({ open = !open }) { Text(if (open) "Messwerte ausblenden" else "Messwerte anzeigen") }
             if (open) {
                 state.diagnostics.forEach { (name, value) ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Label(name)
-                        Text(value, style = MaterialTheme.typography.bodyMedium)
-                    }
+                    ValueRow(name, value)
                 }
             }
         }

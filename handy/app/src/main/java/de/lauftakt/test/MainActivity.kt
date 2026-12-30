@@ -14,16 +14,22 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import de.lauftakt.test.history.RunRecord
+import de.lauftakt.test.history.RunRepository
 import de.lauftakt.test.ui.AppActions
 import de.lauftakt.test.ui.AppState
 import de.lauftakt.test.ui.LauftaktApp
 import de.lauftakt.test.ui.LauftaktTheme
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity(), AppActions {
     private lateinit var settings: Settings
     private lateinit var reader: StateReader
+    private val runs by lazy { RunRepository(contentResolver) }
+    private var history: List<RunRecord>? = null
     private var state by mutableStateOf(AppState())
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -107,6 +113,15 @@ class MainActivity : ComponentActivity(), AppActions {
     }
 
     private fun refresh() {
-        state = reader.read()
+        state = reader.read().copy(history = history)
+    }
+
+    override fun loadHistory() {
+        // Die laufende Aufzeichnung erscheint erst, wenn sie fertig ist.
+        val current = WatchService.fileName.substringAfterLast('/').takeIf { WatchService.running }
+        lifecycleScope.launch {
+            history = withContext(Dispatchers.IO) { runs.load(current) }
+            refresh()
+        }
     }
 }

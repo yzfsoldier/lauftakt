@@ -18,11 +18,12 @@ import androidx.compose.ui.res.painterResource
 import de.lauftakt.test.R
 
 /**
- * Hauptbereiche der App. Ein neuer Bereich (Verlauf, Auswertung, weitere Sportarten …) braucht
+ * Hauptbereiche der App. Ein neuer Bereich (Auswertung, weitere Sportarten …) braucht
  * hier einen Eintrag und unten im `when` seinen Bildschirm.
  */
 enum class Section(val title: String, @DrawableRes val icon: Int) {
     RUN("Lauf", R.drawable.ic_run),
+    HISTORY("Verlauf", R.drawable.ic_history),
     SETTINGS("Einstellungen", R.drawable.ic_tune),
 }
 
@@ -46,6 +47,7 @@ fun LauftaktApp(state: AppState, actions: AppActions) {
         val modifier = Modifier.padding(inset)
         when (section) {
             Section.RUN -> RunScreen(state, actions, modifier)
+            Section.HISTORY -> HistoryScreen(state, actions, modifier)
             Section.SETTINGS -> SettingsScreen(state, actions, modifier)
         }
     }

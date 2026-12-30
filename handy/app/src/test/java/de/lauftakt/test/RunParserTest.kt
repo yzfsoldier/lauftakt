@@ -1,0 +1,75 @@
+package de.lauftakt.test
+
+import de.lauftakt.test.history.RunParser
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class RunParserTest {
+    private fun parse(vararg parts: Sequence<String>) =
+        RunParser.parse(1, sequenceOf(HEADER) + parts.asSequence().flatten())
+
+    @Test fun summarisesRun() {
+        val r = parse(run(2500) { 3.0 })!!
+        assertEquals(2500, r.distanceM)
+        assertEquals(334, r.paceSeconds) // 834 s auf 2,5 km
+        assertEquals(165, r.cadence)
+        assertEquals(330, r.targetPaceSeconds)
+        assertEquals(1f, r.onTarget)
+        assertEquals(listOf("1", "2", "letzte 500 m"), r.splits.map { it.label })
+        r.splits.forEach { assertEquals(333.0, it.paceSeconds.toDouble(), 3.0) }
+    }
+
+    @Test fun pauseCountsNeitherTimeNorDistance() {
+        val before = run(600) { 3.0 }.toList()
+        val pause = (201..260).map { row(it, 0.0, 600, state = 1) }
+        val after = (261..461).map { row(it, 3.0, 600 + (it - 261) * 3) }
+        val r = parse((before + pause + after).asSequence())!!
+        assertEquals(1200, r.distanceM)
+        assertEquals(401_000L, r.durationMs)
+        assertTrue(r.points.all { it.pace!! in 330f..336f })
+    }
+
+    @Test fun tooFastShareUsesTarget() {
+        val r = parse(run(2000) { if (it < 1000) 3.3 else 3.0 })!!
+        assertEquals(0.48f, r.tooFast!!, 0.03f)
+    }
+
+    @Test fun oldFilesWithoutTargetWork() {
+        val cut = (sequenceOf(HEADER) + run(500) { 3.0 }).map { it.split(",").take(12).joinToString(",") }
+        val r = RunParser.parse(1, cut)!!
+        assertEquals(500, r.distanceM)
+        assertNull(r.targetPaceSeconds)
+        assertNull(r.onTarget)
+    }
+
+    @Test fun endedTimerAndBrokenLinesAreIgnored() {
+        val r = parse(run(500) { 3.0 }, sequenceOf(row(200, 0.0, -1, state = 0), "17984,83", ""))!!
+        assertEquals(500, r.distanceM)
+        assertNull(RunParser.parse(1, emptySequence()))
+        assertNull(parse())
+        assertNull(parse((0..50).asSequence().map { row(it, 0.0, 0) }))
+    }
+
+    companion object {
+        const val HEADER = "wall_ms,arrival_ms,seq,watch_timer_ms,speed_mm_s,cadence_raw,distance_m," +
+            "timer_state,last_ack_ms,errors,skipped,extra_delay_ms,target_mm_s,smooth_mm_s,beat,beat_on,cue"
+
+        fun row(second: Int, speed: Double, distance: Int, state: Int = 3) =
+            "${1_798_636_943_000 + second * 1000},${second * 1000},$second,${second * 1000},${(speed * 1000).toInt()}," +
+                "165,$distance,$state,200,0,0,0,3030,,164.0,1,"
+
+        /** Lauf über die Strecke, Geschwindigkeit in m/s je nach Position. */
+        fun run(meters: Int, speedAt: (Int) -> Double) = sequence {
+            var position = 0.0
+            var second = 0
+            while (position < meters) {
+                val v = speedAt(position.toInt())
+                yield(row(second++, v, position.toInt()))
+                position += v
+            }
+            yield(row(second, speedAt(meters), meters))
+        }
+    }
+}
