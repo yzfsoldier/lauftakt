@@ -3,6 +3,7 @@ package de.lauftakt.test.ui
 import de.lauftakt.test.history.RunRecord
 import de.lauftakt.test.report.ReportRunner
 import de.lauftakt.test.report.RunReport
+import de.lauftakt.test.weather.Weather
 
 /** Alles, was die Oberfläche anzeigt. Sie kennt weder den Dienst noch das Garmin-SDK. */
 data class AppState(
@@ -20,6 +21,8 @@ data class AppState(
     /** KI-Berichte nach Kennung des Laufs. */
     val reports: Map<Long, RunReport> = emptyMap(),
     val reportJob: ReportRunner.Job? = null,
+    /** Wetter nach Kennung des Laufs. */
+    val weather: Map<Long, Weather> = emptyMap(),
     val connectionTest: ConnectionTest? = null,
     /** Lauf, der nach dem Tippen auf eine Benachrichtigung erscheinen soll. */
     val openRun: Long? = null,
@@ -66,6 +69,8 @@ data class SettingsState(
     val reportServer: String = "",
     val reportKeySet: Boolean = false,
     val goal: String = "",
+    /** Wetter zu Läufen mit GPS abrufen. */
+    val weather: Boolean = true,
 )
 
 /** Alles, was die Oberfläche auslösen kann. */
@@ -78,6 +83,7 @@ interface AppActions {
     fun setSpeech(on: Boolean)
     fun setAutoStart(on: Boolean)
     fun openBatterySettings()
+    fun setWeather(on: Boolean)
     fun loadHistory()
     fun importRuns()
     fun exportRun(run: RunRecord)

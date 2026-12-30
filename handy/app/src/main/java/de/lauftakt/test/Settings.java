@@ -63,6 +63,14 @@ final class Settings {
         prefs.edit().putBoolean("autostart", on).apply();
     }
 
+    boolean weather() {
+        return prefs.getBoolean("wetter", true);
+    }
+
+    void setWeather(boolean on) {
+        prefs.edit().putBoolean("wetter", on).apply();
+    }
+
     /** Adresse des Servers für KI-Berichte, leer wenn nicht eingerichtet. */
     String reportServer() {
         return prefs.getString("bericht_server", "");

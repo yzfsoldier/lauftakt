@@ -38,6 +38,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import de.lauftakt.test.R
 import de.lauftakt.test.history.RunRecord
+import de.lauftakt.test.weather.Weather
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -70,12 +71,13 @@ fun HistoryScreen(state: AppState, actions: AppActions, modifier: Modifier = Mod
             modifier,
         )
     } else {
-        RunList(state.history, { selected = it }, modifier)
+        RunList(state, { selected = it }, modifier)
     }
 }
 
 @Composable
-private fun RunList(history: List<RunRecord>?, onOpen: (Long) -> Unit, modifier: Modifier) {
+private fun RunList(state: AppState, onOpen: (Long) -> Unit, modifier: Modifier) {
+    val history = state.history
     val runs = history.orEmpty().filter { it.distanceM >= MIN_DISTANCE_M }
     val hidden = history.orEmpty().size - runs.size
     LazyColumn(
@@ -102,7 +104,7 @@ private fun RunList(history: List<RunRecord>?, onOpen: (Long) -> Unit, modifier:
                 }
             }
         }
-        items(runs, key = { it.id }) { RunRow(it) { onOpen(it.id) } }
+        items(runs, key = { it.id }) { RunRow(it, state.weather[it.id]) { onOpen(it.id) } }
         if (hidden > 0) {
             item {
                 Label(
@@ -116,14 +118,14 @@ private fun RunList(history: List<RunRecord>?, onOpen: (Long) -> Unit, modifier:
 }
 
 @Composable
-private fun RunRow(run: RunRecord, onClick: () -> Unit) {
+private fun RunRow(run: RunRecord, weather: Weather?, onClick: () -> Unit) {
     val shape = RoundedCornerShape(20.dp)
     Surface(
         Modifier.fillMaxWidth().clip(shape).clickable(onClick = onClick), shape,
         MaterialTheme.colorScheme.surfaceContainer,
     ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Label(formatDate(run.startedAtMs))
+            Label(formatDate(run.startedAtMs) + (weather?.let { " · ${formatTemperature(it.temperature)}" } ?: ""))
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom,
@@ -188,6 +190,7 @@ private fun RunDetails(
                 RouteView(run.points)
             }
         }
+        WeatherPanel(run, state)
         val more = listOfNotNull(
             run.maxHeartRate?.let { "Höchster Puls" to "$it/min" },
             run.descentM?.let { "Abstieg" to "$it m" },

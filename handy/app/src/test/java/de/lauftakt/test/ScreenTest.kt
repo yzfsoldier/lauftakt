@@ -25,6 +25,7 @@ import de.lauftakt.test.ui.LauftaktTheme
 import de.lauftakt.test.ui.Phase
 import de.lauftakt.test.ui.RunState
 import de.lauftakt.test.ui.SettingsState
+import de.lauftakt.test.weather.Weather
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -58,6 +59,7 @@ class ScreenTest {
         override fun deleteRun(id: Long) { calls += "delete $id" }
         override fun createReport(run: RunRecord) { calls += "report ${run.id}" }
         override fun testReportServer(server: String, key: String) { calls += "test $server|$key" }
+        override fun setWeather(on: Boolean) { calls += "weather $on" }
         override fun runOpened() { calls += "opened" }
         override fun saveReportSettings(server: String, key: String, goal: String) { calls += "server $server|$key|$goal" }
     }
@@ -160,15 +162,21 @@ class ScreenTest {
         assertEquals(listOf("history"), calls)
     }
 
-    @Test @Config(qualifiers = "w360dp-h2300dp-xhdpi")
+    @Test @Config(qualifiers = "w360dp-h2600dp-xhdpi")
     fun sensorsAppearInDetails() {
-        show(idle.copy(history = listOf(RunParser.parse(RunParserTest.sensorRun().lineSequence())!!)), dark = false)
+        val run = RunParser.parse(RunParserTest.sensorRun().lineSequence())!!
+        val weather = Weather(9.6, 6.0, 72, 0.4, 61, 16.5, 36.4)
+        show(idle.copy(history = listOf(run), weather = mapOf(run.id to weather)), dark = false)
         compose.onNodeWithText("Verlauf").performClick()
+        compose.onNodeWithText("· 10 °C", substring = true).assertExists()
         compose.onNodeWithText("1,80 km").performClick()
         save("lauf-details-sensoren")
         compose.onNodeWithContentDescription("Diagramm Höhe über 1,80 km").assertExists()
         compose.onNodeWithContentDescription("Umriss der Strecke").assertExists()
         compose.onNodeWithText("250 W").assertExists()
+        compose.onNodeWithText("Leichter Regen").assertExists()
+        compose.onNodeWithText("0,4 mm/h").assertExists()
+        compose.onNodeWithText("Open-Meteo.com", substring = true).assertExists()
         compose.onNodeWithText("100 kcal").assertExists()
     }
 
@@ -193,6 +201,22 @@ class ScreenTest {
         compose.onNodeWithText("Server nicht erreichbar.").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Bericht erstellen").performScrollTo().performClick()
         assertEquals("report ${reportRun.id}", calls.last())
+    }
+
+    @Test fun missingWeatherIsExplainedOnlyWithPosition() {
+        val run = RunParser.parse(RunParserTest.sensorRun().lineSequence())!!
+        show(idle.copy(history = listOf(run)))
+        compose.onNodeWithText("Einstellungen").performClick()
+        compose.onNodeWithText("Wetter zu Läufen abrufen").performScrollTo().performClick()
+        assertEquals("weather false", calls.last())
+        compose.onNodeWithText("Verlauf").performClick()
+        compose.onNodeWithText("1,80 km").performClick()
+        compose.onNodeWithText("Noch nicht abgerufen.", substring = true).assertExists()
+    }
+
+    @Test fun runsWithoutPositionShowNoWeather() {
+        openRun(withServer)
+        compose.onNodeWithText("Wetter").assertDoesNotExist()
     }
 
     @Test fun notificationOpensRun() {

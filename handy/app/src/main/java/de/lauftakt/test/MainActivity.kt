@@ -33,6 +33,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import de.lauftakt.test.weather.WeatherStore
 import java.time.LocalDate
 
 class MainActivity : ComponentActivity(), AppActions {
@@ -140,6 +141,20 @@ class MainActivity : ComponentActivity(), AppActions {
         refresh()
     }
 
+    override fun setWeather(on: Boolean) {
+        settings.setWeather(on)
+        updateWeather()
+        refresh()
+    }
+
+    /** Holt im Hintergrund nach, was zu den geladenen Läufen noch fehlt. */
+    private fun updateWeather() {
+        val runs = history ?: return
+        if (!settings.weather()) return
+        val directory = RunRepository.directory(this)
+        lifecycleScope.launch(Dispatchers.IO) { WeatherStore.update(directory, runs) }
+    }
+
     override fun openBatterySettings() {
         startActivity(
             Intent(
@@ -172,6 +187,7 @@ class MainActivity : ComponentActivity(), AppActions {
     override fun deleteRun(id: Long) = changeHistory { recording ->
         runs.delete(id, recording)
         ReportRunner.delete(applicationContext, RunRepository.directory(this), id)
+        WeatherStore.delete(RunRepository.directory(this), id)
         "Lauf gelöscht"
     }
 
@@ -229,10 +245,12 @@ class MainActivity : ComponentActivity(), AppActions {
                 }
                 val loaded = runs.load(recording)
                 ReportRunner.load(RunRepository.directory(this@MainActivity))
+                WeatherStore.load(RunRepository.directory(this@MainActivity))
                 message to loaded
             }
             history = loaded
             refresh()
+            updateWeather()
             message?.let { Toast.makeText(this@MainActivity, it, Toast.LENGTH_LONG).show() }
         }
     }

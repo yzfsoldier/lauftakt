@@ -2,6 +2,7 @@ package de.lauftakt.test.report
 
 import de.lauftakt.test.history.RunParser
 import de.lauftakt.test.history.RunRecord
+import de.lauftakt.test.weather.Weather
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
@@ -26,7 +27,7 @@ object ReportRequest {
         - Steht unter ziel_des_laeufers ein Ziel, richte Bericht und Vorschläge danach aus. Ist es leer, unterstelle keines und beschreibe den Lauf neutral. Das Zieltempo ist nur die Einstellung für diesen einen Lauf.
         - Der verlauf zeigt den aktuellen Lauf in Abschnitten von 100 m. Suche darin nach Mustern, etwa Tempowechsel oder die Reaktion auf Ansagen. Takt ist der Metronomschlag, den die App vorgibt.
         - Verwende ausschließlich die gelieferten Zahlen. Rechne nichts selbst aus und erfinde keine Werte.
-        - Was nicht in den Daten steht (etwa Wetter, Befinden oder ein fehlender Puls), erwähnst du nicht und vermutest du nicht.
+        - Was nicht in den Daten steht (etwa Befinden, ein fehlender Puls oder fehlendes Wetter), erwähnst du nicht und vermutest du nicht.
         - Eine kleinere Minutenzahl pro Kilometer bedeutet schneller. Schreibe „schneller als“ oder „langsamer als“, nie „unter“ oder „über“ einem Tempo.
         - Wörter wie „durchgehend“, „stabil“ oder „ab Meter X“ nur, wenn wirklich jeder Abschnitt dazu passt.
         - Nicht deuten: die ersten 100 m (Anlaufen aus dem Stand), einzelne Ausreißer von nur einem Abschnitt und Unterschiede der Schrittfrequenz von weniger als 4 Schritten/min.
@@ -36,6 +37,7 @@ object ReportRequest {
         - Markiere in jedem text und jedem vorschlag die wichtigste Angabe mit doppelten Sternchen, zum Beispiel **5:50 min/km**. Höchstens eine Markierung je Satz, sonst keine Formatierung.
         - Einfache, natürliche Alltagssprache. Es wird gelaufen, nie gefahren.
         - Höchstens 2 Vorschläge für den nächsten Lauf, der wichtigste zuerst. Jeder besteht aus einem Satz, ist beim Laufen umsetzbar und mit einem gelieferten Messwert begründet. Was schon gut lief, ist kein Vorschlag. Gibt es nichts zu verbessern, lass die Liste leer.
+        - Das Wetter ist nur Hintergrund. Erwähne es höchstens einmal und nur, wenn es auffällig war, etwa Hitze, Frost, starker Wind oder Regen. Nenne es als mögliche, nie als sichere Erklärung.
         - Keine medizinischen Aussagen.
     """.trimIndent()
 
@@ -47,12 +49,14 @@ object ReportRequest {
         "properties":{"vorschlag":{"type":"string"},"begruendung":{"type":"string"}}}}}}"""
 
     /** Kennzahlen und Verlauf als JSON-Text, so wie das Modell sie sieht. */
-    fun data(run: RunRecord, previous: RunRecord?, goal: String): String = JSONObject()
+    fun data(
+        run: RunRecord, previous: RunRecord?, goal: String, weather: Map<Long, Weather> = emptyMap(),
+    ): String = JSONObject()
         .put("ziel_des_laeufers", goal)
         .put("zielbereich", "bis zu ${(RunParser.TOLERANCE * 100).roundToInt()} % schneller oder langsamer als das Zieltempo")
-        .put("aktueller_lauf", summary(run))
+        .put("aktueller_lauf", summary(run, weather[run.id]))
         .put("verlauf", JSONArray(course(run)))
-        .put("fruehere_laeufe", JSONArray(listOfNotNull(previous?.let(::summary))))
+        .put("fruehere_laeufe", JSONArray(listOfNotNull(previous?.let { summary(it, weather[it.id]) })))
         .toString(1)
         .replace("\\/", "/") // unnötige Maskierung, die nur Token kostet
 
@@ -86,7 +90,7 @@ object ReportRequest {
         .put("stream", false)
         .toString()
 
-    private fun summary(run: RunRecord): JSONObject {
+    private fun summary(run: RunRecord, weather: Weather?): JSONObject {
         val target = run.targetPaceSeconds
         fun rated(pace: Int) = if (target == null) null else relation(pace, target)
         val o = JSONObject()
@@ -114,7 +118,16 @@ object ReportRequest {
         run.ascentM?.let { o.put("anstieg", "$it m") }
         run.descentM?.let { o.put("abstieg", "$it m") }
         o.put("pausen", if (run.pauses == 0) "keine" else "${run.pauses}, zusammen ${(run.pausedMs / 1000.0).roundToInt()} s")
+        weather?.let { o.put("wetter", describe(it)) }
         return o
+    }
+
+    private fun describe(weather: Weather): String {
+        val rain = if (weather.precipitation <= 0) "kein Niederschlag"
+        else String.format(Locale.GERMANY, "%.1f mm Niederschlag pro Stunde", weather.precipitation)
+        return "${weather.description}, ${weather.temperature.roundToInt()} °C, gefühlt ${weather.apparent.roundToInt()} °C, " +
+            "$rain, Wind ${weather.wind.roundToInt()} km/h, Böen ${weather.gusts.roundToInt()} km/h, " +
+            "Luftfeuchtigkeit ${weather.humidity} %"
     }
 
     private fun course(run: RunRecord): List<String> {

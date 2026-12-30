@@ -136,7 +136,7 @@ fun ReportSettings(settings: SettingsState, test: ConnectionTest?, actions: AppA
         Text("KI-Berichte", style = MaterialTheme.typography.titleMedium)
         Label(
             "Ein Sprachmodell auf deinem Server wertet einzelne Läufe aus. Gesendet werden dein Ziel, Kennzahlen " +
-                "und Verlauf des Laufs sowie die Kennzahlen des vorherigen, aber keine GPS-Positionen.",
+                "und Verlauf des Laufs sowie die Kennzahlen des vorherigen, jeweils mit Wetter, aber keine GPS-Positionen.",
         )
         OutlinedTextField(
             server, { server = it; showTest = false }, Modifier.fillMaxWidth(),

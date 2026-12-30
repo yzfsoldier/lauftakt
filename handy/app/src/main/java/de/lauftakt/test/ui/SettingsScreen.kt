@@ -65,6 +65,14 @@ fun SettingsScreen(state: AppState, actions: AppActions, modifier: Modifier = Mo
                 "Schrittfrequenz", settings.usualCadence.toString(), "Schritte/min", 36, actions::changeCadence,
             )
         }
+        Panel {
+            Text("Wetter", style = MaterialTheme.typography.titleMedium)
+            SwitchRow(
+                "Wetter zu Läufen abrufen",
+                "Fragt Open-Meteo nach Tag und Ort des Laufs. Die Position wird dafür auf etwa 10 km gerundet.",
+                settings.weather, actions::setWeather,
+            )
+        }
         ReportSettings(settings, state.connectionTest, actions)
         Panel {
             Text("Datensicherung", style = MaterialTheme.typography.titleMedium)

@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.PowerManager
 import android.util.Log
 import de.lauftakt.test.history.RunRecord
+import de.lauftakt.test.weather.WeatherStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -67,7 +68,7 @@ object ReportRunner {
             lock.acquire(MAX_DURATION_MS)
             try {
                 val error = try {
-                    val report = client.create(ReportRequest.data(run, previous, goal))
+                    val report = client.create(ReportRequest.data(run, previous, goal, WeatherStore.weather))
                     save(directory, started, report)
                     null
                 } catch (e: ReportException) {

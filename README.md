@@ -100,6 +100,17 @@ andere im Verlauf; aktuelle Werte stehen unter „Einstellungen“ → „Verbin
 - Exportierte CSV-Dateien und Sicherungen enthalten die Positionen, also auch den Startpunkt.
 - Bodenkontaktzeit und andere Running Dynamics gibt Garmin Datenfeldern nicht frei.
 
+## Wetter (ab 0.15)
+
+Zu Läufen mit GPS holt die App beim Öffnen des Verlaufs das Wetter zur Mitte des Laufs von
+[Open-Meteo](https://open-meteo.com) (CC BY 4.0, kostenlos für private Nutzung, ohne Konto).
+
+- Gesendet werden Tag, auf 10 m gerundete Höhe und eine auf 0,1 Grad (etwa 10 km) gerundete
+  Position. Abschaltbar unter „Einstellungen“ → „Wetter“.
+- Ohne Internet folgt der Abruf beim nächsten Öffnen. Nach einem Import holt die App das
+  Wetter neu, für ältere Läufe aus dem Archiv.
+- Gespeichert wird es neben dem Lauf (`wetter_<id>.json`) und an KI-Berichte weitergegeben.
+
 ## KI-Berichte (ab 0.13)
 
 Ein selbst betriebenes Sprachmodell (OpenAI-kompatible Schnittstelle, etwa Strata) wertet auf

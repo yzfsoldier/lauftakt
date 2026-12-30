@@ -8,7 +8,7 @@
     <!-- Voraussetzung für den Diensttyp connectedDevice. Bluetooth selbst läuft über Garmin Connect. -->
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- Nur für KI-Berichte über den selbst eingetragenen Server. -->
+    <!-- Für das Wetter und für KI-Berichte über den selbst eingetragenen Server. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 

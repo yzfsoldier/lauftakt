@@ -8,6 +8,7 @@ import de.lauftakt.test.ui.AppState
 import de.lauftakt.test.ui.Phase
 import de.lauftakt.test.ui.RunState
 import de.lauftakt.test.ui.SettingsState
+import de.lauftakt.test.weather.WeatherStore
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -32,10 +33,12 @@ internal class StateReader(private val context: Context, private val settings: S
                 reportServer = settings.reportServer(),
                 reportKeySet = settings.reportKey().isNotEmpty(),
                 goal = settings.goal(),
+                weather = settings.weather(),
             ),
             storageError = WatchService.storageError,
             reports = ReportRunner.reports,
             reportJob = ReportRunner.job,
+            weather = WeatherStore.weather,
             diagnostics = diagnostics(now),
             lastCrash = lastCrash,
             version = BuildConfig.VERSION_NAME,
