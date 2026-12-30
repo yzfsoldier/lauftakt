@@ -46,7 +46,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /** Kürzere Aufzeichnungen sind meist Tests zu Hause. */
-private const val MIN_DISTANCE_M = 200
+internal const val MIN_DISTANCE_M = 200
 
 @Composable
 fun HistoryScreen(state: AppState, actions: AppActions, modifier: Modifier = Modifier) {
@@ -271,7 +271,7 @@ private fun DeleteDialog(run: RunRecord, onDelete: () -> Unit, onDismiss: () -> 
 
 fun formatKm(meters: Int): String = String.format(Locale.GERMANY, "%.2f", meters / 1000.0)
 
-private fun formatDuration(ms: Long): String {
+internal fun formatDuration(ms: Long): String {
     val s = ms / 1000
     return if (s >= 3600) String.format(Locale.ROOT, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
     else String.format(Locale.ROOT, "%d:%02d", s / 60, s % 60)

@@ -31,6 +31,8 @@ data class RunRecord(
     val secondHalfPace: Int,
     val pauses: Int,
     val pausedMs: Long,
+    /** Schnellste Zeit in Sekunden je Rekordstrecke in Metern, soweit der Lauf lang genug war. */
+    val bestTimes: Map<Int, Int>,
 ) {
     /** Zwei Läufe können nicht gleichzeitig beginnen. */
     val id: Long get() = startedAtMs

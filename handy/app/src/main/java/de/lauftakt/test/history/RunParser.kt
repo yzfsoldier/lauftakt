@@ -17,6 +17,8 @@ object RunParser {
     private const val START_WITHIN_MS = 30_000L
     private const val MIN_LAST_SPLIT_M = 100
     private const val STRETCH_M = 100
+    /** 1, 5 und 10 km, Halbmarathon und Marathon */
+    private val RECORD_DISTANCES = listOf(1000, 5000, 10_000, 21_098, 42_195)
 
     private class Row(
         val wall: Long, val time: Long, val speed: Double, val cadence: Int,
@@ -87,6 +89,7 @@ object RunParser {
             secondHalfPace = ((elapsed.last() - halfTime) / half).roundToInt(),
             pauses = gaps.size,
             pausedMs = gaps.sum(),
+            bestTimes = bestTimes(rows, covered),
         )
     }
 
@@ -172,6 +175,29 @@ object RunParser {
         val fromTime = if (i == 0) 0L else elapsed[i - 1]
         val fromMeters = if (i == 0) 0 else covered[i - 1]
         return fromTime + (meters - fromMeters) / (covered[i] - fromMeters) * (elapsed[i] - fromTime)
+    }
+
+    /**
+     * Schnellste Abschnitte irgendwo im Lauf. Gemessen wird die Uhrzeit, Pausen zählen also mit;
+     * sonst ließe sich ein Rekord in Etappen laufen.
+     */
+    private fun bestTimes(rows: List<Row>, covered: IntArray): Map<Int, Int> {
+        // Vor der ersten Nachricht ist die Uhr schon ein kleines Stück gelaufen.
+        val lead = if (covered[0] > 0) rows[0].timer else null
+        val meters = if (lead != null) intArrayOf(0) + covered else covered
+        val times = (if (lead != null) listOf(rows[0].time - lead) else emptyList()) + rows.map { it.time }
+        return RECORD_DISTANCES.filter { it <= meters.last() }.associateWith { distance ->
+            var best = Double.MAX_VALUE
+            var j = 0
+            for (i in meters.indices) {
+                val from = meters[i] - distance
+                if (from < 0) continue
+                while (meters[j + 1] <= from) j++
+                val part = (from - meters[j]).toDouble() / (meters[j + 1] - meters[j])
+                best = minOf(best, times[i] - times[j] - part * (times[j + 1] - times[j]))
+            }
+            (best / 1000).roundToInt()
+        }
     }
 
     private fun stretches(rows: List<Row>, elapsed: LongArray, covered: IntArray): List<Stretch> {

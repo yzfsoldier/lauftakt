@@ -87,6 +87,16 @@ die Dateien dort bleiben unverändert liegen.
 - Eine Deinstallation löscht alle Läufe in der App. Vorher und vor einem Handywechsel daher
   sichern.
 
+## Statistik (ab 0.16)
+
+Distanz, Laufzeit, Tempo, Tempotreue, Puls und Anstieg je Woche, Monat, Jahr oder insgesamt,
+dazu Rekorde. Aufzeichnungen unter 200 m zählen nicht.
+
+- Tempo ist Gesamtzeit durch Gesamtdistanz; Tempotreue und Puls sind nach Laufzeit gewichtet.
+- Bestzeiten (1, 5, 10 km, Halbmarathon, Marathon) sind der schnellste Abschnitt irgendwo in
+  einem Lauf. Pausen darin zählen mit.
+- Berechnet wird alles aus dem Verlauf (`stats/Statistics.kt`), gespeichert wird nichts.
+
 ## Messwerte der Uhr (ab Handy-App 0.12 und Datenfeld 0.3)
 
 Neben Tempo, Schrittfrequenz und Distanz sendet die Uhr Puls, Laufzeit, Höhe, Anstieg,

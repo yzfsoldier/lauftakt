@@ -3,6 +3,8 @@ package de.lauftakt.test
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.activity.ComponentActivity
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -25,6 +27,7 @@ import de.lauftakt.test.ui.LauftaktTheme
 import de.lauftakt.test.ui.Phase
 import de.lauftakt.test.ui.RunState
 import de.lauftakt.test.ui.SettingsState
+import de.lauftakt.test.ui.StatsScreen
 import de.lauftakt.test.weather.Weather
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -35,6 +38,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import java.time.LocalDate
 
 /** Bedient die Bildschirme und legt Bilder davon unter build/screens ab. */
 @RunWith(RobolectricTestRunner::class)
@@ -60,6 +64,7 @@ class ScreenTest {
         override fun createReport(run: RunRecord) { calls += "report ${run.id}" }
         override fun testReportServer(server: String, key: String) { calls += "test $server|$key" }
         override fun setWeather(on: Boolean) { calls += "weather $on" }
+        override fun openRun(id: Long) { calls += "open $id" }
         override fun runOpened() { calls += "opened" }
         override fun saveReportSettings(server: String, key: String, goal: String) { calls += "server $server|$key|$goal" }
     }
@@ -236,6 +241,50 @@ class ScreenTest {
         compose.onNodeWithText("Lauf").performClick()
         compose.onNodeWithText("Verlauf").performClick()
         compose.onNodeWithText("0,10 km").assertDoesNotExist()
+    }
+
+    private fun showStats(dark: Boolean) = compose.setContent {
+        LauftaktTheme(dark) {
+            Surface(color = MaterialTheme.colorScheme.background) {
+                StatsScreen(idle.copy(history = StatisticsTest.runs()), actions, today = LocalDate.of(2026, 12, 30))
+            }
+        }
+    }
+
+    @Test @Config(qualifiers = "w360dp-h1500dp-xhdpi")
+    fun statisticsSwitchPeriodsAndOpenRecords() {
+        showStats(dark = false)
+        save("statistik-woche")
+        compose.onNodeWithText("28. Dez. – 3. Jan.").assertExists()
+        compose.onNodeWithText("Woche davor: 5,00 km").assertExists()
+        compose.onNodeWithContentDescription("Späterer Zeitraum").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Diagramm Distanz").performTouchInput { click(center) }
+        compose.onNodeWithText("Do., 31. Dez.: kein Lauf").assertExists()
+        compose.onNodeWithContentDescription("Früherer Zeitraum").performClick()
+        compose.onNodeWithText("21. Dez. – 27. Dez.").assertExists()
+        compose.onNodeWithText("Monat").performClick()
+        compose.onNodeWithText("Dezember 2026").assertExists()
+        save("statistik-monat")
+        compose.onNodeWithText("Jahr").performClick()
+        save("statistik-jahr")
+        compose.onNodeWithText("Gesamt").performClick()
+        compose.onNodeWithText("Pro Woche").assertExists()
+        compose.onNodeWithText("Schnellste 5 km").performScrollTo().performClick()
+        assertTrue(calls.last().startsWith("open "))
+    }
+
+    @Test fun statisticsInDarkTheme() {
+        showStats(dark = true)
+        save("statistik-dunkel")
+        compose.onNodeWithText("Rekorde").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun statisticsWithoutRuns() {
+        show(idle.copy(history = emptyList()))
+        compose.onNodeWithText("Statistik").performClick()
+        save("statistik-leer")
+        compose.onNodeWithText("Noch keine Läufe").assertIsDisplayed()
+        compose.onNodeWithText("Rekorde").assertDoesNotExist()
     }
 
     @Test fun notificationOpensRun() {

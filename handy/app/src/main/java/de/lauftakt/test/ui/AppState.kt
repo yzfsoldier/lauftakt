@@ -24,7 +24,7 @@ data class AppState(
     /** Wetter nach Kennung des Laufs. */
     val weather: Map<Long, Weather> = emptyMap(),
     val connectionTest: ConnectionTest? = null,
-    /** Lauf, der nach dem Tippen auf eine Benachrichtigung erscheinen soll. */
+    /** Lauf, der im Verlauf erscheinen soll, etwa nach dem Tippen auf eine Benachrichtigung. */
     val openRun: Long? = null,
     val diagnostics: List<Pair<String, String>> = emptyList(),
     val lastCrash: String = "",
@@ -90,6 +90,7 @@ interface AppActions {
     fun exportAll()
     fun deleteRun(id: Long)
     fun createReport(run: RunRecord)
+    fun openRun(id: Long)
     fun runOpened()
     /** Ein leerer Schlüssel steht für den gespeicherten, sofern die Adresse gleich ist. */
     fun testReportServer(server: String, key: String)

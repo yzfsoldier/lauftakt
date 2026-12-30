@@ -89,6 +89,11 @@ class MainActivity : ComponentActivity(), AppActions {
         refresh()
     }
 
+    override fun openRun(id: Long) {
+        openRun = id
+        refresh()
+    }
+
     override fun runOpened() {
         openRun = null
         refresh()

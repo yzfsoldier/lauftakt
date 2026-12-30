@@ -17,6 +17,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import de.lauftakt.test.R
 
 /**
@@ -26,6 +29,7 @@ import de.lauftakt.test.R
 enum class Section(val title: String, @DrawableRes val icon: Int) {
     RUN("Lauf", R.drawable.ic_run),
     HISTORY("Verlauf", R.drawable.ic_history),
+    STATS("Statistik", R.drawable.ic_stats),
     SETTINGS("Einstellungen", R.drawable.ic_tune),
 }
 
@@ -33,6 +37,8 @@ enum class Section(val title: String, @DrawableRes val icon: Int) {
 fun LauftaktApp(state: AppState, actions: AppActions) {
     var section by rememberSaveable { mutableStateOf(Section.RUN) }
     LaunchedEffect(state.openRun) { if (state.openRun != null) section = Section.HISTORY }
+    // Bei großer Systemschrift wächst die Leiste nur wenig mit, sonst wird „Einstellungen“ abgeschnitten.
+    val labelSize = LocalDensity.current.fontScale.let { 11.sp * (minOf(it, 1.1f) / it) }
     Scaffold(
         bottomBar = {
             NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
@@ -41,7 +47,13 @@ fun LauftaktApp(state: AppState, actions: AppActions) {
                         selected = it == section,
                         onClick = { section = it },
                         icon = { Icon(painterResource(it.icon), null) },
-                        label = { Text(it.title) },
+                        // Etwas enger als üblich, damit „Einstellungen“ neben drei weiteren Einträgen in eine Zeile passt.
+                        label = {
+                            Text(
+                                it.title, fontSize = labelSize, letterSpacing = 0.sp,
+                                softWrap = false, overflow = TextOverflow.Visible,
+                            )
+                        },
                     )
                 }
             }
@@ -51,6 +63,7 @@ fun LauftaktApp(state: AppState, actions: AppActions) {
         when (section) {
             Section.RUN -> RunScreen(state, actions, modifier)
             Section.HISTORY -> HistoryScreen(state, actions, modifier)
+            Section.STATS -> StatsScreen(state, actions, modifier)
             Section.SETTINGS -> SettingsScreen(state, actions, modifier)
         }
     }
