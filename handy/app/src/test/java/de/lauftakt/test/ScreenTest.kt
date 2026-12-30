@@ -12,6 +12,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import de.lauftakt.test.history.RunParser
+import de.lauftakt.test.history.RunRecord
 import de.lauftakt.test.ui.AppActions
 import de.lauftakt.test.ui.AppState
 import de.lauftakt.test.ui.LauftaktApp
@@ -45,6 +46,10 @@ class ScreenTest {
         override fun setAutoStart(on: Boolean) { calls += "autoStart $on" }
         override fun openBatterySettings() { calls += "battery" }
         override fun loadHistory() { calls += "history" }
+        override fun importRuns() { calls += "import" }
+        override fun exportRun(run: RunRecord) { calls += "export ${run.id}" }
+        override fun exportAll() { calls += "exportAll" }
+        override fun deleteRun(id: Long) { calls += "delete $id" }
     }
     private val idle = AppState(
         Phase.STANDBY, "Bereit, wartet auf Lauf mit Forerunner 570 (verbunden)", 330,
@@ -111,15 +116,18 @@ class ScreenTest {
         compose.onNodeWithText("App-Einstellungen öffnen").performClick()
         compose.onNodeWithText("Ansagen").performScrollTo().performClick()
         compose.onNodeWithContentDescription("Schrittfrequenz erhöhen").performScrollTo().performClick()
+        compose.onNodeWithText("Sichern").performScrollTo().performClick()
+        compose.onNodeWithText("Importieren").performClick()
+        save("einstellungen-unten")
         compose.onNodeWithText("Messwerte anzeigen").performScrollTo().performClick()
         compose.onNodeWithText("1840").performScrollTo().assertIsDisplayed()
-        assertEquals(listOf("autoStart false", "battery", "speech false", "cadence 1"), calls)
+        assertEquals(listOf("autoStart false", "battery", "speech false", "cadence 1", "exportAll", "import"), calls)
     }
 
     @Test fun historyOpensRunAndReturns() {
         // Drei Kilometer mit Ziel 5:30, der zweite schneller.
         val lines = sequenceOf(RunParserTest.HEADER) + RunParserTest.run(3000) { if (it in 1000..2000) 3.3 else 3.0 }
-        val runs = listOf(RunParser.parse(7, lines)!!, RunParser.parse(8, sequenceOf(RunParserTest.HEADER) + RunParserTest.run(100) { 3.0 })!!)
+        val runs = listOf(RunParser.parse(lines)!!, RunParser.parse(RunParserTest.file(100, 1_000_000).lineSequence())!!)
         show(idle.copy(history = runs))
         compose.onNodeWithText("Verlauf").performClick()
         save("verlauf-dunkel")
@@ -132,6 +140,25 @@ class ScreenTest {
         compose.onNodeWithContentDescription("Zurück zum Verlauf").performScrollTo().performClick()
         compose.onNodeWithText("3,00 km").assertIsDisplayed()
         assertEquals(listOf("history"), calls)
+    }
+
+    @Test fun runIsDeletedOnlyAfterConfirmation() {
+        val run = RunParser.parse(RunParserTest.file(3000, RunParserTest.START).lineSequence())!!
+        show(idle.copy(history = listOf(run)))
+        compose.onNodeWithText("Verlauf").performClick()
+        compose.onNodeWithText("3,00 km").performClick()
+        compose.onNodeWithText("Als CSV exportieren").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Weitere Optionen").performClick()
+        compose.onNodeWithText("Als CSV exportieren").performClick()
+        compose.onNodeWithContentDescription("Weitere Optionen").performClick()
+        compose.onNodeWithText("Lauf löschen").performClick()
+        compose.onNodeWithText("Abbrechen").performClick()
+        assertEquals(listOf("history", "export ${RunParserTest.START}"), calls)
+        compose.onNodeWithContentDescription("Weitere Optionen").performClick()
+        compose.onNodeWithText("Lauf löschen").performClick()
+        compose.onNodeWithText("Löschen").performClick()
+        assertEquals("delete ${RunParserTest.START}", calls.last())
+        compose.onNodeWithText("1 Lauf, zusammen 3,00 km").assertIsDisplayed()
     }
 
     @Test @Config(qualifiers = "w360dp-h640dp-xhdpi", fontScale = 1.3f)

@@ -6,7 +6,6 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.BroadcastReceiver;
-import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -14,20 +13,21 @@ import android.content.pm.ServiceInfo;
 import android.media.AudioDeviceCallback;
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
-import android.net.Uri;
-import android.os.Environment;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
-import android.provider.MediaStore;
 import android.util.Log;
 
 import com.garmin.android.connectiq.ConnectIQ;
 import com.garmin.android.connectiq.IQApp;
 import com.garmin.android.connectiq.IQDevice;
 
+import de.lauftakt.test.history.RunRepository;
+
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStreamWriter;
 import java.io.Writer;
@@ -56,7 +56,10 @@ public class WatchService extends Service {
     /** Zustand für die Anzeige; wird nur auf dem Main-Thread gelesen und geschrieben. */
     static boolean running;
     static String status = "Gestoppt";
-    static String fileName = "";
+    /** Leer, solange die Aufzeichnung geschrieben werden kann. */
+    static String storageError = "";
+    /** Name der Datei, in die gerade geschrieben wird; sonst leer. */
+    static String recording = "";
     static WatchSample latest;
     static LinkStats stats = new LinkStats();
     static PaceController controller;
@@ -224,7 +227,7 @@ public class WatchService extends Service {
         running = true;
         finishing = false;
         greet = automatic;
-        fileName = "";
+        storageError = "";
         latest = null;
         lastCue = "";
         pendingCue = PaceController.Cue.NONE;
@@ -443,26 +446,21 @@ public class WatchService extends Service {
         pendingCue = PaceController.Cue.NONE;
     }
 
+    /** Die Läufe bleiben in der App; nach außen gelangen sie nur über den Export im Verlauf. */
     private void openCsv() {
         String name = "lauftakt_"
                 + new SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.ROOT).format(new Date()) + ".csv";
-        ContentValues values = new ContentValues();
-        values.put(MediaStore.Downloads.DISPLAY_NAME, name);
-        values.put(MediaStore.Downloads.MIME_TYPE, "text/csv");
-        values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Lauftakt");
+        File directory = RunRepository.directory(this);
+        directory.mkdirs();
         try {
-            Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
-            if (uri == null) {
-                throw new IOException("Datei konnte nicht angelegt werden");
-            }
-            csv = new OutputStreamWriter(getContentResolver().openOutputStream(uri), StandardCharsets.UTF_8);
-            fileName = "Download/Lauftakt/" + name;
+            csv = new OutputStreamWriter(new FileOutputStream(new File(directory, name)), StandardCharsets.UTF_8);
+            recording = name;
             writeLine("wall_ms,arrival_ms,seq,watch_timer_ms,speed_mm_s,cadence_raw,distance_m,"
                     + "timer_state,last_ack_ms,errors,skipped,extra_delay_ms,"
                     + "target_mm_s,smooth_mm_s,beat,beat_on,cue");
-        } catch (Exception e) {
+        } catch (IOException e) {
             Log.e(TAG, "CSV", e);
-            fileName = "Speichern nicht möglich: " + e.getMessage();
+            storageError = "Lauf wird nicht gespeichert: " + e.getMessage();
         }
     }
 
@@ -475,7 +473,7 @@ public class WatchService extends Service {
             csv.flush();
         } catch (IOException e) {
             Log.e(TAG, "CSV", e);
-            fileName = "Schreibfehler: " + e.getMessage();
+            storageError = "Lauf wird nicht weiter gespeichert: " + e.getMessage();
             csv = null;
         }
     }
@@ -495,6 +493,7 @@ public class WatchService extends Service {
     }
 
     private void closeCsv() {
+        recording = "";
         if (csv == null) {
             return;
         }

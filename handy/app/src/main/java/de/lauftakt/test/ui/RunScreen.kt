@@ -57,6 +57,9 @@ fun RunScreen(state: AppState, actions: AppActions, modifier: Modifier = Modifie
                 Text("Lauftakt", style = MaterialTheme.typography.headlineSmall)
                 PhaseChip(state.phase)
             }
+            if (state.storageError.isNotEmpty()) {
+                Text(state.storageError, Modifier.padding(horizontal = 4.dp), color = MaterialTheme.colorScheme.error)
+            }
             if (run == null) Idle(state, actions) else Running(state, run, actions)
         }
         Row(Modifier.padding(top = 12.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -123,7 +126,6 @@ private fun Idle(state: AppState, actions: AppActions) {
             else "Tippe auf „Start“ und beginne dann den Lauf auf der Uhr. In den Einstellungen kannst du das automatisieren.",
         )
         if (state.status.isNotEmpty()) Label(state.status)
-        if (state.lastFile.isNotEmpty()) Label("Letzte Aufzeichnung: ${state.lastFile}")
     }
     if (state.lastCrash.isNotEmpty()) {
         Label("Die App ist zuletzt abgestürzt. Details stehen in den Einstellungen.", Modifier.padding(4.dp))

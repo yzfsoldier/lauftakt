@@ -22,7 +22,7 @@ object RunParser {
     )
 
     /** Liefert null, wenn die Datei keinen Lauf enthält. */
-    fun parse(id: Long, lines: Sequence<String>): RunRecord? {
+    fun parse(lines: Sequence<String>): RunRecord? {
         val rows = readRows(lines)
         if (rows.size < 2) return null
 
@@ -45,7 +45,7 @@ object RunParser {
             else rated.count { test(it.targetPace!! / it.pace!! - 1) } / rated.size.toFloat()
         val steps = rows.filter { it.cadence > 0 && it.speed > MIN_SPEED }.map { it.cadence }
         return RunRecord(
-            id, rows.first().wall, covered.last(), elapsed.last(),
+            rows.first().wall, covered.last(), elapsed.last(),
             cadence = if (steps.isEmpty()) null else steps.average().roundToInt(),
             targetPaceSeconds = rows.last().target?.let { (1000 / it).roundToInt() },
             onTarget = share { abs(it) <= TOLERANCE },
@@ -64,6 +64,7 @@ object RunParser {
             val cells = line.split(',')
             if (columns.isEmpty()) {
                 columns = cells.withIndex().associate { it.value to it.index }
+                if ("timer_state" !in columns) return rows // keine Aufzeichnung dieser App
                 continue
             }
             fun number(name: String) = columns[name]?.let(cells::getOrNull)?.toLongOrNull()

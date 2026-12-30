@@ -29,7 +29,7 @@ internal class StateReader(private val context: Context, private val settings: S
                 batteryRestricted = !context.getSystemService(PowerManager::class.java)
                     .isIgnoringBatteryOptimizations(context.packageName),
             ),
-            lastFile = WatchService.fileName,
+            storageError = WatchService.storageError,
             diagnostics = diagnostics(now),
             lastCrash = lastCrash,
             version = BuildConfig.VERSION_NAME,

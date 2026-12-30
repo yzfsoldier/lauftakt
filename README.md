@@ -38,7 +38,7 @@ Datenseite das Connect-IQ-Feld „Lauftakt Test“ auswählen.
 1. In der Handy-App auf „Start“ tippen.
 2. Auf der Uhr die Lauf-Aktivität öffnen. Das Feld sollte `OK` und eine steigende Zahl zeigen.
 3. 10–15 Minuten laufen, Handy mit ausgeschaltetem Bildschirm in der Hosentasche.
-4. Lauf auf der Uhr beenden und speichern, die App stoppt dann von selbst. Die Messwerte liegen unter `Download/Lauftakt/`.
+4. Lauf auf der Uhr beenden und speichern, die App stoppt dann von selbst. Danach steht der Lauf im Verlauf.
 
 ## Metronom (ab Handy-App 0.3)
 
@@ -75,16 +75,24 @@ startet. Danach geht sie zurück in Bereitschaft.
 ## Verlauf (ab 0.9)
 
 Der Verlauf zeigt alle Aufzeichnungen ab 200 m mit Distanz, Laufzeit ohne Pausen, Tempo,
-Diagramm, Zieltreue und Kilometerzeiten. Es gibt keine eigene Datenbank: Grundlage sind die
-CSV-Dateien. Wer eine löscht, entfernt damit auch den Lauf. Nach einer Deinstallation zeigt
-Android der App ihre alten Dateien nicht mehr; Updates sind unproblematisch.
+Diagramm, Zieltreue und Kilometerzeiten.
+
+Ab 0.10 liegen die Läufe nur noch im privaten Speicher der App (`files/laeufe`, eine CSV je
+Lauf). Aufzeichnungen älterer Versionen unter `Download/Lauftakt` werden einmal übernommen,
+die Dateien dort bleiben unverändert liegen.
+
+- **Exportieren:** ein Lauf als CSV über das ⋮-Menü auf seiner Seite, alle als ZIP über
+  „Einstellungen“ → „Datensicherung“ → „Sichern“.
+- **Importieren** (ebenfalls unter „Datensicherung“): CSV-Dateien und ZIP-Backups; schon vorhandene Läufe werden übersprungen.
+- Eine Deinstallation löscht alle Läufe in der App. Vorher und vor einem Handywechsel daher
+  sichern.
 
 ## Oberfläche erweitern (ab 0.8)
 
 - `ui/` enthält nur Darstellung. Sie bekommt einen `AppState` und meldet Eingaben über
   `AppActions`; Dienst und Garmin-SDK kennt sie nicht. `StateReader.kt` übersetzt dazwischen.
-- `history/` wertet die CSV-Dateien für den Verlauf aus (`RunParser`) und findet sie unter
-  `Download/Lauftakt` (`RunRepository`).
+- `history/` speichert, importiert und exportiert die Läufe (`RunRepository`) und wertet ihre
+  CSV-Dateien aus (`RunParser`).
 - Neuer Bereich in der unteren Leiste: Eintrag in `Section` (`LauftaktApp.kt`) und eigener
   Bildschirm. `Panel`, `Metric`, `Stepper` und `SwitchRow` sind die gemeinsamen Bausteine.
 - Farben stehen in `Theme.kt`, hell und dunkel folgen der Handy-Einstellung.

@@ -5,9 +5,12 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -24,16 +27,33 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
 
 class MainActivity : ComponentActivity(), AppActions {
     private lateinit var settings: Settings
     private lateinit var reader: StateReader
-    private val runs by lazy { RunRepository(contentResolver) }
+    private val runs by lazy { RunRepository(contentResolver, RunRepository.directory(this)) }
     private var history: List<RunRecord>? = null
+    private val importPicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) changeHistory { recording -> describe(runs.import(uris, recording)) }
+    }
+    /** Der Lauf, für den gerade ein Speicherort gewählt wird. */
+    private var exportId = 0L
+    private val csvTarget = registerForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        val id = exportId
+        if (uri != null) changeHistory { recording ->
+            runs.export(id, uri, recording)
+            "Lauf exportiert"
+        }
+    }
+    private val zipTarget = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri != null) changeHistory { recording -> "Exportiert: ${count(runs.exportAll(uri, recording))}" }
+    }
     private var state by mutableStateOf(AppState())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        exportId = savedInstanceState?.getLong(EXPORT_ID) ?: 0L
         settings = Settings(this)
         reader = StateReader(this, settings)
         refresh()
@@ -116,12 +136,57 @@ class MainActivity : ComponentActivity(), AppActions {
         state = reader.read().copy(history = history)
     }
 
-    override fun loadHistory() {
+    override fun loadHistory() = changeHistory { null }
+
+    // Je nach Herkunft melden Dateimanager für CSV sehr verschiedene Typen, daher alle zulassen.
+    override fun importRuns() = importPicker.launch(arrayOf("*/*"))
+
+    override fun exportRun(run: RunRecord) {
+        exportId = run.id
+        csvTarget.launch(RunRepository.exportName(run))
+    }
+
+    override fun exportAll() = zipTarget.launch("lauftakt_backup_${LocalDate.now()}.zip")
+
+    override fun deleteRun(id: Long) = changeHistory { recording ->
+        runs.delete(id, recording)
+        "Lauf gelöscht"
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putLong(EXPORT_ID, exportId)
+    }
+
+    /** Führt die Aktion im Hintergrund aus, meldet ihr Ergebnis und lädt den Verlauf neu. */
+    private fun changeHistory(action: (recording: String?) -> String?) {
         // Die laufende Aufzeichnung erscheint erst, wenn sie fertig ist.
-        val current = WatchService.fileName.substringAfterLast('/').takeIf { WatchService.running }
+        val recording = WatchService.recording.ifEmpty { null }
         lifecycleScope.launch {
-            history = withContext(Dispatchers.IO) { runs.load(current) }
+            val (message, loaded) = withContext(Dispatchers.IO) {
+                val message = try {
+                    action(recording)
+                } catch (e: Exception) {
+                    Log.e("Lauftakt", "Aktion im Verlauf", e)
+                    "Fehlgeschlagen: ${e.message}"
+                }
+                message to runs.load(recording)
+            }
+            history = loaded
             refresh()
+            message?.let { Toast.makeText(this@MainActivity, it, Toast.LENGTH_LONG).show() }
         }
+    }
+
+    private fun count(runs: Int) = if (runs == 1) "1 Lauf" else "$runs Läufe"
+
+    private fun describe(result: RunRepository.ImportResult) = listOfNotNull(
+        "Importiert: ${count(result.added)}",
+        "${result.known} schon vorhanden".takeIf { result.known > 0 },
+        "${result.unreadable} nicht lesbar".takeIf { result.unreadable > 0 },
+    ).joinToString(", ")
+
+    private companion object {
+        const val EXPORT_ID = "exportId"
     }
 }

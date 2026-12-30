@@ -4,7 +4,6 @@ import kotlin.math.roundToInt
 
 /** Ein aufgezeichneter Lauf, ausgewertet aus seiner CSV-Datei. */
 data class RunRecord(
-    val id: Long,
     val startedAtMs: Long,
     val distanceM: Int,
     /** Laufzeit ohne Pausen. */
@@ -18,6 +17,8 @@ data class RunRecord(
     val points: List<PacePoint>,
     val splits: List<Split>,
 ) {
+    /** Zwei Läufe können nicht gleichzeitig beginnen. */
+    val id: Long get() = startedAtMs
     val paceSeconds: Int get() = (durationMs / distanceM.coerceAtLeast(1).toDouble()).roundToInt()
 }
 

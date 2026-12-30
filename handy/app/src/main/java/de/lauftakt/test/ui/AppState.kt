@@ -11,7 +11,8 @@ data class AppState(
     /** null, solange keine Aufzeichnung läuft. */
     val run: RunState? = null,
     val settings: SettingsState = SettingsState(),
-    val lastFile: String = "",
+    /** Nicht leer, wenn der Lauf nicht gespeichert werden kann. */
+    val storageError: String = "",
     /** Aufgezeichnete Läufe, neueste zuerst; null, solange sie noch nicht geladen sind. */
     val history: List<RunRecord>? = null,
     val diagnostics: List<Pair<String, String>> = emptyList(),
@@ -61,4 +62,8 @@ interface AppActions {
     fun setAutoStart(on: Boolean)
     fun openBatterySettings()
     fun loadHistory()
+    fun importRuns()
+    fun exportRun(run: RunRecord)
+    fun exportAll()
+    fun deleteRun(id: Long)
 }

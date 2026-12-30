@@ -8,7 +8,7 @@ import org.junit.Test
 
 class RunParserTest {
     private fun parse(vararg parts: Sequence<String>) =
-        RunParser.parse(1, sequenceOf(HEADER) + parts.asSequence().flatten())
+        RunParser.parse(sequenceOf(HEADER) + parts.asSequence().flatten())
 
     @Test fun summarisesRun() {
         val r = parse(run(2500) { 3.0 })!!
@@ -38,7 +38,7 @@ class RunParserTest {
 
     @Test fun oldFilesWithoutTargetWork() {
         val cut = (sequenceOf(HEADER) + run(500) { 3.0 }).map { it.split(",").take(12).joinToString(",") }
-        val r = RunParser.parse(1, cut)!!
+        val r = RunParser.parse(cut)!!
         assertEquals(500, r.distanceM)
         assertNull(r.targetPaceSeconds)
         assertNull(r.onTarget)
@@ -47,29 +47,34 @@ class RunParserTest {
     @Test fun endedTimerAndBrokenLinesAreIgnored() {
         val r = parse(run(500) { 3.0 }, sequenceOf(row(200, 0.0, -1, state = 0), "17984,83", ""))!!
         assertEquals(500, r.distanceM)
-        assertNull(RunParser.parse(1, emptySequence()))
+        assertNull(RunParser.parse(emptySequence()))
         assertNull(parse())
         assertNull(parse((0..50).asSequence().map { row(it, 0.0, 0) }))
     }
 
     companion object {
+        const val START = 1_798_636_943_000
+
+        /** Vollständige Datei eines gleichmäßigen Laufs. */
+        fun file(meters: Int, start: Long) = (sequenceOf(HEADER) + run(meters, start) { 3.0 }).joinToString("\n")
+
         const val HEADER = "wall_ms,arrival_ms,seq,watch_timer_ms,speed_mm_s,cadence_raw,distance_m," +
             "timer_state,last_ack_ms,errors,skipped,extra_delay_ms,target_mm_s,smooth_mm_s,beat,beat_on,cue"
 
-        fun row(second: Int, speed: Double, distance: Int, state: Int = 3) =
-            "${1_798_636_943_000 + second * 1000},${second * 1000},$second,${second * 1000},${(speed * 1000).toInt()}," +
+        fun row(second: Int, speed: Double, distance: Int, state: Int = 3, start: Long = START) =
+            "${start + second * 1000},${second * 1000},$second,${second * 1000},${(speed * 1000).toInt()}," +
                 "165,$distance,$state,200,0,0,0,3030,,164.0,1,"
 
         /** Lauf über die Strecke, Geschwindigkeit in m/s je nach Position. */
-        fun run(meters: Int, speedAt: (Int) -> Double) = sequence {
+        fun run(meters: Int, start: Long = START, speedAt: (Int) -> Double) = sequence {
             var position = 0.0
             var second = 0
             while (position < meters) {
                 val v = speedAt(position.toInt())
-                yield(row(second++, v, position.toInt()))
+                yield(row(second++, v, position.toInt(), start = start))
                 position += v
             }
-            yield(row(second, speedAt(meters), meters))
+            yield(row(second, speedAt(meters), meters, start = start))
         }
     }
 }

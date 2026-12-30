@@ -3,6 +3,7 @@ package de.lauftakt.test.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,15 +15,20 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -49,7 +55,14 @@ fun HistoryScreen(state: AppState, actions: AppActions, modifier: Modifier = Mod
     val record = state.history?.find { it.id == selected }
     if (record != null) {
         BackHandler { selected = null }
-        RunDetails(record, { selected = null }, modifier)
+        RunDetails(
+            record, onBack = { selected = null }, onExport = { actions.exportRun(record) },
+            onDelete = {
+                selected = null
+                actions.deleteRun(record.id)
+            },
+            modifier,
+        )
     } else {
         RunList(state.history, { selected = it }, modifier)
     }
@@ -117,14 +130,19 @@ private fun RunRow(run: RunRecord, onClick: () -> Unit) {
 }
 
 @Composable
-private fun RunDetails(run: RunRecord, onBack: () -> Unit, modifier: Modifier) {
+private fun RunDetails(
+    run: RunRecord, onBack: () -> Unit, onExport: () -> Unit, onDelete: () -> Unit, modifier: Modifier,
+) {
+    var confirming by rememberSaveable { mutableStateOf(false) }
+    if (confirming) DeleteDialog(run, onDelete) { confirming = false }
     Column(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onBack) { Icon(painterResource(R.drawable.ic_back), "Zurück zum Verlauf") }
-            Text(formatDate(run.startedAtMs), style = MaterialTheme.typography.titleLarge)
+            Text(formatDate(run.startedAtMs), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+            RunMenu(onExport) { confirming = true }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Metric("Distanz", formatKm(run.distanceM), "km", Modifier.weight(1f))
@@ -158,6 +176,39 @@ private fun RunDetails(run: RunRecord, onBack: () -> Unit, modifier: Modifier) {
             }
         }
     }
+}
+
+@Composable
+private fun RunMenu(onExport: () -> Unit, onDelete: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton({ open = true }) { Icon(painterResource(R.drawable.ic_more), "Weitere Optionen") }
+        DropdownMenu(open, { open = false }) {
+            DropdownMenuItem({ Text("Als CSV exportieren") }, onClick = { open = false; onExport() })
+            DropdownMenuItem(
+                { Text("Lauf löschen", color = MaterialTheme.colorScheme.error) },
+                onClick = { open = false; onDelete() },
+            )
+        }
+    }
+}
+
+@Composable
+private fun DeleteDialog(run: RunRecord, onDelete: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Lauf löschen?") },
+        text = {
+            Text(
+                "Der Lauf vom ${formatDate(run.startedAtMs)} mit ${formatKm(run.distanceM)} km wird endgültig " +
+                    "aus der App gelöscht. Bereits exportierte Dateien bleiben erhalten.",
+            )
+        },
+        confirmButton = {
+            TextButton(onDelete) { Text("Löschen", color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = { TextButton(onDismiss) { Text("Abbrechen") } },
+    )
 }
 
 fun formatKm(meters: Int): String = String.format(Locale.GERMANY, "%.2f", meters / 1000.0)

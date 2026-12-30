@@ -64,6 +64,14 @@ fun SettingsScreen(state: AppState, actions: AppActions, modifier: Modifier = Mo
                 "Schrittfrequenz", settings.usualCadence.toString(), "Schritte/min", 36, actions::changeCadence,
             )
         }
+        Panel {
+            Text("Datensicherung", style = MaterialTheme.typography.titleMedium)
+            Label("Deine Läufe liegen nur in der App. Sichere sie vor einem Handywechsel oder einer Deinstallation.")
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                FilledTonalButton(actions::exportAll, Modifier.weight(1f)) { Text("Sichern") }
+                FilledTonalButton(actions::importRuns, Modifier.weight(1f)) { Text("Importieren") }
+            }
+        }
         Connection(state)
         Label("Version ${state.version}", Modifier.padding(horizontal = 4.dp))
     }
