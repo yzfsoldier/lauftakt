@@ -211,13 +211,21 @@ class ScreenTest {
     @Test @Config(qualifiers = "w360dp-h1100dp-xhdpi")
     fun savedReportIsShown() {
         val report = RunReport(
-            "Sehr gleichmäßig: Deine Kilometer liegen alle zwischen 5:34 und 5:39 min/km. Zum Schluss wurde es etwas langsamer.",
-            listOf(RunReport.Suggestion("Bleib im letzten Drittel bewusst am Zieltempo.", "Zwischen 4500 und 5000 m lagst du bei bis zu 5:50 min/km.")),
+            "Sehr gleichmäßiger Lauf, nur am Ende etwas zu langsam.",
+            listOf(
+                RunReport.Point("Schlussphase", "Zwischen 4500 und 5000 m wurdest du mit bis zu **5:50 min/km** spürbar langsamer."),
+                RunReport.Point("Vergleich", "Am 28. Dezember warst du noch 16 % der Zeit zu schnell, diesmal nur **1 %**."),
+            ),
+            listOf(
+                RunReport.Suggestion("Bleib auf dem **letzten Kilometer** bewusst am Zieltempo.", "Kilometer 5 war mit 5:39 min/km dein langsamster."),
+                RunReport.Suggestion("Starte wieder **so ruhig** wie diesmal.", "Kilometer 1 lag bei 5:38 min/km."),
+            ),
             "qwen4-35b-a3b-balanced", listOf("39"),
         )
         openRun(withServer.copy(reports = mapOf(reportRun.id to report)))
         save("ki-bericht")
         compose.onNodeWithText("Für den nächsten Lauf").assertIsDisplayed()
+        compose.onNodeWithText("Bleib auf dem letzten Kilometer bewusst am Zieltempo.").assertIsDisplayed()
         compose.onNodeWithText("Nicht in deinen Messwerten gefunden: 39").assertExists()
         compose.onNodeWithText("Kann Fehler enthalten.", substring = true).assertExists()
         compose.onNodeWithText("Neu erstellen").assertExists()

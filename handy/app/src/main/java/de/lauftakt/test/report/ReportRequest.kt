@@ -18,7 +18,7 @@ import kotlin.math.roundToInt
 object ReportRequest {
     private val DATE = DateTimeFormatter.ofPattern("d. MMMM yyyy", Locale.GERMANY)
 
-    // Mit Qwen4-35B-A3B an echten Läufen erprobt; Änderungen dort erneut prüfen.
+    // Die Regeln zum Inhalt sind mit Qwen4-35B-A3B an echten Läufen erprobt; Änderungen dort erneut prüfen.
     private val RULES = """
         Du wertest Läufe aus und schreibst auf Deutsch, per Du, sachlich und freundlich.
 
@@ -30,14 +30,19 @@ object ReportRequest {
         - Eine kleinere Minutenzahl pro Kilometer bedeutet schneller. Schreibe „schneller als“ oder „langsamer als“, nie „unter“ oder „über“ einem Tempo.
         - Wörter wie „durchgehend“, „stabil“ oder „ab Meter X“ nur, wenn wirklich jeder Abschnitt dazu passt.
         - Nicht deuten: die ersten 100 m (Anlaufen aus dem Stand), einzelne Ausreißer von nur einem Abschnitt und Unterschiede der Schrittfrequenz von weniger als 4 Schritten/min.
-        - Der Bericht hat höchstens 4 kurze Sätze und höchstens 6 Zahlen. Nenne nur das Wichtigste: Gesamteindruck, die auffälligste Stelle im Verlauf und, falls ein früherer Lauf dabei ist, die wichtigste Veränderung.
+        - fazit: der Gesamteindruck in einem kurzen Satz mit höchstens 12 Wörtern.
+        - punkte: 2 bis 3 Einträge, der wichtigste zuerst, etwa die auffälligste Stelle im Verlauf und, falls ein früherer Lauf dabei ist, die wichtigste Veränderung. titel hat 1 bis 2 Wörter, text ist ein kurzer Satz. Wiederhole nicht das Fazit.
+        - Fazit und Punkte enthalten zusammen höchstens 6 Zahlen.
+        - Markiere in jedem text und jedem vorschlag die wichtigste Angabe mit doppelten Sternchen, zum Beispiel **5:50 min/km**. Höchstens eine Markierung je Satz, sonst keine Formatierung.
         - Einfache, natürliche Alltagssprache. Es wird gelaufen, nie gefahren.
         - Höchstens 2 Vorschläge für den nächsten Lauf, der wichtigste zuerst. Jeder besteht aus einem Satz, ist beim Laufen umsetzbar und mit einem gelieferten Messwert begründet. Was schon gut lief, ist kein Vorschlag. Gibt es nichts zu verbessern, lass die Liste leer.
         - Keine medizinischen Aussagen.
     """.trimIndent()
 
-    private const val SCHEMA = """{"type":"object","additionalProperties":false,"required":["bericht","vorschlaege"],
-        "properties":{"bericht":{"type":"string"},"vorschlaege":{"type":"array","maxItems":2,"items":{"type":"object",
+    private const val SCHEMA = """{"type":"object","additionalProperties":false,"required":["fazit","punkte","vorschlaege"],
+        "properties":{"fazit":{"type":"string"},"punkte":{"type":"array","minItems":1,"maxItems":3,"items":{"type":"object",
+        "additionalProperties":false,"required":["titel","text"],
+        "properties":{"titel":{"type":"string"},"text":{"type":"string"}}}},"vorschlaege":{"type":"array","maxItems":2,"items":{"type":"object",
         "additionalProperties":false,"required":["vorschlag","begruendung"],
         "properties":{"vorschlag":{"type":"string"},"begruendung":{"type":"string"}}}}}}"""
 

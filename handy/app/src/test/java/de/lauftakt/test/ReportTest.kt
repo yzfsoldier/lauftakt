@@ -10,6 +10,7 @@ import de.lauftakt.test.report.ReportRequest
 import de.lauftakt.test.report.ReportRunner
 import de.lauftakt.test.report.ReportService
 import de.lauftakt.test.report.RunReport
+import de.lauftakt.test.ui.emphasized
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -40,7 +41,7 @@ class ReportTest {
     private val socket = ServerSocket(0, 10, InetAddress.getLoopbackAddress())
     private val requests = CopyOnWriteArrayList<String>()
     private val run = RunParser.parse(RunParserTest.sensorRun().lineSequence())!!
-    private val good = """{"bericht":"Du liefst 1,80 km, 99987 Punkte.","vorschlaege":[{"vorschlag":"Weiter so","begruendung":"5:33 min/km"}]}"""
+    private val good = """{"fazit":"Guter Lauf.","punkte":[{"titel":"Strecke","text":"Du liefst 1,80 km, 99987 Punkte."}],"vorschlaege":[{"vorschlag":"Weiter so","begruendung":"5:33 min/km"}]}"""
 
     @After fun close() = socket.close()
 
@@ -98,7 +99,7 @@ class ReportTest {
     }
 
     @Test fun badFormatIsRetriedOnce() {
-        val report = client(answer("""{"bericht":"x","vorschlaege":[{"vlag":"y"}]}"""), answer(good)).create(ReportRequest.data(run, null, ""))
+        val report = client(answer("""{"fazit":"x","punkte":[{"titel":"a","text":"b"}],"vorschlaege":[{"vlag":"y"}]}"""), answer(good)).create(ReportRequest.data(run, null, ""))
         assertEquals("test-modell", report.model)
         assertEquals(listOf("99987"), report.unknownNumbers)
         assertEquals(3, requests.size)
@@ -205,8 +206,32 @@ class ReportTest {
         assertEquals("", settings.reportKey())
     }
 
+    @Test fun structuredAnswerIsReadAndStored() {
+        val report = RunReport.fromAnswer(
+            """{"fazit":"**Guter** Lauf.","punkte":[{"titel":"**Ende:**","text":"Mit **5:50** langsamer."}],"vorschlaege":[]}""", "m", "5:50",
+        )!!
+        assertEquals("Guter Lauf.", report.summary)
+        assertEquals(RunReport.Point("Ende", "Mit **5:50** langsamer."), report.points.single())
+        assertEquals(emptyList<String>(), report.unknownNumbers)
+        assertEquals(report, RunReport.fromJson(report.toJson()))
+        assertNull(RunReport.fromAnswer("""{"bericht":"Altes Format","vorschlaege":[]}""", "m", ""))
+        assertNull(RunReport.fromAnswer("""{"fazit":"Gut.","punkte":[],"vorschlaege":[]}""", "m", ""))
+    }
+
+    @Test fun reportsFromOlderVersionStayReadable() {
+        val old = RunReport.fromJson("""{"bericht":"Alter Text.","vorschlaege":[],"modell":"m","unbekannte_zahlen":["39"]}""")!!
+        assertEquals(listOf(RunReport.Point("", "Alter Text.")), old.points)
+        assertEquals(listOf("39"), old.unknownNumbers)
+    }
+
+    @Test fun markedWordsBecomeBold() {
+        val text = emphasized("Mit **5:50** und **offen")
+        assertEquals("Mit 5:50 und offen", text.text)
+        assertEquals(4 to 8, text.spanStyles.single().let { it.start to it.end })
+    }
+
     @Test fun answerNumbersIgnoreDatesAndThousands() {
-        val r = RunReport.fromAnswer("""{"bericht":"Am 28.12. ab 4.500 m 5:40.","vorschlaege":[]}""", "m", "4500;5:40")!!
+        val r = RunReport.fromAnswer("""{"fazit":"Gut.","punkte":[{"titel":"Ende","text":"Am 28.12. ab 4.500 m 5:40."}],"vorschlaege":[]}""", "m", "4500;5:40")!!
         assertEquals(emptyList<String>(), r.unknownNumbers)
     }
 }
