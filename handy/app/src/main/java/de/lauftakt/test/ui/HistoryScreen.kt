@@ -51,6 +51,8 @@ private const val MIN_DISTANCE_M = 200
 @Composable
 fun HistoryScreen(state: AppState, actions: AppActions, modifier: Modifier = Modifier) {
     var selected by rememberSaveable { mutableStateOf<Long?>(null) }
+    // Gilt bewusst nur, bis der Nutzer den Verlauf verlässt.
+    var showShort by remember { mutableStateOf(false) }
     // Beim Öffnen und sobald eine Aufzeichnung beginnt oder endet.
     LaunchedEffect(state.run == null) { actions.loadHistory() }
     LaunchedEffect(state.openRun) {
@@ -71,15 +73,17 @@ fun HistoryScreen(state: AppState, actions: AppActions, modifier: Modifier = Mod
             modifier,
         )
     } else {
-        RunList(state, { selected = it }, modifier)
+        RunList(state, showShort, { showShort = !showShort }, { selected = it }, modifier)
     }
 }
 
 @Composable
-private fun RunList(state: AppState, onOpen: (Long) -> Unit, modifier: Modifier) {
+private fun RunList(
+    state: AppState, showShort: Boolean, onToggleShort: () -> Unit, onOpen: (Long) -> Unit, modifier: Modifier,
+) {
     val history = state.history
-    val runs = history.orEmpty().filter { it.distanceM >= MIN_DISTANCE_M }
-    val hidden = history.orEmpty().size - runs.size
+    val short = history.orEmpty().count { it.distanceM < MIN_DISTANCE_M }
+    val runs = history.orEmpty().filter { showShort || it.distanceM >= MIN_DISTANCE_M }
     LazyColumn(
         modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -105,13 +109,19 @@ private fun RunList(state: AppState, onOpen: (Long) -> Unit, modifier: Modifier)
             }
         }
         items(runs, key = { it.id }) { RunRow(it, state.weather[it.id]) { onOpen(it.id) } }
-        if (hidden > 0) {
+        if (short > 0) {
             item {
-                Label(
-                    (if (hidden == 1) "1 Aufzeichnung" else "$hidden Aufzeichnungen") +
-                        " unter $MIN_DISTANCE_M m ausgeblendet",
-                    Modifier.padding(horizontal = 4.dp),
-                )
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Label(
+                        (if (short == 1) "1 Aufzeichnung" else "$short Aufzeichnungen") +
+                            " unter $MIN_DISTANCE_M m" + if (showShort) "" else " ausgeblendet",
+                        Modifier.weight(1f),
+                    )
+                    TextButton(onToggleShort) { Text(if (showShort) "Ausblenden" else "Anzeigen") }
+                }
             }
         }
     }

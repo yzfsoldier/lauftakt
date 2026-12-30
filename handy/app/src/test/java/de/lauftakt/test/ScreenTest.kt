@@ -219,6 +219,25 @@ class ScreenTest {
         compose.onNodeWithText("Wetter").assertDoesNotExist()
     }
 
+    @Test fun shortRunsCanBeShownTemporarily() {
+        val short = RunParser.parse(RunParserTest.file(100, 1_000_000).lineSequence())!!
+        show(idle.copy(history = listOf(reportRun, short)), dark = false)
+        compose.onNodeWithText("Verlauf").performClick()
+        compose.onNodeWithText("0,10 km").assertDoesNotExist()
+        compose.onNodeWithText("Anzeigen").performClick()
+        save("verlauf-kurze")
+        // Bleibt nach dem Ansehen eines Laufs eingeblendet, aber nicht nach dem Verlassen des Verlaufs.
+        compose.onNodeWithText("0,10 km").performClick()
+        compose.onNodeWithContentDescription("Zurück zum Verlauf").performClick()
+        compose.onNodeWithText("0,10 km").assertIsDisplayed()
+        compose.onNodeWithText("Ausblenden").performClick()
+        compose.onNodeWithText("0,10 km").assertDoesNotExist()
+        compose.onNodeWithText("Anzeigen").performClick()
+        compose.onNodeWithText("Lauf").performClick()
+        compose.onNodeWithText("Verlauf").performClick()
+        compose.onNodeWithText("0,10 km").assertDoesNotExist()
+    }
+
     @Test fun notificationOpensRun() {
         show(withServer.copy(openRun = reportRun.id))
         compose.waitForIdle()

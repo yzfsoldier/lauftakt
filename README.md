@@ -74,7 +74,7 @@ startet. Danach geht sie zurück in Bereitschaft.
 
 ## Verlauf (ab 0.9)
 
-Der Verlauf zeigt alle Aufzeichnungen ab 200 m mit Distanz, Laufzeit ohne Pausen, Tempo,
+Der Verlauf zeigt alle Aufzeichnungen ab 200 m (kürzere über „Anzeigen“ am Ende der Liste) mit Distanz, Laufzeit ohne Pausen, Tempo,
 Diagramm, Zieltreue und Kilometerzeiten.
 
 Ab 0.10 liegen die Läufe nur noch im privaten Speicher der App (`files/laeufe`, eine CSV je
