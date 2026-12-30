@@ -134,6 +134,50 @@ class RunRepositoryTest {
         RatingStore.delete(directory, 1000)
     }
 
+    private fun zip(vararg files: Pair<String, ByteArray>) = ByteArrayOutputStream().also { out ->
+        java.util.zip.ZipOutputStream(out).use { zip ->
+            for ((name, bytes) in files) {
+                zip.putNextEntry(java.util.zip.ZipEntry(name))
+                zip.write(bytes)
+            }
+        }
+    }.toByteArray()
+
+    @Test fun garminZipIsImportedOnce() {
+        val fit = GarminRunTest.fit()
+        val uris = listOf(picked("1.zip", zip("1_ACTIVITY.fit" to fit)), picked("rad.fit", GarminRunTest.fit(sport = 2)),
+            picked("kaputt.fit", fit.copyOf(fit.size - 40)))
+        assertEquals(RunRepository.ImportResult(1, 0, 1, 0, 1), repository().import(uris, null))
+        assertEquals(RunRepository.ImportResult(0, 1, 1, 0, 1), repository().import(uris, null))
+        assertEquals(listOf(GarminRunTest.START_MS), repository().load(null).map { it.id })
+        assertTrue(directory.list()!!.none { it.endsWith(".tmp") })
+    }
+
+    @Test fun garminCompletesOwnRecording() {
+        // Die App beginnt 3 s später als die Uhr und kennt weder Puls noch GPS.
+        val own = (sequenceOf(RunParserTest.HEADER) + RunParserTest.run(1500, GarminRunTest.START_MS + 3000) { 3.0 })
+            .joinToString("\n") { it.split(",").take(17).joinToString(",") }
+        download(1, "lauftakt_a.csv", own)
+        val repository = repository()
+        val before = repository.load(null).single()
+        assertEquals(null, before.points.first().latitude)
+        RatingStore.save(directory, before.id, RunRating(5))
+        val uri = picked("1.fit", GarminRunTest.fit())
+        assertEquals(RunRepository.ImportResult(0, 0, 0, 1), repository.import(listOf(uri), null))
+        val after = repository().load(null).single()
+        assertEquals(before.id, after.id)
+        assertEquals(before.distanceM, after.distanceM)
+        assertEquals(before.durationMs, after.durationMs)
+        assertEquals(before.targetPaceSeconds, after.targetPaceSeconds)
+        assertEquals(before.onTarget, after.onTarget)
+        assertEquals(150, after.heartRate)
+        assertEquals(12, after.ascentM)
+        assertEquals(52.5, after.points.first().latitude!!, 0.001)
+        assertTrue(RatingStore.file(directory, after.id).exists())
+        assertEquals(RunRepository.ImportResult(0, 1, 0), repository().import(listOf(uri), null))
+        RatingStore.delete(directory, before.id)
+    }
+
     @Test fun singleExportIsUnchangedCsv() {
         val text = RunParserTest.file(900, 1000)
         download(1, "lauftakt_a.csv", text)

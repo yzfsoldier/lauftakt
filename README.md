@@ -112,6 +112,18 @@ kostenlos) kommen stattdessen die ruhigeren Stile Voyager (hell) und Dark Matter
 - Die [Nutzungsregeln](https://operations.osmfoundation.org/policies/tiles/) verbieten Abrufe auf
   Vorrat und verlangen Quellenangabe und eigene Kennung (`User-Agent`).
 
+## Läufe aus Garmin Connect (ab 0.22)
+
+Auf der Website von Garmin Connect einen Lauf öffnen, über das Zahnrad als „Original“
+exportieren und die ZIP- oder FIT-Datei in der App unter „Einstellungen“ → „Datensicherung“ →
+„Importieren“ wählen, auch mehrere auf einmal.
+
+- `history/FitFile.kt` liest das Format, `history/GarminRun.kt` wandelt den Lauf in eine CSV-Datei
+  der App um. Zieltempo, Takt und Ansagen fehlen darin.
+- Hat die App denselben Lauf schon aufgezeichnet, ergänzt sie nur fehlende Werte wie Strecke,
+  Puls und Höhe. Vorhandene Werte bleiben unverändert.
+- Andere Sportarten werden übersprungen.
+
 ## Statistik (ab 0.16)
 
 Distanz, Laufzeit, Tempo, Tempotreue, Puls und Anstieg je Woche, Monat, Jahr oder insgesamt,

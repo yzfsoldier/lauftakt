@@ -79,6 +79,7 @@ fun SettingsScreen(state: AppState, actions: AppActions, modifier: Modifier = Mo
             Text("Datensicherung", style = MaterialTheme.typography.titleMedium)
             Label("Deine Läufe liegen nur in der App. Sichere sie vor einem Handywechsel oder einer Deinstallation. " +
                 "Sicherungen enthalten auch deine Strecken, also Start und Ziel.")
+            Label("Importieren liest Sicherungen und Läufe aus Garmin Connect, dort auf der Website als „Original“ exportiert (FIT oder ZIP).")
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 FilledTonalButton(actions::exportAll, Modifier.weight(1f)) { Text("Sichern") }
                 FilledTonalButton(actions::importRuns, Modifier.weight(1f)) { Text("Importieren") }

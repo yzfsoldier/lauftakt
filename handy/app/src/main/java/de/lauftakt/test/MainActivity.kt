@@ -292,8 +292,10 @@ class MainActivity : ComponentActivity(), AppActions {
 
     private fun describe(result: RunRepository.ImportResult) = listOfNotNull(
         "Importiert: ${count(result.added)}",
+        "Ergänzt: ${count(result.completed)}".takeIf { result.completed > 0 },
         "${result.known} schon vorhanden".takeIf { result.known > 0 },
         "${result.unreadable} nicht lesbar".takeIf { result.unreadable > 0 },
+        "${result.otherSports} kein Lauf".takeIf { result.otherSports > 0 },
     ).joinToString(", ")
 
     private companion object {

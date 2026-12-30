@@ -28,7 +28,13 @@ import java.util.zip.ZipOutputStream
  * Alle Methoden lesen oder schreiben Dateien und gehören nicht auf den Main-Thread.
  */
 class RunRepository(private val resolver: ContentResolver, private val directory: File) {
-    data class ImportResult(val added: Int, val known: Int, val unreadable: Int)
+    data class ImportResult(
+        val added: Int, val known: Int, val unreadable: Int,
+        /** Vorhandene Läufe, denen eine Garmin-Datei fehlende Werte geliefert hat. */
+        val completed: Int = 0,
+        /** Andere Sportarten */
+        val otherSports: Int = 0,
+    )
 
     private class Cached(val size: Long, val record: RunRecord?)
 
@@ -41,17 +47,40 @@ class RunRepository(private val resolver: ContentResolver, private val directory
         return stored(recording).map { it.second }.sortedByDescending { it.startedAtMs }
     }
 
-    /** Liest CSV-Dateien und ZIP-Backups. Vorhandene Läufe erkennt sie am Startzeitpunkt. */
+    /**
+     * Liest CSV-Dateien, ZIP-Backups und Garmins FIT-Dateien, auch im ZIP. Vorhandene Läufe
+     * erkennt sie am Startzeitpunkt, bei Garmin am überlappenden Zeitraum.
+     */
     @Synchronized
     fun import(uris: List<Uri>, recording: String?): ImportResult {
         val ids = load(recording).mapTo(mutableSetOf()) { it.id }
         var added = 0
         var known = 0
         var unreadable = 0
+        var completed = 0
+        var otherSports = 0
         fun add(input: InputStream) {
             val temp = File(directory, "import.tmp")
             try {
                 copy(input, temp)
+                if (isFit(temp)) {
+                    val run = try {
+                        GarminRun.read(temp.readBytes())
+                    } catch (e: GarminRun.NotARun) {
+                        otherSports++
+                        return
+                    } catch (e: IOException) {
+                        Log.w(TAG, "FIT-Datei nicht lesbar", e)
+                        unreadable++
+                        return
+                    }
+                    val same = stored(recording).firstOrNull { (_, record) -> sameRun(run, record) }
+                    if (same != null) {
+                        if (complete(same.first, same.second, run, temp)) completed++ else known++
+                        return
+                    }
+                    temp.writeText(run.toCsv())
+                }
                 val record = temp.useLines(block = RunParser::parse)
                 when {
                     record == null -> unreadable++
@@ -83,7 +112,25 @@ class RunRepository(private val resolver: ContentResolver, private val directory
                 unreadable++
             }
         }
-        return ImportResult(added, known, unreadable)
+        return ImportResult(added, known, unreadable, completed, otherSports)
+    }
+
+    /** Uhr und Handy starten nie auf die Sekunde gleich, deshalb zählt der gemeinsame Zeitraum. */
+    private fun sameRun(run: GarminRun, record: RunRecord): Boolean {
+        val end = record.startedAtMs + record.durationMs + record.pausedMs
+        val shared = minOf(end, run.endMs) - maxOf(record.startedAtMs, run.startMs)
+        return shared > minOf(end - record.startedAtMs, run.endMs - run.startMs) / 2
+    }
+
+    /** Ersetzt die Aufzeichnung nur, wenn sich an Lauf und Strecke dadurch nichts ändert. */
+    private fun complete(file: File, record: RunRecord, run: GarminRun, temp: File): Boolean {
+        temp.writeText(run.complete(file.readLines()) ?: return false)
+        val new = temp.useLines(block = RunParser::parse)
+        if (new == null || new.id != record.id || new.distanceM != record.distanceM || new.durationMs != record.durationMs) {
+            throw IOException("Ergänzen würde ${file.name} verändern")
+        }
+        moveInto(temp, file.name)
+        return true
     }
 
     /** Eine schon vorhandene Bewertung in der App hat Vorrang vor der aus dem Backup. */
@@ -190,6 +237,13 @@ class RunRepository(private val resolver: ContentResolver, private val directory
     private fun open(uri: Uri) = resolver.openInputStream(uri) ?: throw IOException("Datei nicht lesbar")
 
     private fun create(uri: Uri) = resolver.openOutputStream(uri, "wt") ?: throw IOException("Datei nicht beschreibbar")
+
+    private fun isFit(file: File) = file.inputStream().use { input ->
+        val start = ByteArray(12)
+        var n = 0
+        while (n < start.size) n += input.read(start, n, start.size - n).takeIf { it > 0 } ?: break
+        n == start.size && FitFile.isFit(start)
+    }
 
     private fun isZip(input: InputStream): Boolean {
         input.mark(2)
