@@ -104,7 +104,7 @@ class ScreenTest {
         show(idle.copy(phase = Phase.WAITING, status = "Keine Uhr in Garmin Connect gefunden", run = RunState(beat = 163, watchOutdated = true)))
         save("warten-dunkel")
         compose.onNodeWithText("Keine Uhr in Garmin Connect gefunden").assertIsDisplayed()
-        compose.onNodeWithText("Für den Puls braucht", substring = true).assertExists()
+        compose.onNodeWithText("Für alle Messwerte braucht", substring = true).assertExists()
     }
 
     @Test fun onTargetInLightTheme() {
@@ -148,6 +148,18 @@ class ScreenTest {
         compose.onNodeWithContentDescription("Zurück zum Verlauf").performScrollTo().performClick()
         compose.onNodeWithText("3,00 km").assertIsDisplayed()
         assertEquals(listOf("history"), calls)
+    }
+
+    @Test @Config(qualifiers = "w360dp-h2300dp-xhdpi")
+    fun sensorsAppearInDetails() {
+        show(idle.copy(history = listOf(RunParser.parse(RunParserTest.sensorRun().lineSequence())!!)), dark = false)
+        compose.onNodeWithText("Verlauf").performClick()
+        compose.onNodeWithText("1,80 km").performClick()
+        save("lauf-details-sensoren")
+        compose.onNodeWithContentDescription("Diagramm Höhe über 1,80 km").assertExists()
+        compose.onNodeWithContentDescription("Umriss der Strecke").assertExists()
+        compose.onNodeWithText("250 W").assertExists()
+        compose.onNodeWithText("100 kcal").assertExists()
     }
 
     @Test fun runIsDeletedOnlyAfterConfirmation() {

@@ -169,7 +169,7 @@ private fun Running(state: AppState, run: RunState, actions: AppActions) {
     }
     if (run.lastCue.isNotEmpty()) Label("Letzte Ansage: ${run.lastCue}", Modifier.padding(horizontal = 4.dp))
     if (run.watchOutdated) {
-        Label("Für den Puls braucht die Uhr das neue Datenfeld (Version 0.2).", Modifier.padding(horizontal = 4.dp))
+        Label("Für alle Messwerte braucht die Uhr das neue Datenfeld (Version 0.3).", Modifier.padding(horizontal = 4.dp))
     }
     if (run.speechMissing) Label("Keine deutsche Sprachausgabe verfügbar", Modifier.padding(horizontal = 4.dp))
 }

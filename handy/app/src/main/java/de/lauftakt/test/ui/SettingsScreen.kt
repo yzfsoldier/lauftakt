@@ -66,7 +66,8 @@ fun SettingsScreen(state: AppState, actions: AppActions, modifier: Modifier = Mo
         }
         Panel {
             Text("Datensicherung", style = MaterialTheme.typography.titleMedium)
-            Label("Deine Läufe liegen nur in der App. Sichere sie vor einem Handywechsel oder einer Deinstallation.")
+            Label("Deine Läufe liegen nur in der App. Sichere sie vor einem Handywechsel oder einer Deinstallation. " +
+                "Sicherungen enthalten auch deine Strecken, also Start und Ziel.")
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 FilledTonalButton(actions::exportAll, Modifier.weight(1f)) { Text("Sichern") }
                 FilledTonalButton(actions::importRuns, Modifier.weight(1f)) { Text("Importieren") }

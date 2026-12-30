@@ -41,7 +41,7 @@ internal data class ChartAxis(val min: Float, val max: Float, val step: Int) {
 internal fun chartAxis(values: List<Float>, include: List<Float>, steps: List<Int>): ChartAxis {
     val sorted = values.sorted()
     val low = minOf(sorted[(sorted.lastIndex * 0.02f).toInt()], include.minOrNull() ?: Float.MAX_VALUE)
-    val high = maxOf(sorted[(sorted.lastIndex * 0.98f).toInt()], include.maxOrNull() ?: 0f)
+    val high = maxOf(sorted[(sorted.lastIndex * 0.98f).toInt()], include.maxOrNull() ?: -Float.MAX_VALUE)
     val step = steps.firstOrNull { (high - low) / it <= 4 } ?: steps.last()
     val min = floor(low / step) * step
     return ChartAxis(min, maxOf(ceil(high / step) * step, min + step), step)
@@ -70,6 +70,13 @@ fun HeartRateChart(points: List<RunPoint>) = RunChart(
     "Puls", remember(points) { points.map { Sample(it.distanceM, it.heartRate) } }, emptyList(),
     steps = listOf(5, 10, 20, 50), lowOnTop = false, unit = "Schläge/min",
     hint = "Schläge/min", missing = "kein Messwert", format = Int::toString,
+)
+
+@Composable
+fun AltitudeChart(points: List<RunPoint>) = RunChart(
+    "Höhe", remember(points) { points.map { Sample(it.distanceM, it.altitudeM) } }, emptyList(),
+    steps = listOf(5, 10, 20, 50, 100, 200, 500), lowOnTop = false, unit = "m",
+    hint = "Meter über dem Meer", missing = "kein Messwert", format = Int::toString,
 )
 
 /** Linie über die Strecke. Tippen oder Ziehen zeigt den Wert an einer Stelle. */

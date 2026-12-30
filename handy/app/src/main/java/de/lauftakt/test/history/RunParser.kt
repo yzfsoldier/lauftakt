@@ -14,11 +14,14 @@ object RunParser {
     private const val HALF_WINDOW_MS = 10_000L
     private const val POINT_EVERY_MS = 5_000L
     private const val TIMER_ON = 3
+    private const val START_WITHIN_MS = 30_000L
     private const val MIN_LAST_SPLIT_M = 100
 
     private class Row(
         val wall: Long, val time: Long, val speed: Double, val cadence: Int,
         val distance: Int, val target: Double?, val heartRate: Int?, val segment: Int,
+        val timer: Long?, val altitude: Double?, val ascent: Int?, val descent: Int?,
+        val latitude: Double?, val longitude: Double?, val calories: Int?, val power: Int?, val effect: Double?,
     )
 
     /** Liefert null, wenn die Datei keinen Lauf enthält. */
@@ -29,12 +32,20 @@ object RunParser {
         // Laufzeit und Strecke zählen nur, solange die Uhr läuft.
         val elapsed = LongArray(rows.size)
         val covered = IntArray(rows.size)
+        // Mit der Laufzeit der Uhr zählen auch die Sekunden vor der ersten Nachricht mit.
+        val fromStart = rows.first().timer?.let { it < START_WITHIN_MS } ?: false
+        if (fromStart) {
+            elapsed[0] = rows.first().timer!!
+            covered[0] = rows.first().distance
+        }
         for (i in 1 until rows.size) {
             val a = rows[i - 1]
             val b = rows[i]
             val connected = a.segment == b.segment
-            elapsed[i] = elapsed[i - 1] + if (connected) b.time - a.time else 0
-            covered[i] = covered[i - 1] + if (connected) (b.distance - a.distance).coerceAtLeast(0) else 0
+            val watchTime = if (a.timer != null && b.timer != null) (b.timer - a.timer).coerceAtLeast(0) else null
+            elapsed[i] = elapsed[i - 1] + (watchTime ?: if (connected) b.time - a.time else 0)
+            covered[i] = covered[i - 1] +
+                if (connected || watchTime != null) (b.distance - a.distance).coerceAtLeast(0) else 0
         }
         if (covered.last() == 0) return null
 
@@ -45,11 +56,22 @@ object RunParser {
             else rated.count { test(it.targetPace!! / it.pace!! - 1) } / rated.size.toFloat()
         val steps = rows.filter { it.cadence > 0 && it.speed > MIN_SPEED }.map { it.cadence }
         val pulse = rows.mapNotNull { it.heartRate }
+        val power = rows.mapNotNull { row -> row.power?.takeIf { it > 0 } }
+        /** Zählwerte der Uhr gelten ab Beginn des Laufs, die Aufzeichnung kann später begonnen haben. */
+        fun total(value: (Row) -> Int?): Int? {
+            val values = rows.mapNotNull(value)
+            return values.lastOrNull()?.let { (it - if (fromStart) 0 else values.first()).coerceAtLeast(0) }
+        }
         return RunRecord(
             rows.first().wall, covered.last(), elapsed.last(),
             cadence = if (steps.isEmpty()) null else steps.average().roundToInt(),
             heartRate = if (pulse.isEmpty()) null else pulse.average().roundToInt(),
             maxHeartRate = pulse.maxOrNull(),
+            ascentM = total { it.ascent },
+            descentM = total { it.descent },
+            calories = total { it.calories },
+            powerW = if (power.isEmpty()) null else power.average().roundToInt(),
+            trainingEffect = rows.mapNotNull { it.effect }.lastOrNull()?.toFloat(),
             targetPaceSeconds = rows.last().target?.let { (1000 / it).roundToInt() },
             onTarget = share { abs(it) <= TOLERANCE },
             tooFast = share { it > TOLERANCE },
@@ -71,6 +93,7 @@ object RunParser {
                 continue
             }
             fun number(name: String) = columns[name]?.let(cells::getOrNull)?.toLongOrNull()
+            fun decimal(name: String) = columns[name]?.let(cells::getOrNull)?.toDoubleOrNull()
             val state = number("timer_state")
             val wall = number("wall_ms")
             val time = number("arrival_ms")
@@ -90,12 +113,15 @@ object RunParser {
                 wall, time, if (running) speed / 1000.0 else rows.last().speed, number("cadence_raw")?.toInt() ?: -1, distance.toInt(),
                 number("target_mm_s")?.takeIf { it > 0 }?.let { it / 1000.0 },
                 number("heart_rate")?.toInt()?.takeIf { it > 0 }, segment,
+                number("timer_ms"), decimal("altitude_m"), number("ascent_m")?.toInt(), number("descent_m")?.toInt(),
+                decimal("latitude"), decimal("longitude"), number("calories")?.toInt(), number("power_w")?.toInt(),
+                decimal("training_effect"),
             )
         }
         return rows
     }
 
-    /** Mittelt Tempo und Puls über 20 s, ohne über Pausen hinweg zu mitteln. */
+    /** Mittelt Tempo, Puls und Höhe über 20 s, ohne über Pausen hinweg zu mitteln. */
     private fun points(rows: List<Row>, elapsed: LongArray, covered: IntArray): List<RunPoint> {
         val points = mutableListOf<RunPoint>()
         var from = 0
@@ -112,12 +138,16 @@ object RunParser {
             if (elapsed[i] < next && i != rows.lastIndex) continue
             next = elapsed[i] + POINT_EVERY_MS
             val speed = sum / (to - from)
-            val pulse = rows.subList(from, to).mapNotNull { it.heartRate }
+            val window = rows.subList(from, to)
+            val pulse = window.mapNotNull { it.heartRate }
+            val altitude = window.mapNotNull { it.altitude }
             points += RunPoint(
                 covered[i],
                 if (speed > MIN_SPEED) (1000 / speed).toFloat() else null,
                 rows[i].target?.let { (1000 / it).toFloat() },
                 if (pulse.isEmpty()) null else pulse.average().toFloat(),
+                if (altitude.isEmpty()) null else altitude.average().toFloat(),
+                rows[i].latitude, rows[i].longitude,
             )
         }
         return points

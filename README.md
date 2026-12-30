@@ -87,12 +87,18 @@ die Dateien dort bleiben unverändert liegen.
 - Eine Deinstallation löscht alle Läufe in der App. Vorher und vor einem Handywechsel daher
   sichern.
 
-## Puls (ab Handy-App 0.11 und Datenfeld 0.2)
+## Messwerte der Uhr (ab Handy-App 0.12 und Datenfeld 0.3)
 
-Die Uhr sendet den Puls als elftes Feld (Protokollversion 2), die CSV enthält ihn in der
-Spalte `heart_rate`. Die Handy-App versteht auch das alte Datenfeld, zeigt dann aber keinen
-Puls. Umgekehrt braucht das neue Datenfeld mindestens Handy-App 0.11: erst das Handy
-aktualisieren, dann die Uhr.
+Neben Tempo, Schrittfrequenz und Distanz sendet die Uhr Puls, Laufzeit, Höhe, Anstieg,
+Abstieg, GPS-Position und -Genauigkeit, Kalorien, Laufleistung und Training Effect. Was sie
+gerade nicht liefert, bleibt in der CSV leer. Beim Laufen erscheint nur der Puls, alles
+andere im Verlauf; aktuelle Werte stehen unter „Einstellungen“ → „Verbindung zur Uhr“.
+
+- Das neue Datenfeld braucht mindestens Handy-App 0.12: erst das Handy aktualisieren, dann
+  die Uhr. Ab dieser Version (Protokoll 3) werden neue Felder nur noch hinten angehängt und
+  unbekannte ignoriert, danach ist die Reihenfolge egal.
+- Exportierte CSV-Dateien und Sicherungen enthalten die Positionen, also auch den Startpunkt.
+- Bodenkontaktzeit und andere Running Dynamics gibt Garmin Datenfeldern nicht frei.
 
 ## Oberfläche erweitern (ab 0.8)
 

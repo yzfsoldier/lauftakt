@@ -443,7 +443,8 @@ public class WatchService extends Service {
                 + "," + String.format(Locale.ROOT, "%.1f", controller.beat())
                 + "," + (beatAudible() ? 1 : 0)
                 + "," + (pendingCue == PaceController.Cue.NONE ? "" : pendingCue)
-                + "," + (s.heartRate() > 0 ? s.heartRate() : ""));
+                + "," + (s.heartRate() > 0 ? s.heartRate() : "")
+                + "," + (s.extras() == null ? WatchSample.Extras.CSV_EMPTY : s.extras().csv()));
         pendingCue = PaceController.Cue.NONE;
     }
 
@@ -458,7 +459,7 @@ public class WatchService extends Service {
             recording = name;
             writeLine("wall_ms,arrival_ms,seq,watch_timer_ms,speed_mm_s,cadence_raw,distance_m,"
                     + "timer_state,last_ack_ms,errors,skipped,extra_delay_ms,"
-                    + "target_mm_s,smooth_mm_s,beat,beat_on,cue,heart_rate");
+                    + "target_mm_s,smooth_mm_s,beat,beat_on,cue,heart_rate," + WatchSample.Extras.CSV_HEADER);
         } catch (IOException e) {
             Log.e(TAG, "CSV", e);
             storageError = "Lauf wird nicht gespeichert: " + e.getMessage();

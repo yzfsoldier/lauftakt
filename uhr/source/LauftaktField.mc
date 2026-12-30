@@ -5,11 +5,12 @@ import Toybox.System;
 import Toybox.Time;
 import Toybox.WatchUi;
 
-// Sendet Tempo, Schrittfrequenz und Puls ans Handy. Es ist immer nur eine Nachricht
+// Sendet Tempo, Schrittfrequenz, Puls und weitere Messwerte ans Handy. Es ist immer nur eine Nachricht
 // unterwegs: Ist die vorige noch nicht bestätigt, wird die Sekunde übersprungen,
 // damit die Bluetooth-Warteschlange nicht überläuft.
 class LauftaktField extends WatchUi.SimpleDataField {
-    private const PROTOCOL_VERSION = 2;
+    private const PROTOCOL_VERSION = 3;
+    private const MISSING = 999999999; // Wert ist gerade nicht verfügbar
     private const ACK_TIMEOUT_MS = 10000;
 
     private var _seq as Number = 0;
@@ -60,12 +61,25 @@ class LauftaktField extends WatchUi.SimpleDataField {
     }
 
     // Reihenfolge der Felder muss zu WatchSample.java in der Android-App passen.
+    // Neue Felder nur hinten anhängen, dann verstehen sich verschiedene Versionen.
     private function send(info as Activity.Info, now as Number) as Void {
         var speed = info.currentSpeed;
         var cadence = info.currentCadence;
         var distance = info.elapsedDistance;
         var timerState = info.timerState;
         var heartRate = info.currentHeartRate;
+        // Diese beiden kennt nicht jede Uhr.
+        var power = (info has :currentPower) ? info.currentPower : null;
+        var effect = (info has :trainingEffect) ? info.trainingEffect : null;
+
+        var latitude = MISSING;
+        var longitude = MISSING;
+        var location = info.currentLocation;
+        if (location != null) {
+            var degrees = location.toDegrees();
+            latitude = scaled(degrees[0], 1000000);
+            longitude = scaled(degrees[1], 1000000);
+        }
 
         _seq++;
         _pendingSeq = _seq;
@@ -81,7 +95,17 @@ class LauftaktField extends WatchUi.SimpleDataField {
             _lastAckMs,
             _errors,
             _skipped,
-            heartRate != null ? heartRate : -1               // Schläge/min
+            heartRate != null ? heartRate : -1,              // Schläge/min
+            scaled(info.timerTime, 1),                       // ms ohne Pausen
+            scaled(info.altitude, 10),                       // dm
+            scaled(info.totalAscent, 1),                     // m
+            scaled(info.totalDescent, 1),                    // m
+            latitude,                                        // Millionstel Grad
+            longitude,
+            scaled(info.currentLocationAccuracy as Number?, 1), // 0–4
+            scaled(info.calories, 1),                        // kcal
+            scaled(power, 1),                                // W
+            scaled(effect, 10)                               // Zehntel
         ] as Array<Communications.TransmitType>;
 
         try {
@@ -89,6 +113,11 @@ class LauftaktField extends WatchUi.SimpleDataField {
         } catch (e) {
             onFailed(_seq);
         }
+    }
+
+    // Kommazahlen als ganze Zahl übertragen; das ist kürzer und eindeutig.
+    private function scaled(value as Numeric?, factor as Number) as Number {
+        return value != null ? (value * factor).toNumber() : MISSING;
     }
 }
 

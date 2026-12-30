@@ -37,7 +37,7 @@ data class RunState(
     val beatNote: String = "",
     val cadence: Int? = null,
     val heartRate: Int? = null,
-    /** Das Datenfeld auf der Uhr sendet noch keinen Puls. */
+    /** Das Datenfeld auf der Uhr sendet noch nicht alle Messwerte. */
     val watchOutdated: Boolean = false,
     val distanceM: Int? = null,
     val lastCue: String = "",

@@ -61,7 +61,7 @@ internal class StateReader(private val context: Context, private val settings: S
             },
             cadence = sample?.cadence()?.takeIf { it >= 0 },
             heartRate = sample?.heartRate()?.takeIf { it > 0 },
-            watchOutdated = sample?.heartRate() == WatchSample.HEART_RATE_UNSUPPORTED,
+            watchOutdated = sample != null && sample.extras() == null,
             distanceM = sample?.distanceM()?.takeIf { it >= 0 },
             lastCue = WatchService.lastCue,
             muted = WatchService.muted,
@@ -84,8 +84,19 @@ internal class StateReader(private val context: Context, private val settings: S
             "Bestätigung an Uhr nach" to "${sample.lastAckMs()} ms",
             "Sendefehler" to "${sample.errors()}",
             "Übersprungene Sekunden" to "${sample.skipped()}",
-        )
+        ) + (sample.extras()?.let(::sensors) ?: emptyList())
     }
+
+    /** Zeigt schon vor dem Lauf, welche Werte die Uhr liefert. */
+    private fun sensors(extras: WatchSample.Extras) = listOf(
+        "GPS-Empfang" to (extras.gpsQuality()?.let { "$it von 4" } ?: "–"),
+        "Position" to if (extras.latitude() != null) "vorhanden" else "–",
+        "Höhe" to (extras.altitudeM()?.let { "${it.roundToInt()} m" } ?: "–"),
+        "Anstieg / Abstieg" to "${extras.ascentM() ?: "–"} / ${extras.descentM() ?: "–"} m",
+        "Kalorien" to (extras.calories()?.let { "$it kcal" } ?: "–"),
+        "Leistung" to (extras.powerW()?.let { "$it W" } ?: "–"),
+        "Training Effect" to (extras.trainingEffect()?.let { String.format(Locale.GERMANY, "%.1f", it) } ?: "–"),
+    )
 
     private companion object {
         const val STALE_MS = 10_000L

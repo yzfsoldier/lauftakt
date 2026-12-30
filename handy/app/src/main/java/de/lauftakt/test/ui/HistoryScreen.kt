@@ -152,10 +152,10 @@ private fun RunDetails(
             Metric("Tempo", formatPace(run.paceSeconds), "min/km", Modifier.weight(1f))
             Metric("Schritte", run.cadence?.toString() ?: "–", "/min", Modifier.weight(1f))
         }
-        if (run.heartRate != null && run.maxHeartRate != null) {
+        if (run.heartRate != null || run.ascentM != null) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Metric("Puls im Schnitt", run.heartRate.toString(), "/min", Modifier.weight(1f))
-                Metric("Höchster Puls", run.maxHeartRate.toString(), "/min", Modifier.weight(1f))
+                Metric("Puls im Schnitt", run.heartRate?.toString() ?: "–", "/min", Modifier.weight(1f))
+                Metric("Anstieg", run.ascentM?.toString() ?: "–", "m", Modifier.weight(1f))
             }
         }
         Panel {
@@ -166,6 +166,31 @@ private fun RunDetails(
             Panel {
                 Text("Pulsverlauf", style = MaterialTheme.typography.titleMedium)
                 HeartRateChart(run.points)
+            }
+        }
+        if (run.points.any { it.altitudeM != null }) {
+            Panel {
+                Text("Höhenprofil", style = MaterialTheme.typography.titleMedium)
+                AltitudeChart(run.points)
+            }
+        }
+        if (run.points.count { it.latitude != null } > 1) {
+            Panel {
+                Text("Strecke", style = MaterialTheme.typography.titleMedium)
+                RouteView(run.points)
+            }
+        }
+        val more = listOfNotNull(
+            run.maxHeartRate?.let { "Höchster Puls" to "$it/min" },
+            run.descentM?.let { "Abstieg" to "$it m" },
+            run.calories?.let { "Kalorien" to "$it kcal" },
+            run.powerW?.let { "Leistung im Schnitt" to "$it W" },
+            run.trainingEffect?.let { "Training Effect (1–5)" to String.format(Locale.GERMANY, "%.1f", it) },
+        )
+        if (more.isNotEmpty()) {
+            Panel {
+                Text("Weitere Werte", style = MaterialTheme.typography.titleMedium)
+                more.forEach { (name, value) -> ValueRow(name, value) }
             }
         }
         val onTarget = run.onTarget
