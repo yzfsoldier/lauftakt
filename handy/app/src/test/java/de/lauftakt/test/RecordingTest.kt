@@ -72,6 +72,24 @@ class RecordingTest {
         service.destroy()
     }
 
+    @Test fun fetchWaitsWhileDataFieldIsSending() {
+        val service = finishedRun(autoStart = true, fetch = true)
+        val send = WatchService::class.java.getDeclaredMethod("onMessage", List::class.java, Long::class.javaPrimitiveType)
+            .apply { isAccessible = true }
+        val before = WatchFetcher.status
+        repeat(60) { i ->
+            send.invoke(service.get(), listOf(3, i + 1, i * 1000, 0, 0, 0, 0, 0, 0, 0, 80), SystemClock.elapsedRealtime())
+            main.idleFor(Duration.ofSeconds(1))
+        }
+        assertTrue(WatchService.receiving())
+        assertFalse(WatchService.running)
+        assertEquals("Noch kein Versuch", before, WatchFetcher.status)
+        main.idleFor(Duration.ofMinutes(3))
+        assertFalse(WatchService.receiving())
+        assertEquals("Bluetooth ist ausgeschaltet.", WatchFetcher.status)
+        service.destroy()
+    }
+
     @Test fun standbyContinuesAfterFetch() {
         val service = finishedRun(autoStart = true, fetch = true)
         main.idleFor(Duration.ofMinutes(30))
@@ -86,6 +104,36 @@ class RecordingTest {
         main.idleFor(Duration.ofMinutes(30))
         assertTrue(WatchService.running)
         assertFalse(service.stopped())
+        service.destroy()
+    }
+
+    @Test fun directModeStartsWithoutGarminConnect() {
+        val context = RuntimeEnvironment.getApplication()
+        shadowOf(context).grantPermissions(Manifest.permission.BLUETOOTH_CONNECT)
+        Settings(context).setLiveDirect(true)
+        val service = Robolectric.buildService(
+            WatchService::class.java, Intent(context, WatchService::class.java).setAction(WatchService.ACTION_START),
+        ).create().startCommand(0, 1)
+        main.idleFor(Duration.ofMinutes(5))
+        assertTrue(WatchService.running)
+        assertEquals("Bluetooth ist ausgeschaltet", WatchService.status.lines().first())
+        assertEquals("", WatchService.directProblem)
+        Settings(context).setLiveDirect(false)
+        WatchService.applyConnection()
+        assertTrue(WatchService.status, "Garmin Connect" in WatchService.status)
+        assertTrue(WatchService.running)
+        service.destroy()
+    }
+
+    @Test fun missingPermissionFallsBackToGarminConnect() {
+        val context = RuntimeEnvironment.getApplication()
+        Settings(context).setLiveDirect(true)
+        val service = Robolectric.buildService(
+            WatchService::class.java, Intent(context, WatchService::class.java).setAction(WatchService.ACTION_START),
+        ).create().startCommand(0, 1)
+        main.idleFor(Duration.ofSeconds(2))
+        assertEquals("Es fehlt die Erlaubnis „Geräte in der Nähe“", WatchService.directProblem)
+        assertTrue(WatchService.status, "Garmin Connect" in WatchService.status)
         service.destroy()
     }
 

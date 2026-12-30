@@ -59,6 +59,18 @@ fun SettingsScreen(state: AppState, actions: AppActions, modifier: Modifier = Mo
             }
         }
         Panel {
+            Text("Live-Daten", style = MaterialTheme.typography.titleMedium)
+            SwitchRow(
+                "Ohne Garmin Connect empfangen",
+                "Die App verbindet sich selbst mit der Uhr. Garmin Connect darf daneben weiterlaufen. Kommt nichts Lesbares an, wechselt sie zurück.",
+                settings.liveDirect, actions::setLiveDirect,
+            )
+            if (settings.liveDirect) {
+                if (settings.liveProblem.isNotEmpty()) Label("${settings.liveProblem}. Bis zum nächsten Start läuft es über Garmin Connect.")
+                FilledTonalButton(actions::shareLiveProtocol) { Text("Protokoll teilen") }
+            }
+        }
+        Panel {
             Text("Takt und Ansagen", style = MaterialTheme.typography.titleMedium)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Lautstärke des Takts", style = MaterialTheme.typography.bodyLarge)

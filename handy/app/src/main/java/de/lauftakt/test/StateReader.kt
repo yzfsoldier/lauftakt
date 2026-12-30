@@ -37,6 +37,8 @@ internal class StateReader(private val context: Context, private val settings: S
                 watchFetch = settings.watchFetch(),
                 watchFetchStatus = WatchFetcher.status,
                 watchFetchBusy = WatchFetcher.busy,
+                liveDirect = settings.liveDirect(),
+                liveProblem = WatchService.directProblem,
                 weather = settings.weather(),
                 map = settings.map(),
                 mapKeySet = settings.mapKey().isNotEmpty(),

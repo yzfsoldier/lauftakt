@@ -79,6 +79,10 @@ data class SettingsState(
     val watchFetch: Boolean = false,
     val watchFetchStatus: String = "",
     val watchFetchBusy: Boolean = false,
+    /** Live-Daten direkt von der Uhr statt über Garmin Connect. */
+    val liveDirect: Boolean = false,
+    /** Weshalb das gerade nicht geht; sonst leer. */
+    val liveProblem: String = "",
     /** Wetter zu Läufen mit GPS abrufen. */
     val weather: Boolean = true,
     /** Strecken auf einer Karte aus dem Internet zeigen. */
@@ -99,6 +103,8 @@ interface AppActions {
     fun openBatterySettings()
     fun setWatchFetch(on: Boolean)
     fun fetchFromWatch()
+    fun setLiveDirect(on: Boolean)
+    fun shareLiveProtocol()
     fun setWeather(on: Boolean)
     fun setMap(on: Boolean)
     /** Null, wenn die Kachel nicht verfügbar ist. */

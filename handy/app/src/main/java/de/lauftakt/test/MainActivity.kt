@@ -64,9 +64,9 @@ class MainActivity : ComponentActivity(), AppActions {
         if (uri != null) changeHistory { recording -> "Exportiert: ${count(runs.exportAll(uri, recording))}" }
     }
     private val bluetoothPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) setWatchFetch(true)
-        else Toast.makeText(this, "Ohne „Geräte in der Nähe“ kommt die App nicht an die Uhr.", Toast.LENGTH_LONG).show()
+        if (granted) afterPermission() else Toast.makeText(this, "Ohne „Geräte in der Nähe“ kommt die App nicht an die Uhr.", Toast.LENGTH_LONG).show()
     }
+    private var afterPermission = {}
     /** Stand von [WatchFetcher.changes], den der Verlauf schon zeigt. */
     private var seenChanges = WatchFetcher.changes
     private var state by mutableStateOf(AppState())
@@ -118,7 +118,7 @@ class MainActivity : ComponentActivity(), AppActions {
         if (settings.autoStart() && !WatchService.alive()) {
             startService(WatchService.ACTION_STANDBY)
         }
-        if (settings.watchFetch() && !WatchService.running && WatchFetcher.due()) fetchFromWatch()
+        if (settings.watchFetch() && !WatchService.running && !WatchService.receiving() && WatchFetcher.due()) fetchFromWatch()
     }
 
     override fun startOrStop() {
@@ -161,10 +161,28 @@ class MainActivity : ComponentActivity(), AppActions {
     }
 
     override fun setWatchFetch(on: Boolean) {
-        if (on && !WatchFetcher.permitted(this)) return bluetoothPermission.launch(Manifest.permission.BLUETOOTH_CONNECT)
+        if (on && !WatchFetcher.permitted(this)) return askForBluetooth { setWatchFetch(true) }
         settings.setWatchFetch(on, System.currentTimeMillis())
         if (on) fetchFromWatch() else WatchFetcher.cancel()
         refresh()
+    }
+
+    private fun askForBluetooth(then: () -> Unit) {
+        afterPermission = then
+        bluetoothPermission.launch(Manifest.permission.BLUETOOTH_CONNECT)
+    }
+
+    override fun setLiveDirect(on: Boolean) {
+        if (on && !WatchFetcher.permitted(this)) return askForBluetooth { setLiveDirect(true) }
+        settings.setLiveDirect(on)
+        WatchService.applyConnection()
+        refresh()
+    }
+
+    override fun shareLiveProtocol() {
+        val text = LiveLink.protocolText().ifEmpty { "Noch keine direkte Verbindung aufgebaut." }
+        startActivity(Intent.createChooser(
+            Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Protokoll teilen"))
     }
 
     override fun fetchFromWatch() {

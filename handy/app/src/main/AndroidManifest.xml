@@ -7,7 +7,7 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Voraussetzung für den Diensttyp connectedDevice. -->
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
-    <!-- Um Läufe direkt von der Uhr zu holen; die Live-Daten kommen über Garmin Connect. -->
+    <!-- Um Läufe und auf Wunsch auch die Live-Daten direkt von der Uhr zu holen. -->
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />

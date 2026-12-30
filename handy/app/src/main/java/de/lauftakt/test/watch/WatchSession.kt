@@ -59,6 +59,8 @@ class WatchSession(
     private val clock: Clock,
     private val phone: Phone,
     private val listener: SessionListener,
+    /** Nur anmelden und vorstellen, dann offen bleiben. */
+    private val onlyGreet: Boolean = false,
 ) {
     class Phone(val name: String, val maker: String, val model: String)
 
@@ -73,7 +75,7 @@ class WatchSession(
 
     private var syncByList = false
     private var greeted = false
-    private enum class Stage { OPEN, GREET, LIST, LOAD }
+    private enum class Stage { OPEN, GREET, LIST, LOAD, HOLD }
     private var stage = Stage.OPEN
     private var requestId = 0
     private val parts = HashMap<Int, ByteArrayOutputStream>()
@@ -288,6 +290,12 @@ class WatchSession(
     // --- Dateiliste ---------------------------------------------------------------------------
 
     private fun requestList() {
+        if (onlyGreet) {
+            timer?.cancel()
+            stage = Stage.HOLD
+            listener.log("Sitzung mit der Uhr steht")
+            return
+        }
         stage = Stage.LIST
         if (!greeted) syncByList = true // unbekannt: erst das neue Verfahren versuchen
         if (syncByList) requestPage(null) else requestDirectory()

@@ -58,6 +58,19 @@ class WatchSessionTest {
         }
     }
 
+    @Test fun nurVorstellenFragtKeineDateienAb() {
+        val watch = FakeWatch(clock, file)
+        val result = Result(watch, ::newest)
+        val session = WatchSession(watch, clock, WatchSession.Phone("S23", "samsung", "dm1q"), result, onlyGreet = true)
+        watch.toPhone = session::received
+        session.start()
+        clock.runUntil(clock.now + 600_000) { false }
+        assertNull(result.failure)
+        assertTrue(result.log.contains("Sitzung mit der Uhr steht"))
+        assertEquals("Keine Dateianfragen", emptyList<Int>(), watch.services)
+        assertTrue("${watch.messages}", watch.messages.isNotEmpty() && watch.messages.all { it in setOf(5000, 5050) })
+    }
+
     @Test fun nichtsNeues() = run({ emptyList() }) { }.let {
         assertTrue(it.complete)
         assertEquals(listOf(9, 9), it.watch.services)

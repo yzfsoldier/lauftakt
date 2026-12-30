@@ -2,6 +2,7 @@ package de.lauftakt.test
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.pm.PackageManager
@@ -43,7 +44,7 @@ object WatchFetcher {
 
     private val main = Handler(Looper.getMainLooper())
     private val files = Executors.newSingleThreadExecutor()
-    private val clock = object : Clock {
+    internal val clock = object : Clock {
         override fun after(ms: Long, action: () -> Unit): Clock.Cancelable {
             val task = Runnable { action() }
             main.postDelayed(task, ms)
@@ -74,7 +75,7 @@ object WatchFetcher {
         if (!permitted(app)) return end(Outcome.FAILED, "Es fehlt die Erlaubnis „Geräte in der Nähe“.")
         val adapter = app.getSystemService(BluetoothManager::class.java)?.adapter
         if (adapter?.isEnabled != true) return end(Outcome.FAILED, "Bluetooth ist ausgeschaltet.")
-        val watch = adapter.bondedDevices.orEmpty().filter { WATCH_NAME.containsMatchIn(it.name.orEmpty()) }.minByOrNull { it.name }
+        val watch = findWatch(adapter)
             ?: return end(Outcome.FAILED, "Keine gekoppelte Garmin-Uhr gefunden.")
         val mine = round
         val link = GattLink(app, watch, ::log,
@@ -82,9 +83,11 @@ object WatchFetcher {
             received = { if (mine == round) session?.received(it) },
             lost = { if (mine == round) end(Outcome.FAILED, "Uhr nicht erreichbar.", it) })
         this.link = link
-        val phone = WatchSession.Phone(adapter.name ?: Build.MODEL, Build.MANUFACTURER, Build.DEVICE)
-        session = WatchSession(link, clock, phone, Import(app, sinceMs, mine))
-        link.open()
+        session = WatchSession(link, clock, phone(adapter), Import(app, sinceMs, mine))
+        // Beide Verbindungen melden sich unter derselben Kennung an, deshalb nur nacheinander.
+        val live = LiveLink.active ?: return link.open()
+        live.pause()
+        main.postDelayed({ if (mine == round) link.open() }, LiveLink.SWITCH_MS)
     }
 
     /** Ein beginnender Lauf hat Vorrang. */
@@ -105,8 +108,17 @@ object WatchFetcher {
         if (outcome != Outcome.FAILED) lastSuccess = SystemClock.elapsedRealtime()
         val done = callback
         callback = null
+        LiveLink.active?.resume()
         done?.done(outcome)
     }
+
+    @SuppressLint("MissingPermission")
+    internal fun findWatch(adapter: BluetoothAdapter) =
+        adapter.bondedDevices.orEmpty().filter { WATCH_NAME.containsMatchIn(it.name.orEmpty()) }.minByOrNull { it.name }
+
+    @SuppressLint("MissingPermission")
+    internal fun phone(adapter: BluetoothAdapter) =
+        WatchSession.Phone(adapter.name ?: Build.MODEL, Build.MANUFACTURER, Build.DEVICE)
 
     private fun log(line: String) { Log.i("Lauftakt", "Uhr: $line") }
 

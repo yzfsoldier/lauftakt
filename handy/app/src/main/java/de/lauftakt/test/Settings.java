@@ -81,6 +81,15 @@ final class Settings {
         return prefs.getLong("uhr_abruf_seit", 0);
     }
 
+    /** Live-Daten direkt von der Uhr statt über Garmin Connect. */
+    boolean liveDirect() {
+        return prefs.getBoolean("live_direkt", false);
+    }
+
+    void setLiveDirect(boolean on) {
+        prefs.edit().putBoolean("live_direkt", on).apply();
+    }
+
     boolean weather() {
         return prefs.getBoolean("wetter", true);
     }

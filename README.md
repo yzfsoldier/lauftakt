@@ -223,4 +223,26 @@ die durch Verbindungsabbrüche fehlen. Vorhandene Werte bleiben, wie sie sind. A
   Grundlage ist die [Beschreibung von Gadgetbridge](https://gadgetbridge.org/internals/specifics/garmin-protocol/),
   der Code ist selbst geschrieben. Geprüft am 30.12.2026 mit Forerunner 570, Software 19.28.
 - `WatchSession` lässt nur lesende Befehle zu: nichts löschen, archivieren oder als übertragen markieren.
-- Die Live-Daten für den Takt kommen weiterhin über Garmin Connect.
+
+## Live-Daten ohne Garmin Connect (ab 0.24)
+
+Unter „Einstellungen“ → „Live-Daten“ einschalten. Die App hält dann selbst die Verbindung zur Uhr und
+nimmt die Nachrichten des Datenfelds an. Das Datenfeld (0.3) bleibt dasselbe.
+
+Android gibt die Pakete der Uhr an alle verbundenen Apps weiter, und die Forerunner 570 (Software 19.28)
+schickt sie unverschlüsselt. Deshalb (am 30.12.2026 auf der Uhr bestätigt):
+
+- Antwortet Garmin Connect der Uhr, hört Lauftakt nur mit und stört nicht.
+- Bleibt die Uhr 1 s ohne Antwort, etwa weil Garmin Connect die Berechtigung „Geräte in der Nähe“
+  fehlt, antwortet Lauftakt selbst.
+- Ist trotzdem nichts lesbar, fehlt die Erlaubnis oder unterstützt die Uhr den Weg nicht, nimmt die App
+  bis zum nächsten Start von selbst wieder den Weg über Garmin Connect.
+- Das Protokoll hält auch fest, ob die Uhr Tempo und Schrittfrequenz über den genormten
+  Laufsensor-Dienst (0x1814) sendet. Am 30.12.2026 war er vorhanden, sendete aber nichts.
+- `LiveLink.kt` hält die Verbindung, `watch/AppReceiver.kt` nimmt Nachrichten an, `watch/WatchValues.kt`
+  entschlüsselt und liest sie. Während eines Dateiabrufs pausiert die Live-Verbindung
+  kurz; solange das Datenfeld sendet, wartet der Abruf.
+- „Protokoll teilen“ hilft bei der Fehlersuche; es enthält keine Messwerte oder Positionen.
+- Dass sich das Datenfeld selbst mit dem Handy verbindet, scheidet aus: Laut
+  [Garmin-Forum](https://forums.garmin.com/developer/connect-iq/f/discussion/447091/) kommt diese
+  Verbindung nicht zustande, solange Garmin Connect mit der Uhr verbunden ist.

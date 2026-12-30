@@ -69,6 +69,8 @@ class ScreenTest {
         override fun openBatterySettings() { calls += "battery" }
         override fun setWatchFetch(on: Boolean) { calls += "watchFetch $on" }
         override fun fetchFromWatch() { calls += "fetch" }
+        override fun setLiveDirect(on: Boolean) { calls += "liveDirect $on" }
+        override fun shareLiveProtocol() { calls += "protocol" }
         override fun loadHistory() { calls += "history" }
         override fun importRuns() { calls += "import" }
         override fun exportRun(run: RunRecord) { calls += "export ${run.id}" }
@@ -316,6 +318,21 @@ class ScreenTest {
     }
 
     @Test
+    @Config(qualifiers = "w360dp-h1400dp-xhdpi")
+    fun directLiveDataCanBeTurnedOn() {
+        var state by mutableStateOf(idle)
+        compose.setContent { LauftaktTheme(false) { LauftaktApp(state, actions) } }
+        compose.onNodeWithText("Einstellungen").performClick()
+        compose.onNodeWithText("Protokoll teilen").assertDoesNotExist()
+        compose.onNodeWithText("Ohne Garmin Connect empfangen").performScrollTo().performClick()
+        state = idle.copy(settings = idle.settings.copy(liveDirect = true, liveProblem = "Garmin Connect antwortet der Uhr ebenfalls"))
+        compose.onNodeWithText("Bis zum nächsten Start", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Protokoll teilen").performScrollTo().performClick()
+        save("live-direkt")
+        assertEquals(listOf("liveDirect true", "protocol"), calls)
+    }
+
+    @Test
     @Config(qualifiers = "w360dp-h2600dp-xhdpi")
     fun runningFormIsShownWithCharts() {
         val run = RunParser.parse(GarminRun.read(GarminRunTest.fit(form = true)).toCsv().lineSequence())!!
@@ -474,7 +491,7 @@ class ScreenTest {
         compose.onNodeWithText("Neu erstellen").assertExists()
     }
 
-    @Test @Config(qualifiers = "w360dp-h2300dp-xhdpi")
+    @Test @Config(qualifiers = "w360dp-h2900dp-xhdpi")
     fun reportSettingsAcceptOnlyHttps() {
         show(withServer, dark = false)
         compose.onNodeWithText("Einstellungen").performClick()
@@ -493,7 +510,7 @@ class ScreenTest {
         assertEquals("server https://neu.example/v1|test-schluessel|Gleichmäßig laufen", calls.last())
     }
 
-    @Test @Config(qualifiers = "w360dp-h2300dp-xhdpi")
+    @Test @Config(qualifiers = "w360dp-h2900dp-xhdpi")
     fun connectionResultDisappearsAfterEditing() {
         show(withServer.copy(connectionTest = ConnectionTest(true, "Verbindung klappt. Modell: qwen4-35b-a3b-balanced")), dark = false)
         compose.onNodeWithText("Einstellungen").performClick()

@@ -70,9 +70,14 @@ public class WatchService extends Service {
     static boolean speechReady;
     static RunTracker run = new RunTracker();
     private static WatchService instance;
+    private static long lastSampleAt = -1;
 
     private final Handler main = new Handler(Looper.getMainLooper());
+    /** Genau einer der beiden Wege ist in Betrieb, der andere ist null. */
     private ConnectIQ connectIQ;
+    private LiveLink live;
+    /** Weshalb trotz Einstellung Garmin Connect benutzt wird; sonst leer. */
+    static String directProblem = "";
     private Writer csv;
     private Settings settings;
     private BeatPlayer player;
@@ -115,7 +120,7 @@ public class WatchService extends Service {
     private final Runnable reconnect = new Runnable() {
         @Override
         public void run() {
-            if (!connected) {
+            if (!connected && live == null) {
                 disconnect();
                 connect();
             }
@@ -142,6 +147,11 @@ public class WatchService extends Service {
         }
     };
 
+    /** Das Datenfeld ist geöffnet; vermutlich geht es gleich los. Ein Abruf würde die Live-Daten unterbrechen. */
+    static boolean receiving() {
+        return lastSampleAt >= 0 && SystemClock.elapsedRealtime() - lastSampleAt < 10_000;
+    }
+
     static boolean alive() {
         return instance != null;
     }
@@ -166,6 +176,15 @@ public class WatchService extends Service {
             muted = value;
             instance.mutedWithoutHeadphones = false;
             instance.updatePlayer();
+        }
+    }
+
+    /** Nach dem Umschalten zwischen direkter Verbindung und Garmin Connect. */
+    static void applyConnection() {
+        directProblem = "";
+        if (instance != null) {
+            instance.disconnect();
+            instance.connect();
         }
     }
 
@@ -199,7 +218,7 @@ public class WatchService extends Service {
         }
         if (instance == null) {
             instance = this;
-            status = "Verbinde mit Garmin Connect …";
+            directProblem = "";
             registerReceiver(headphonesGone, new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
             getSystemService(AudioManager.class).registerAudioDeviceCallback(headphonesBack, main);
             connect();
@@ -299,6 +318,10 @@ public class WatchService extends Service {
     }
 
     private void fetchFromWatch() {
+        if (receiving()) {
+            main.postDelayed(fetch, FETCH_AFTER_MS[1]);
+            return;
+        }
         fetchLock.acquire(5 * 60_000L);
         WatchFetcher.start(this, settings.watchFetchSince(), outcome -> {
             if (fetchAttempt < 0) {
@@ -398,6 +421,48 @@ public class WatchService extends Service {
     }
 
     private void connect() {
+        connected = false;
+        if (settings.liveDirect() && directProblem.isEmpty()) {
+            live = new LiveLink(this, WATCH_APP_ID, new LiveListener());
+            live.start();
+        } else {
+            status = "Verbinde mit Garmin Connect …";
+            connectGarmin();
+        }
+    }
+
+    private final class LiveListener implements LiveLink.Listener {
+        @Override
+        public void onStatus(String text) {
+            status = text + (running ? "" : "\nBereit, wartet auf den nächsten Lauf");
+        }
+
+        @Override
+        public void onConnected(boolean returned) {
+            if (returned) {
+                onDeviceStatus(IQDevice.IQDeviceStatus.CONNECTED);
+            }
+        }
+
+        @Override
+        public void onMessage(List<?> message, long arrivalMs) {
+            WatchService.this.onMessage(message, arrivalMs);
+        }
+
+        @Override
+        public void onUnavailable(String reason) {
+            // Nicht aus dem Rückruf heraus abbauen, der gerade läuft.
+            main.post(() -> {
+                if (instance == WatchService.this && live != null) {
+                    directProblem = reason;
+                    disconnect();
+                    connect();
+                }
+            });
+        }
+    }
+
+    private void connectGarmin() {
         connectIQ = ConnectIQ.getInstance(this, ConnectIQ.IQConnectType.WIRELESS);
         connectIQ.initialize(this, false, new ConnectIQ.ConnectIQListener() {
             @Override
@@ -409,6 +474,9 @@ public class WatchService extends Service {
             public void onInitializeError(ConnectIQ.IQSdkErrorStatus error) {
                 main.post(() -> {
                     connected = false;
+                    if (connectIQ == null) {
+                        return;
+                    }
                     status = "Garmin Connect nicht bereit: " + error.name();
                 });
             }
@@ -417,7 +485,7 @@ public class WatchService extends Service {
             public void onSdkShutDown() {
                 main.post(() -> {
                     connected = false;
-                    if (instance == WatchService.this) {
+                    if (instance == WatchService.this && connectIQ != null) {
                         status = "Verbindung zu Garmin Connect beendet, wird neu aufgebaut";
                     }
                 });
@@ -426,15 +494,23 @@ public class WatchService extends Service {
     }
 
     private void disconnect() {
+        if (live != null) {
+            live.stop();
+            live = null;
+        }
+        if (connectIQ == null) {
+            return;
+        }
         try {
             connectIQ.shutdown(this);
         } catch (Exception e) {
             Log.w(TAG, "SDK war bereits beendet", e);
         }
+        connectIQ = null;
     }
 
     private void registerDevices() {
-        if (instance != this) {
+        if (instance != this || connectIQ == null) {
             return;
         }
         try {
@@ -473,19 +549,24 @@ public class WatchService extends Service {
     }
 
     private void onMessage(List<Object> message, ConnectIQ.IQMessageStatus messageStatus, long arrival) {
-        if (instance != this) {
+        if (instance != this || connectIQ == null) {
             return;
         }
         if (messageStatus != ConnectIQ.IQMessageStatus.SUCCESS) {
             status = "Empfangsfehler: " + messageStatus;
             return;
         }
+        onMessage(message, arrival);
+    }
+
+    private void onMessage(List<?> message, long arrival) {
         WatchSample s = WatchSample.parse(message);
         if (s == null) {
             Log.w(TAG, "Unbekannte Nachricht: " + message);
             status = "Unbekannte Nachricht: " + message;
             return;
         }
+        lastSampleAt = arrival;
         boolean runStarted = autoStart.onSample(arrival, s.seq(), s.timerState());
         if (!running) {
             if (!runStarted || !settings.autoStart()) {
@@ -495,7 +576,7 @@ public class WatchService extends Service {
         }
         stats.add(s, arrival);
         latest = s;
-        status = "Empfange Daten";
+        status = live != null ? "Empfange Daten direkt von der Uhr" : "Empfange Daten";
         run.onSample(arrival, s.timerState());
         if (!run.paused() && !run.ended()) {
             announce(controller.onSample(arrival, s.speedMmPerS() / 1000.0, s.cadence()));
