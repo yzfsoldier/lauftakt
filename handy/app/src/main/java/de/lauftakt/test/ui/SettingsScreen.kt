@@ -73,6 +73,7 @@ fun SettingsScreen(state: AppState, actions: AppActions, modifier: Modifier = Mo
                 settings.weather, actions::setWeather,
             )
         }
+        MapSettings(settings, actions)
         ReportSettings(settings, state.connectionTest, actions)
         Panel {
             Text("Datensicherung", style = MaterialTheme.typography.titleMedium)

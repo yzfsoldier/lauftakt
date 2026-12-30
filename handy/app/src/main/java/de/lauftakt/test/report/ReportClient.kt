@@ -76,6 +76,8 @@ class ReportClient(private val server: String, private val key: String) {
         val connection = URL(server + path).openConnection() as HttpURLConnection
         try {
             connection.connectTimeout = 15_000
+            // Der Zwischenspeicher der Karte gilt sonst für die ganze App.
+            connection.useCaches = false
             connection.readTimeout = timeoutMs
             // Der Schlüssel darf nicht an eine andere Adresse weitergereicht werden.
             connection.instanceFollowRedirects = false

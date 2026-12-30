@@ -19,6 +19,11 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import de.lauftakt.test.history.RunRecord
 import de.lauftakt.test.history.RunRepository
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import de.lauftakt.test.map.MapSource
+import de.lauftakt.test.map.MapTile
+import de.lauftakt.test.map.TileClient
 import de.lauftakt.test.rating.RatingStore
 import de.lauftakt.test.rating.RunRating
 import de.lauftakt.test.report.ReportClient
@@ -151,6 +156,20 @@ class MainActivity : ComponentActivity(), AppActions {
     override fun setWeather(on: Boolean) {
         settings.setWeather(on)
         updateWeather()
+        refresh()
+    }
+
+    override fun setMap(on: Boolean) {
+        settings.setMap(on)
+        refresh()
+    }
+
+    override suspend fun mapTile(source: MapSource, tile: MapTile): ImageBitmap? =
+        TileClient.load(cacheDir, source, tile, settings.mapKey())?.asImageBitmap()
+
+    override fun saveMapKey(key: String) {
+        settings.setMapKey(key)
+        lifecycleScope.launch(Dispatchers.IO) { TileClient.clearCache(cacheDir) }
         refresh()
     }
 

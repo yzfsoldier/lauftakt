@@ -66,6 +66,8 @@ class WeatherClient(private val load: (String) -> String = ::download) {
             val connection = URL(url).openConnection() as HttpURLConnection
             try {
                 connection.connectTimeout = 15_000
+            // Der Zwischenspeicher der Karte gilt sonst für die ganze App.
+            connection.useCaches = false
                 connection.readTimeout = 20_000
                 // Die Vorgabe von Android enthält das genaue Handymodell.
                 connection.setRequestProperty("User-Agent", "Android")

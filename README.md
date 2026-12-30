@@ -93,6 +93,25 @@ Auf der Seite eines Laufs: Anstrengung (1–10), Gefühl (fünf Stufen) und Noti
 freiwillig. Die Angaben liegen neben dem Lauf (`bewertung_<id>.json`), sind Teil der
 Datensicherung und gehen an KI-Berichte. Der CSV-Export eines einzelnen Laufs enthält sie nicht.
 
+## Karte (ab 0.19)
+
+Läufe mit GPS erscheinen auf einer Karte aus Kacheln von
+[OpenStreetMap](https://www.openstreetmap.org/copyright), im dunklen Design abgedunkelt.
+Mit einem [Schlüssel von CARTO](https://carto.com/basemaps/apikey) (ab 0.20, für private Nutzung
+kostenlos) kommen stattdessen die ruhigeren Stile Voyager (hell) und Dark Matter (dunkel).
+
+- Die Farbe zeigt das Tempo (ab 0.21): grün am Zieltempo, blau langsamer, orangerot schneller,
+  volle Farbe ab 10 % Abweichung, grau im Stehen. Ohne Zieltempo ist die Mitte das mittlere
+  Tempo des Laufs (`ui/PaceScale.kt`).
+- `map/RouteProjection.kt` passt die Strecke ein, `map/TileClient.kt` lädt die sichtbaren Kacheln
+  und bewahrt sie im Zwischenspeicher der App auf (bis 50 MB). Danach geht es auch ohne Internet.
+- Der Kartendienst erfährt die Gegend, nicht die Strecke. Abschaltbar unter „Einstellungen“ →
+  „Karte“, dann erscheint nur der Umriss.
+- Der Schlüssel liegt nur in den Einstellungen der App. Er darf bei CARTO nicht auf Websites
+  oder Apps beschränkt sein. Beim Ändern leert die App den Zwischenspeicher.
+- Die [Nutzungsregeln](https://operations.osmfoundation.org/policies/tiles/) verbieten Abrufe auf
+  Vorrat und verlangen Quellenangabe und eigene Kennung (`User-Agent`).
+
 ## Statistik (ab 0.16)
 
 Distanz, Laufzeit, Tempo, Tempotreue, Puls und Anstieg je Woche, Monat, Jahr oder insgesamt,

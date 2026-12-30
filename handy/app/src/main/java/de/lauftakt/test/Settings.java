@@ -71,6 +71,23 @@ final class Settings {
         prefs.edit().putBoolean("wetter", on).apply();
     }
 
+    boolean map() {
+        return prefs.getBoolean("karte", true);
+    }
+
+    void setMap(boolean on) {
+        prefs.edit().putBoolean("karte", on).apply();
+    }
+
+    /** Schlüssel für die Karten von CARTO, leer für OpenStreetMap. */
+    String mapKey() {
+        return prefs.getString("karte_schluessel", "");
+    }
+
+    void setMapKey(String key) {
+        prefs.edit().putString("karte_schluessel", key).apply();
+    }
+
     /** Adresse des Servers für KI-Berichte, leer wenn nicht eingerichtet. */
     String reportServer() {
         return prefs.getString("bericht_server", "");

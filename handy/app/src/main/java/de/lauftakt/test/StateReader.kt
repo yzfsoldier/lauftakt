@@ -35,6 +35,8 @@ internal class StateReader(private val context: Context, private val settings: S
                 reportKeySet = settings.reportKey().isNotEmpty(),
                 goal = settings.goal(),
                 weather = settings.weather(),
+                map = settings.map(),
+                mapKeySet = settings.mapKey().isNotEmpty(),
             ),
             storageError = WatchService.storageError,
             reports = ReportRunner.reports,

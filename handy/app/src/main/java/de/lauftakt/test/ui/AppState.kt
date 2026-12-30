@@ -1,6 +1,9 @@
 package de.lauftakt.test.ui
 
 import de.lauftakt.test.history.RunRecord
+import androidx.compose.ui.graphics.ImageBitmap
+import de.lauftakt.test.map.MapSource
+import de.lauftakt.test.map.MapTile
 import de.lauftakt.test.rating.RunRating
 import de.lauftakt.test.report.ReportRunner
 import de.lauftakt.test.report.RunReport
@@ -74,6 +77,10 @@ data class SettingsState(
     val goal: String = "",
     /** Wetter zu Läufen mit GPS abrufen. */
     val weather: Boolean = true,
+    /** Strecken auf einer Karte aus dem Internet zeigen. */
+    val map: Boolean = true,
+    /** Mit Schlüssel kommt die Karte von CARTO, sonst von OpenStreetMap. */
+    val mapKeySet: Boolean = false,
 )
 
 /** Alles, was die Oberfläche auslösen kann. */
@@ -87,6 +94,11 @@ interface AppActions {
     fun setAutoStart(on: Boolean)
     fun openBatterySettings()
     fun setWeather(on: Boolean)
+    fun setMap(on: Boolean)
+    /** Null, wenn die Kachel nicht verfügbar ist. */
+    suspend fun mapTile(source: MapSource, tile: MapTile): ImageBitmap?
+    /** Ein leerer Schlüssel entfernt den gespeicherten. */
+    fun saveMapKey(key: String)
     fun loadHistory()
     fun importRuns()
     fun exportRun(run: RunRecord)

@@ -39,6 +39,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import de.lauftakt.test.R
 import de.lauftakt.test.history.RunRecord
+import androidx.compose.ui.graphics.ImageBitmap
+import de.lauftakt.test.map.MapSource
+import de.lauftakt.test.map.MapTile
 import de.lauftakt.test.rating.RunRating
 import de.lauftakt.test.weather.Weather
 import java.time.Instant
@@ -67,7 +70,7 @@ fun HistoryScreen(state: AppState, actions: AppActions, modifier: Modifier = Mod
     if (record != null) {
         BackHandler { selected = null }
         RunDetails(
-            record, state, onRate = { actions.saveRating(record.id, it) }, onReport = { actions.createReport(record) }, onBack = { selected = null }, onExport = { actions.exportRun(record) },
+            record, state, onRate = { actions.saveRating(record.id, it) }, onTile = actions::mapTile, onReport = { actions.createReport(record) }, onBack = { selected = null }, onExport = { actions.exportRun(record) },
             onDelete = {
                 selected = null
                 actions.deleteRun(record.id)
@@ -155,7 +158,7 @@ private fun RunRow(run: RunRecord, weather: Weather?, rating: RunRating?, onClic
 
 @Composable
 private fun RunDetails(
-    run: RunRecord, state: AppState, onRate: (RunRating) -> Unit, onReport: () -> Unit, onBack: () -> Unit, onExport: () -> Unit,
+    run: RunRecord, state: AppState, onRate: (RunRating) -> Unit, onTile: suspend (MapSource, MapTile) -> ImageBitmap?, onReport: () -> Unit, onBack: () -> Unit, onExport: () -> Unit,
     onDelete: () -> Unit, modifier: Modifier,
 ) {
     var confirming by rememberSaveable { mutableStateOf(false) }
@@ -204,7 +207,9 @@ private fun RunDetails(
         if (run.points.count { it.latitude != null } > 1) {
             Panel {
                 Text("Strecke", style = MaterialTheme.typography.titleMedium)
-                RouteView(run.points, state.weather[run.id]?.windDirection)
+                RouteView(
+                    run.points, state.weather[run.id]?.windDirection, state.settings.mapKeySet, onTile.takeIf { state.settings.map },
+                )
             }
         }
         WeatherPanel(run, state)

@@ -19,6 +19,9 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import de.lauftakt.test.history.RunParser
 import de.lauftakt.test.history.RunRecord
+import androidx.compose.ui.graphics.ImageBitmap
+import de.lauftakt.test.map.MapSource
+import de.lauftakt.test.map.MapTile
 import de.lauftakt.test.rating.Feeling
 import de.lauftakt.test.rating.RunRating
 import de.lauftakt.test.report.ReportRunner
@@ -68,11 +71,20 @@ class ScreenTest {
         override fun createReport(run: RunRecord) { calls += "report ${run.id}" }
         override fun testReportServer(server: String, key: String) { calls += "test $server|$key" }
         override fun setWeather(on: Boolean) { calls += "weather $on" }
+        override fun setMap(on: Boolean) { calls += "map $on" }
+        override suspend fun mapTile(source: MapSource, tile: MapTile): ImageBitmap? {
+            sources += source
+            return tileImage(tile)
+        }
+        override fun saveMapKey(key: String) { calls += "mapKey $key" }
         override fun saveRating(id: Long, rating: RunRating) { calls += "rate $rating" }
         override fun openRun(id: Long) { calls += "open $id" }
         override fun runOpened() { calls += "opened" }
         override fun saveReportSettings(server: String, key: String, goal: String) { calls += "server $server|$key|$goal" }
     }
+    /** Ersetzt den Abruf aus dem Internet. */
+    private val sources = mutableSetOf<MapSource>()
+    private var tileImage: (MapTile) -> ImageBitmap? = { null }
     private val idle = AppState(
         Phase.STANDBY, "Bereit, wartet auf Lauf mit Forerunner 570 (verbunden)", 330,
         settings = SettingsState(autoStart = true, batteryRestricted = true), version = "Test",
@@ -182,7 +194,9 @@ class ScreenTest {
         compose.onNodeWithText("1,80 km").performClick()
         save("lauf-details-sensoren")
         compose.onNodeWithContentDescription("Diagramm Höhe über 1,80 km").assertExists()
-        compose.onNodeWithContentDescription("Umriss der Strecke").assertExists()
+        compose.onNodeWithContentDescription("Karte der Strecke").assertExists()
+        compose.onNodeWithText("© OpenStreetMap-Mitwirkende").assertExists()
+        compose.onNodeWithText("Die Karte ist unvollständig", substring = true).assertExists()
         compose.onNodeWithText("250 W").assertExists()
         compose.onNodeWithText("Leichter Regen").assertExists()
         compose.onNodeWithText("0,4 mm/h").assertExists()
@@ -190,6 +204,70 @@ class ScreenTest {
         compose.onNodeWithText("Gegenwind").assertExists()
         compose.onNodeWithText("Open-Meteo.com", substring = true).assertExists()
         compose.onNodeWithText("100 kcal").assertExists()
+    }
+
+    @Test @Config(qualifiers = "w360dp-h2600dp-xhdpi")
+    fun mapLoadsVisibleTilesOnce() {
+        val run = RunParser.parse(RunParserTest.sensorRun().lineSequence())!!
+        val loaded = mutableListOf<MapTile>()
+        tileImage = { loaded += it; ImageBitmap(256, 256) }
+        show(idle.copy(history = listOf(run)))
+        compose.onNodeWithText("Verlauf").performClick()
+        compose.onNodeWithText("1,80 km").performClick()
+        compose.waitForIdle()
+        assertTrue("${loaded.size} Kacheln", loaded.size in 1..25)
+        assertEquals(loaded.distinct(), loaded)
+        assertEquals(setOf(MapSource.OPENSTREETMAP), sources)
+        compose.onNodeWithText("Die Karte ist unvollständig", substring = true).assertDoesNotExist()
+    }
+
+    @Test @Config(qualifiers = "w360dp-h2600dp-xhdpi")
+    fun outlineNeedsNoTilesWhenMapIsOff() {
+        val run = RunParser.parse(RunParserTest.sensorRun().lineSequence())!!
+        tileImage = { throw AssertionError("Kachel trotz abgeschalteter Karte") }
+        show(idle.copy(history = listOf(run), settings = SettingsState(map = false)), dark = false)
+        compose.onNodeWithText("Verlauf").performClick()
+        compose.onNodeWithText("1,80 km").performClick()
+        compose.onNodeWithContentDescription("Umriss der Strecke").assertExists()
+        compose.onNodeWithText("Ziel 5:30").assertExists()
+        compose.onNodeWithText("5:00 schneller").assertExists()
+        compose.onNodeWithText("© OpenStreetMap-Mitwirkende").assertDoesNotExist()
+        save("strecke-ohne-karte")
+        compose.onNodeWithText("Einstellungen").performClick()
+        compose.onNodeWithText("Strecken auf einer Karte zeigen").performScrollTo().performClick()
+        assertEquals("map true", calls.last())
+    }
+
+    private fun cartoSource(dark: Boolean) {
+        val run = RunParser.parse(RunParserTest.sensorRun().lineSequence())!!
+        tileImage = { ImageBitmap(512, 512) }
+        show(idle.copy(history = listOf(run), settings = SettingsState(mapKeySet = true)), dark)
+        compose.onNodeWithText("Verlauf").performClick()
+        compose.onNodeWithText("1,80 km").performClick()
+        compose.onNodeWithText("© OpenStreetMap-Mitwirkende © CARTO").assertExists()
+    }
+
+    @Test fun cartoIsUsedWithKey() {
+        cartoSource(dark = false)
+        assertEquals(setOf(MapSource.CARTO_LIGHT), sources)
+    }
+
+    @Test fun cartoFollowsDarkTheme() {
+        cartoSource(dark = true)
+        assertEquals(setOf(MapSource.CARTO_DARK), sources)
+    }
+
+    @Test @Config(qualifiers = "w360dp-h2600dp-xhdpi")
+    fun mapKeyCanBeSavedAndRemoved() {
+        show(idle.copy(settings = SettingsState(mapKeySet = true)), dark = false)
+        compose.onNodeWithText("Einstellungen").performClick()
+        compose.onNodeWithText("Schlüssel speichern").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithText("CARTO-Schlüssel").performTextReplacement(" test ")
+        save("einstellungen-karte")
+        compose.onNodeWithText("Schlüssel speichern").performClick()
+        assertEquals("mapKey test", calls.last())
+        compose.onNodeWithText("Entfernen").performClick()
+        assertEquals("mapKey ", calls.last())
     }
 
     private val reportRun = RunParser.parse(RunParserTest.file(3000, RunParserTest.START).lineSequence())!!
@@ -375,7 +453,7 @@ class ScreenTest {
         compose.onNodeWithText("Verbindung testen").performClick()
         assertEquals("test https://neu.example/v1|test-schluessel", calls.last())
         compose.onNodeWithText("Dein Ziel").performTextReplacement("Gleichmäßig laufen")
-        compose.onNodeWithText("Übernehmen").performClick()
+        compose.onNodeWithText("Übernehmen").performScrollTo().performClick()
         assertEquals("server https://neu.example/v1|test-schluessel|Gleichmäßig laufen", calls.last())
     }
 
