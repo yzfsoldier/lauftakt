@@ -39,7 +39,7 @@ final class PaceController {
     private static final double MIN_BEAT_CHANGE = 1.0;
 
     private static final double TOO_FAST = 0.03;
-    private static final double TOO_SLOW = -0.05;
+    private static final double TOO_SLOW = -0.03;
     private static final double OFF_BEAT = 1.03;
     private static final long CUE_AFTER_MS = 20_000;
     private static final long CUE_PAUSE_MS = 45_000;

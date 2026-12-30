@@ -49,7 +49,7 @@ Datenseite das Connect-IQ-Feld „Lauftakt Test“ auswählen.
   Abbremsen ändert nichts.
 - Passt das Tempo (±2 %), gleitet der Takt zur tatsächlichen Schrittfrequenz und merkt sie
   sich. Sonst liegt er bis zu 3 % darunter (zu schnell) oder darüber (zu langsam).
-- Ansagen kommen, wenn das Tempo 20 s lang mehr als 3 % zu schnell oder 5 % zu langsam ist,
+- Ansagen kommen, wenn das Tempo 20 s lang mehr als 3 % zu schnell oder zu langsam ist,
   höchstens alle 45 s.
 - Der Takt pausiert, wenn 10 s lang nicht gelaufen wird. Fällt die Uhr aus, läuft er weiter.
 - Hältst du die Uhr an, pausieren Takt und Ansagen. Sobald du den Lauf auf der Uhr speicherst
@@ -72,16 +72,12 @@ startet. Danach geht sie zurück in Bereitschaft.
 - Wer während eines Laufs „Stopp“ tippt, bekommt den automatischen Start erst beim nächsten
   Lauf wieder.
 
-## Stand (28.12.2026)
+## Stand (30.12.2026)
 
-- Lauf über 31 Minuten mit App 0.3: keine verlorenen Nachrichten, Tempowert und Distanz der
-  Uhr stimmen auf 0,5 % überein. `cadence_raw` ist bereits in Schritten pro Minute.
-- In 0.3 blieb der Takt nach einer langsamen Phase rund 10 Schläge/min zu hoch hängen. In 0.4
-  ist die Regelung umgebaut; mit den Daten dieses Laufs nachgerechnet, aber noch nicht
-  beim Laufen getestet.
-- App 0.6 startet und stoppt auf Wunsch mit dem Lauf auf der Uhr (noch nicht am Gerät
-  getestet).
-- **Nächster Schritt:** mit 0.6 laufen und prüfen, ob der Takt beim Tempohalten hilft.
+- Lauf über 31 Minuten mit App 0.6 (Ziel 5:30): 1 % der Zeit zu schnell (mit 0.3 waren es
+  15 %), im Schnitt 5:36, keine verlorenen Nachrichten. Automatischer Stopp funktioniert.
+- Einem höheren Takt folgt die Schrittfrequenz kaum. Zum Schnellerwerden zählt daher die
+  Ansage; sie kommt ab 0.7 schon bei 3 % statt 5 % Abweichung.
 
 Außerhalb dieses Ordners liegen:
 

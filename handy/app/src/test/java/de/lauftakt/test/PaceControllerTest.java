@@ -53,6 +53,14 @@ public class PaceControllerTest {
         assertEquals(List.of(Cue.SHORTER_STEPS), cues);
     }
 
+    @Test public void slightlyTooSlowIsAnnounced() {
+        PaceController c = start();
+        run(c, 60, SIX_MIN * 0.975, 162);
+        assertTrue(cues.isEmpty());
+        run(c, 60, SIX_MIN * 0.96, 162);
+        assertEquals(List.of(Cue.FASTER), cues);
+    }
+
     @Test public void beatMovesToActualCadenceWhenOnTarget() {
         PaceController c = start();
         run(c, 120, SIX_MIN, 156);
