@@ -2,6 +2,7 @@ package de.lauftakt.test
 
 import de.lauftakt.test.history.RunParser
 import de.lauftakt.test.report.ReportRequest
+import de.lauftakt.test.weather.Headwind
 import de.lauftakt.test.weather.Weather
 import de.lauftakt.test.weather.WeatherClient
 import de.lauftakt.test.weather.WeatherStore
@@ -25,12 +26,12 @@ import java.time.Instant
 class WeatherTest {
     @get:Rule val folder = TemporaryFolder()
     private val run = RunParser.parse(RunParserTest.sensorRun().lineSequence())!!
-    private val weather = Weather(9.6, 6.0, 72, 0.4, 61, 16.5, 36.4)
+    private val weather = Weather(9.6, 6.0, 72, 0.4, 61, 16.5, 36.4, 230)
     private val hour = run.startedAtMs / 1000 / 3600 * 3600
 
     private fun answer() = """{"hourly":{"time":[${hour - 3600},$hour,${hour + 3600}],
         "temperature_2m":[1,9.6,2],"apparent_temperature":[1,6.0,2],"relative_humidity_2m":[1,72,2],
-        "precipitation":[1,0.4,2],"weather_code":[1,61,2],"wind_speed_10m":[1,16.5,2],"wind_gusts_10m":[1,36.4,2]}}"""
+        "precipitation":[1,0.4,2],"weather_code":[1,61,2],"wind_speed_10m":[1,16.5,2],"wind_gusts_10m":[1,36.4,2],"wind_direction_10m":[1,230,2]}}"""
 
     @Test fun requestHoldsOnlyRoundedPosition() {
         val url = WeatherClient.url(run, Instant.ofEpochMilli(run.startedAtMs))!!
@@ -63,11 +64,49 @@ class WeatherTest {
         assertEquals(0, folder.root.list()!!.size)
     }
 
+    /** 600 m nach Norden, dann 600 m zurück nach Süden. */
+    private val outAndBack = RunParser.parse((listOf(RunParserTest.HEADER) + (0..400).map { s ->
+        val north = (if (s <= 200) s else 400 - s) * 3 / 111_320.0
+        val extras = String.format(java.util.Locale.ROOT, "%d,,,,%.6f,13.4,4,,,", s * 1000, 52.5 + north)
+        RunParserTest.row(s, 3.0, s * 3, extras = extras)
+    }).asSequence())!!
+
+    @Test fun headwindFollowsRoute() {
+        val north = Headwind.of(outAndBack, weather.copy(wind = 20.0, windDirection = 0))!!
+        assertEquals(12, north.alongKmh.size)
+        assertEquals(listOf(20, 20), north.alongKmh.slice(1..2))
+        assertEquals(listOf(-20, -20), north.alongKmh.slice(8..9))
+        assertEquals(0.5f, north.against, 0.01f)
+        assertEquals(0.5f, north.behind, 0.01f)
+        val west = Headwind.of(outAndBack, weather.copy(wind = 20.0, windDirection = 270))!!
+        assertTrue(west.alongKmh.all { it == 0 })
+        assertEquals(0f, west.against + west.behind, 0f)
+        assertNull(Headwind.of(outAndBack, weather.copy(wind = 5.0, windDirection = 0)))
+        assertNull(Headwind.of(outAndBack, weather.copy(windDirection = null)))
+        val course = JSONObject(ReportRequest.data(outAndBack, null, "", mapOf(outAndBack.id to weather.copy(wind = 20.0, windDirection = 0))))
+            .getJSONArray("verlauf")
+        assertTrue(course.getString(0).endsWith(";gegenwind_kmh;ansage"))
+        assertTrue(course.getString(3).endsWith(";20;"))
+    }
+
+    @Test fun olderWeatherIsRenewedForDirection() {
+        folder.newFile("wetter_${run.id}.json").writeText(weather.copy(windDirection = null).toJson())
+        WeatherStore.load(folder.root)
+        assertNull(WeatherStore.weather.getValue(run.id).windOrigin)
+        WeatherStore.update(folder.root, listOf(run), WeatherClient { answer() })
+        assertEquals("Südwest", WeatherStore.weather.getValue(run.id).windOrigin)
+        WeatherStore.delete(folder.root, run.id)
+        assertEquals(listOf("Nord", "Nord", "Ost"), listOf(350, 10, 90).map { weather.copy(windDirection = it).windOrigin })
+    }
+
     @Test fun reportReceivesWeather() {
         val o = JSONObject(ReportRequest.data(run, null, "", mapOf(run.id to weather))).getJSONObject("aktueller_lauf")
-        assertEquals(
-            "Leichter Regen, 10 °C, gefühlt 6 °C, 0,4 mm Niederschlag pro Stunde, Wind 17 km/h, Böen 36 km/h, Luftfeuchtigkeit 72 %",
+        assertTrue(
             o.getString("wetter"),
+            o.getString("wetter").startsWith(
+                "Leichter Regen, 10 °C, gefühlt 6 °C, 0,4 mm Niederschlag pro Stunde, " +
+                    "Wind 17 km/h aus Südwest, Böen 36 km/h, Luftfeuchtigkeit 72 %, Gegenwind auf etwa ",
+            ),
         )
         assertFalse(JSONObject(ReportRequest.data(run, null, "")).getJSONObject("aktueller_lauf").has("wetter"))
     }

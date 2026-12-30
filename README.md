@@ -117,6 +117,8 @@ Zu Läufen mit GPS holt die App beim Öffnen des Verlaufs das Wetter zur Mitte d
 
 - Gesendet werden Tag, auf 10 m gerundete Höhe und eine auf 0,1 Grad (etwa 10 km) gerundete
   Position. Abschaltbar unter „Einstellungen“ → „Wetter“.
+- Gegen- und Rückenwind (ab 0.17) schätzt `weather/Headwind.kt` je 100 m aus Windrichtung und
+  Strecke, ab 8 km/h Wind. Die Werte gelten für freies Gelände.
 - Ohne Internet folgt der Abruf beim nächsten Öffnen. Nach einem Import holt die App das
   Wetter neu, für ältere Läufe aus dem Archiv.
 - Gespeichert wird es neben dem Lauf (`wetter_<id>.json`) und an KI-Berichte weitergegeben.

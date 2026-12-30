@@ -197,7 +197,7 @@ private fun RunDetails(
         if (run.points.count { it.latitude != null } > 1) {
             Panel {
                 Text("Strecke", style = MaterialTheme.typography.titleMedium)
-                RouteView(run.points)
+                RouteView(run.points, state.weather[run.id]?.windDirection)
             }
         }
         WeatherPanel(run, state)

@@ -170,7 +170,7 @@ class ScreenTest {
     @Test @Config(qualifiers = "w360dp-h2600dp-xhdpi")
     fun sensorsAppearInDetails() {
         val run = RunParser.parse(RunParserTest.sensorRun().lineSequence())!!
-        val weather = Weather(9.6, 6.0, 72, 0.4, 61, 16.5, 36.4)
+        val weather = Weather(9.6, 6.0, 72, 0.4, 61, 16.5, 36.4, 230)
         show(idle.copy(history = listOf(run), weather = mapOf(run.id to weather)), dark = false)
         compose.onNodeWithText("Verlauf").performClick()
         compose.onNodeWithText("· 10 °C", substring = true).assertExists()
@@ -181,6 +181,8 @@ class ScreenTest {
         compose.onNodeWithText("250 W").assertExists()
         compose.onNodeWithText("Leichter Regen").assertExists()
         compose.onNodeWithText("0,4 mm/h").assertExists()
+        compose.onNodeWithText("aus Südwest").assertExists()
+        compose.onNodeWithText("Gegenwind").assertExists()
         compose.onNodeWithText("Open-Meteo.com", substring = true).assertExists()
         compose.onNodeWithText("100 kcal").assertExists()
     }

@@ -5,9 +5,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import de.lauftakt.test.history.RunRecord
+import de.lauftakt.test.weather.Headwind
 import de.lauftakt.test.weather.Weather
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -29,6 +31,11 @@ fun WeatherPanel(run: RunRecord, state: AppState) {
         }
         ValueRow("Gefühlt", formatTemperature(weather.apparent))
         ValueRow("Wind (Böen)", "${weather.wind.roundToInt()} (${weather.gusts.roundToInt()}) km/h")
+        weather.windOrigin?.let { ValueRow("Windrichtung", "aus $it") }
+        remember(run, weather) { Headwind.of(run, weather) }?.let {
+            ValueRow("Gegenwind", "etwa ${(it.against * 100).roundToInt()} % der Strecke")
+            ValueRow("Rückenwind", "etwa ${(it.behind * 100).roundToInt()} % der Strecke")
+        }
         ValueRow("Luftfeuchtigkeit", "${weather.humidity} %")
         ValueRow("Niederschlag", formatRain(weather))
         Text(

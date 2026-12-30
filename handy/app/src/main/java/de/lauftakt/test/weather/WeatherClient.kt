@@ -26,7 +26,7 @@ class WeatherClient(private val load: (String) -> String = ::download) {
         /** So weit reicht die Vorhersage-Schnittstelle sicher zurück, danach hilft das Archiv. */
         private const val RECENT_DAYS = 60L
         private const val VALUES = "temperature_2m,apparent_temperature,relative_humidity_2m,precipitation," +
-            "weather_code,wind_speed_10m,wind_gusts_10m"
+            "weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m"
 
         private fun middle(run: RunRecord) = Instant.ofEpochMilli(run.startedAtMs + (run.durationMs + run.pausedMs) / 2)
 
@@ -56,6 +56,7 @@ class WeatherClient(private val load: (String) -> String = ::download) {
             else Weather(
                 value("temperature_2m"), value("apparent_temperature"), value("relative_humidity_2m").roundToInt(),
                 value("precipitation"), value("weather_code").toInt(), value("wind_speed_10m"), value("wind_gusts_10m"),
+                value("wind_direction_10m").roundToInt(),
             )
         } catch (e: JSONException) {
             null // etwa null-Werte, solange das Archiv einen Tag noch nicht enthält

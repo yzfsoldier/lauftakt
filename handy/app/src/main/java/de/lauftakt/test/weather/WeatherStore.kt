@@ -33,7 +33,8 @@ object WeatherStore {
         if (!updating.compareAndSet(false, true)) return
         try {
             for (run in runs) {
-                if (run.id in weather) continue
+                // Vor App 0.17 fehlte die Windrichtung, solche Einträge werden einmal erneuert.
+                if (weather[run.id]?.windDirection != null) continue
                 val found = client.fetch(run) ?: continue
                 save(directory, run.id, found)
             }

@@ -2,6 +2,7 @@ package de.lauftakt.test.report
 
 import de.lauftakt.test.history.RunParser
 import de.lauftakt.test.history.RunRecord
+import de.lauftakt.test.weather.Headwind
 import de.lauftakt.test.weather.Weather
 import org.json.JSONArray
 import org.json.JSONObject
@@ -38,6 +39,7 @@ object ReportRequest {
         - Einfache, natürliche Alltagssprache. Es wird gelaufen, nie gefahren.
         - Höchstens 2 Vorschläge für den nächsten Lauf, der wichtigste zuerst. Jeder besteht aus einem Satz, ist beim Laufen umsetzbar und mit einem gelieferten Messwert begründet. Was schon gut lief, ist kein Vorschlag. Gibt es nichts zu verbessern, lass die Liste leer.
         - Das Wetter ist nur Hintergrund. Erwähne es höchstens einmal und nur, wenn es auffällig war, etwa Hitze, Frost, starker Wind oder Regen. Nenne es als mögliche, nie als sichere Erklärung.
+        - gegenwind_kmh im verlauf ist geschätzt: positive Werte sind Gegenwind, negative Rückenwind. Erwähne ihn nur, wenn langsame oder schnelle Abschnitte dazu passen.
         - Keine medizinischen Aussagen.
     """.trimIndent()
 
@@ -55,7 +57,7 @@ object ReportRequest {
         .put("ziel_des_laeufers", goal)
         .put("zielbereich", "bis zu ${(RunParser.TOLERANCE * 100).roundToInt()} % schneller oder langsamer als das Zieltempo")
         .put("aktueller_lauf", summary(run, weather[run.id]))
-        .put("verlauf", JSONArray(course(run)))
+        .put("verlauf", JSONArray(course(run, weather[run.id])))
         .put("fruehere_laeufe", JSONArray(listOfNotNull(previous?.let { summary(it, weather[it.id]) })))
         .toString(1)
         .replace("\\/", "/") // unnötige Maskierung, die nur Token kostet
@@ -118,31 +120,35 @@ object ReportRequest {
         run.ascentM?.let { o.put("anstieg", "$it m") }
         run.descentM?.let { o.put("abstieg", "$it m") }
         o.put("pausen", if (run.pauses == 0) "keine" else "${run.pauses}, zusammen ${(run.pausedMs / 1000.0).roundToInt()} s")
-        weather?.let { o.put("wetter", describe(it)) }
+        weather?.let { o.put("wetter", describe(run, it)) }
         return o
     }
 
-    private fun describe(weather: Weather): String {
+    private fun describe(run: RunRecord, weather: Weather): String {
         val rain = if (weather.precipitation <= 0) "kein Niederschlag"
         else String.format(Locale.GERMANY, "%.1f mm Niederschlag pro Stunde", weather.precipitation)
         return "${weather.description}, ${weather.temperature.roundToInt()} °C, gefühlt ${weather.apparent.roundToInt()} °C, " +
-            "$rain, Wind ${weather.wind.roundToInt()} km/h, Böen ${weather.gusts.roundToInt()} km/h, " +
-            "Luftfeuchtigkeit ${weather.humidity} %"
+            "$rain, Wind ${weather.wind.roundToInt()} km/h${weather.windOrigin?.let { " aus $it" } ?: ""}, Böen ${weather.gusts.roundToInt()} km/h, " +
+            "Luftfeuchtigkeit ${weather.humidity} %" + (Headwind.of(run, weather)?.let {
+                ", Gegenwind auf etwa ${(it.against * 100).roundToInt()} % der Strecke, " +
+                    "Rückenwind auf etwa ${(it.behind * 100).roundToInt()} %"
+            } ?: "")
     }
 
-    private fun course(run: RunRecord): List<String> {
+    private fun course(run: RunRecord, weather: Weather?): List<String> {
+        val wind = Headwind.of(run, weather)?.alongKmh
         val pulse = run.stretches.any { it.heartRate != null }
         val altitude = run.stretches.any { it.altitudeM != null }
         fun line(vararg cells: Pair<Boolean, Any?>) =
             cells.filter { it.first }.joinToString(";") { it.second?.toString() ?: "" }
         val head = line(
             true to "bis_meter", true to "tempo_min_pro_km", true to "schritte_pro_min", true to "takt_pro_min",
-            pulse to "puls_pro_min", altitude to "hoehe_m", true to "ansage",
+            pulse to "puls_pro_min", altitude to "hoehe_m", (wind != null) to "gegenwind_kmh", true to "ansage",
         )
-        return listOf(head) + run.stretches.map {
+        return listOf(head) + run.stretches.mapIndexed { i, it ->
             line(
                 true to it.untilM, true to minutes(it.paceSeconds), true to it.cadence, true to it.beat,
-                pulse to it.heartRate, altitude to it.altitudeM, true to it.cues.joinToString("+", transform = ::cueName),
+                pulse to it.heartRate, altitude to it.altitudeM, (wind != null) to wind?.get(i), true to it.cues.joinToString("+", transform = ::cueName),
             )
         }
     }

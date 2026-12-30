@@ -16,6 +16,8 @@ data class Weather(
     /** km/h */
     val wind: Double,
     val gusts: Double,
+    /** Grad, aus denen der Wind kommt (0 = Nord, 90 = Ost); null bei Abrufen vor App 0.17. */
+    val windDirection: Int? = null,
 ) {
     val description: String
         get() = when (code) {
@@ -41,17 +43,24 @@ data class Weather(
             else -> "Unbekannt"
         }
 
+    /** Himmelsrichtung, aus der der Wind kommt. */
+    val windOrigin: String? get() = windDirection?.let { DIRECTIONS[(it + 22) / 45 % 8] }
+
     fun toJson(): String = JSONObject()
         .put("temperatur", temperature).put("gefuehlt", apparent).put("feuchte", humidity)
         .put("niederschlag", precipitation).put("code", code).put("wind", wind).put("boeen", gusts)
+        .putOpt("windrichtung", windDirection)
         .toString()
 
     companion object {
+        private val DIRECTIONS = listOf("Nord", "Nordost", "Ost", "Südost", "Süd", "Südwest", "West", "Nordwest")
+
         fun fromJson(json: String): Weather? = try {
             val o = JSONObject(json)
             Weather(
                 o.getDouble("temperatur"), o.getDouble("gefuehlt"), o.getInt("feuchte"),
                 o.getDouble("niederschlag"), o.getInt("code"), o.getDouble("wind"), o.getDouble("boeen"),
+                if (o.has("windrichtung")) o.getInt("windrichtung") else null,
             )
         } catch (e: JSONException) {
             null
