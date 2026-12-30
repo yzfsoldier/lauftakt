@@ -65,7 +65,7 @@ fun SettingsScreen(state: AppState, actions: AppActions, modifier: Modifier = Mo
                 "Schrittfrequenz", settings.usualCadence.toString(), "Schritte/min", 36, actions::changeCadence,
             )
         }
-        ReportSettings(settings, actions)
+        ReportSettings(settings, state.connectionTest, actions)
         Panel {
             Text("Datensicherung", style = MaterialTheme.typography.titleMedium)
             Label("Deine Läufe liegen nur in der App. Sichere sie vor einem Handywechsel oder einer Deinstallation. " +

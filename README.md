@@ -107,6 +107,8 @@ Knopfdruck einen Lauf aus. Adresse, API-Schlüssel und eigenes Ziel stehen unter
 „Einstellungen“ → „KI-Berichte“, die Taste „Bericht erstellen“ auf der Seite des Laufs.
 
 - Nur HTTPS. Ohne Pfad ergänzt die App `/v1`. Verwendet wird das erste Modell aus `/v1/models`.
+- „Verbindung testen“ prüft Adresse, Schlüssel und eine kurze Antwort des Modells, aber nicht
+  das Zeitlimit des Reverse Proxys.
 - Ein Bericht dauert ein bis drei Minuten. Der Reverse Proxy muss so lange warten, bei nginx
   etwa mit `proxy_read_timeout 600s;` (Vorgabe sind 60 s).
 - Der Bericht entsteht in einem eigenen Hintergrunddienst (`ReportService`), die App darf

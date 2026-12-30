@@ -108,6 +108,13 @@ class ReportTest {
         assertEquals("json_schema", sent.getJSONObject("response_format").getString("type"))
     }
 
+    @Test fun connectionTestAlsoChecksAccessToModel() {
+        val client = client(answer("OK"), 401 to "")
+        assertEquals("test-modell", client.test())
+        // Die Modellliste klappt hier auch ohne gültigen Schlüssel.
+        assertTrue(assertThrows(ReportException::class.java) { client.test() }.message!!.contains("API-Schlüssel"))
+    }
+
     @Test fun failuresAreExplained() {
         val failed = 502 to """{"error":{"code":"structured_output_failed"}}"""
         val client = client(failed, failed, 504 to "", 401 to "", 302 to "")

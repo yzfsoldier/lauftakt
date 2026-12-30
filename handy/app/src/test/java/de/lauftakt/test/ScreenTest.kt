@@ -19,6 +19,7 @@ import de.lauftakt.test.report.ReportRunner
 import de.lauftakt.test.report.RunReport
 import de.lauftakt.test.ui.AppActions
 import de.lauftakt.test.ui.AppState
+import de.lauftakt.test.ui.ConnectionTest
 import de.lauftakt.test.ui.LauftaktApp
 import de.lauftakt.test.ui.LauftaktTheme
 import de.lauftakt.test.ui.Phase
@@ -56,6 +57,7 @@ class ScreenTest {
         override fun exportAll() { calls += "exportAll" }
         override fun deleteRun(id: Long) { calls += "delete $id" }
         override fun createReport(run: RunRecord) { calls += "report ${run.id}" }
+        override fun testReportServer(server: String, key: String) { calls += "test $server|$key" }
         override fun runOpened() { calls += "opened" }
         override fun saveReportSettings(server: String, key: String, goal: String) { calls += "server $server|$key|$goal" }
     }
@@ -233,9 +235,24 @@ class ScreenTest {
         compose.onNodeWithText("Serveradresse").performTextReplacement("neu.example/")
         compose.onNodeWithText("Für die neue Adresse bitte erneut eingeben").assertExists()
         compose.onNodeWithText("API-Schlüssel").performTextReplacement("test-schluessel")
+        compose.onNodeWithText("Verbindung testen").performClick()
+        assertEquals("test https://neu.example/v1|test-schluessel", calls.last())
         compose.onNodeWithText("Dein Ziel").performTextReplacement("Gleichmäßig laufen")
         compose.onNodeWithText("Übernehmen").performClick()
         assertEquals("server https://neu.example/v1|test-schluessel|Gleichmäßig laufen", calls.last())
+    }
+
+    @Test @Config(qualifiers = "w360dp-h1900dp-xhdpi")
+    fun connectionResultDisappearsAfterEditing() {
+        show(withServer.copy(connectionTest = ConnectionTest(true, "Verbindung klappt. Modell: qwen4-35b-a3b-balanced")), dark = false)
+        compose.onNodeWithText("Einstellungen").performClick()
+        compose.onNodeWithText("Verbindung klappt.", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Verbindung testen").performClick()
+        assertEquals("test https://llm.example/v1|", calls.last())
+        compose.onNodeWithText("Verbindung klappt.", substring = true).assertExists()
+        save("ki-verbindungstest")
+        compose.onNodeWithText("Serveradresse").performTextReplacement("neu.example")
+        compose.onNodeWithText("Verbindung klappt.", substring = true).assertDoesNotExist()
     }
 
     @Test fun runIsDeletedOnlyAfterConfirmation() {

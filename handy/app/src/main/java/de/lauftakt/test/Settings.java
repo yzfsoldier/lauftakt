@@ -77,11 +77,17 @@ final class Settings {
         return prefs.getString("ziel", "");
     }
 
+    String reportKeyFor(String server, String entered) {
+        if (!entered.isEmpty()) {
+            return entered;
+        }
+        return server.equals(reportServer()) ? reportKey() : "";
+    }
+
     /** Ein leerer Schlüssel lässt den alten stehen, aber nur solange die Adresse gleich bleibt. */
     void saveReport(String server, String key, String goal) {
-        String kept = server.equals(reportServer()) ? reportKey() : "";
         prefs.edit().putString("bericht_server", server)
-                .putString("bericht_schluessel", key.isEmpty() ? kept : key)
+                .putString("bericht_schluessel", reportKeyFor(server, key))
                 .putString("ziel", goal).apply();
     }
 

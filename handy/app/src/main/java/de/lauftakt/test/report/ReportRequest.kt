@@ -72,6 +72,15 @@ object ReportRequest {
         )
         .toString()
 
+    /** Kleinste sinnvolle Anfrage, um Zugriff und Modell zu prüfen. */
+    fun ping(model: String): String = JSONObject()
+        .put("model", model)
+        .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", "Antworte nur mit OK.")))
+        .put("max_tokens", 5)
+        .put("reasoning_effort", "none")
+        .put("stream", false)
+        .toString()
+
     private fun summary(run: RunRecord): JSONObject {
         val target = run.targetPaceSeconds
         fun rated(pace: Int) = if (target == null) null else relation(pace, target)

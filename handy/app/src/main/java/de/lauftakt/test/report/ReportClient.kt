@@ -24,7 +24,7 @@ class ReportClient(private val server: String, private val key: String) {
         val request = ReportRequest.build(model, data)
         // Auch mit Schema gelingt das Format nicht immer, ein zweiter Versuch hilft meist.
         repeat(ATTEMPTS) {
-            val answer = call("/chat/completions", request)
+            val answer = call("/chat/completions", request, 600_000)
             if (answer.status == 502 && "structured_output_failed" in answer.body) return@repeat
             check(answer)
             RunReport.fromAnswer(content(answer.body), model, data)?.let { return it }
@@ -32,8 +32,17 @@ class ReportClient(private val server: String, private val key: String) {
         throw ReportException("Das Modell hat zweimal keine brauchbare Antwort geliefert. Versuche es noch einmal.")
     }
 
+    /** Lässt das Modell kurz antworten, denn die Modellliste gibt mancher Server auch ohne Schlüssel heraus. */
+    fun test(): String {
+        val model = model()
+        val answer = call("/chat/completions", ReportRequest.ping(model), TEST_TIMEOUT_MS)
+        check(answer)
+        content(answer.body)
+        return model
+    }
+
     private fun model(): String {
-        val answer = call("/models", null)
+        val answer = call("/models", null, 60_000)
         check(answer)
         return try {
             JSONObject(answer.body).getJSONArray("data").getJSONObject(0).getString("id")
@@ -63,11 +72,11 @@ class ReportClient(private val server: String, private val key: String) {
         )
     }
 
-    private fun call(path: String, body: String?): Answer {
+    private fun call(path: String, body: String?, timeoutMs: Int): Answer {
         val connection = URL(server + path).openConnection() as HttpURLConnection
         try {
             connection.connectTimeout = 15_000
-            connection.readTimeout = if (body == null) 60_000 else 600_000
+            connection.readTimeout = timeoutMs
             // Der Schlüssel darf nicht an eine andere Adresse weitergereicht werden.
             connection.instanceFollowRedirects = false
             connection.setRequestProperty("Accept", "application/json")
@@ -111,6 +120,8 @@ class ReportClient(private val server: String, private val key: String) {
 
     companion object {
         private const val ATTEMPTS = 2
+        /** Ein entladenes Modell muss der Server erst wieder laden. */
+        private const val TEST_TIMEOUT_MS = 180_000
         private const val MAX_BYTES = 1_000_000
         private const val WRONG_ADDRESS =
             "Unter dieser Adresse antwortet kein passender Server. Prüfe sie in den Einstellungen."

@@ -20,13 +20,16 @@ import androidx.lifecycle.repeatOnLifecycle
 import de.lauftakt.test.history.RunRecord
 import de.lauftakt.test.history.RunRepository
 import de.lauftakt.test.report.ReportClient
+import de.lauftakt.test.report.ReportException
 import de.lauftakt.test.report.ReportRunner
 import de.lauftakt.test.report.ReportService
 import de.lauftakt.test.ui.AppActions
 import de.lauftakt.test.ui.AppState
+import de.lauftakt.test.ui.ConnectionTest
 import de.lauftakt.test.ui.LauftaktApp
 import de.lauftakt.test.ui.LauftaktTheme
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -54,6 +57,8 @@ class MainActivity : ComponentActivity(), AppActions {
     }
     private var state by mutableStateOf(AppState())
     private var openRun: Long? = null
+    private var connectionTest: ConnectionTest? = null
+    private var testJob: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -149,7 +154,7 @@ class MainActivity : ComponentActivity(), AppActions {
     }
 
     private fun refresh() {
-        state = reader.read().copy(history = history, openRun = openRun)
+        state = reader.read().copy(history = history, openRun = openRun, connectionTest = connectionTest)
     }
 
     override fun loadHistory() = changeHistory { null }
@@ -178,6 +183,26 @@ class MainActivity : ComponentActivity(), AppActions {
             ReportClient(settings.reportServer(), settings.reportKey()),
         )
         refresh()
+    }
+
+    override fun testReportServer(server: String, key: String) {
+        testJob?.cancel()
+        connectionTest = ConnectionTest()
+        refresh()
+        val client = ReportClient(server, settings.reportKeyFor(server, key))
+        testJob = lifecycleScope.launch {
+            connectionTest = withContext(Dispatchers.IO) {
+                try {
+                    ConnectionTest(true, "Verbindung klappt. Modell: ${client.test()}")
+                } catch (e: ReportException) {
+                    ConnectionTest(false, e.message.orEmpty())
+                } catch (e: Exception) {
+                    Log.e("Lauftakt", "Verbindungstest", e)
+                    ConnectionTest(false, "Der Test ist fehlgeschlagen.")
+                }
+            }
+            refresh()
+        }
     }
 
     override fun saveReportSettings(server: String, key: String, goal: String) {

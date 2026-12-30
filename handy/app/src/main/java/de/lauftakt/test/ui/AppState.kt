@@ -20,12 +20,16 @@ data class AppState(
     /** KI-Berichte nach Kennung des Laufs. */
     val reports: Map<Long, RunReport> = emptyMap(),
     val reportJob: ReportRunner.Job? = null,
+    val connectionTest: ConnectionTest? = null,
     /** Lauf, der nach dem Tippen auf eine Benachrichtigung erscheinen soll. */
     val openRun: Long? = null,
     val diagnostics: List<Pair<String, String>> = emptyList(),
     val lastCrash: String = "",
     val version: String = "",
 )
+
+/** Ergebnis von „Verbindung testen“; ohne Text läuft der Test noch. */
+data class ConnectionTest(val ok: Boolean = false, val message: String = "")
 
 enum class Phase(val label: String) {
     OFF("Aus"),
@@ -81,5 +85,7 @@ interface AppActions {
     fun deleteRun(id: Long)
     fun createReport(run: RunRecord)
     fun runOpened()
+    /** Ein leerer Schlüssel steht für den gespeicherten, sofern die Adresse gleich ist. */
+    fun testReportServer(server: String, key: String)
     fun saveReportSettings(server: String, key: String, goal: String)
 }

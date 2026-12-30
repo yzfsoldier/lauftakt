@@ -6,6 +6,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -69,11 +70,14 @@ private fun ReportText(report: RunReport) {
 }
 
 @Composable
-fun ReportSettings(settings: SettingsState, actions: AppActions) {
+fun ReportSettings(settings: SettingsState, test: ConnectionTest?, actions: AppActions) {
     var server by rememberSaveable(settings.reportServer) { mutableStateOf(settings.reportServer) }
     var goal by rememberSaveable(settings.goal) { mutableStateOf(settings.goal) }
     // Bewusst nicht "saveable": Der Schlüssel soll nicht im gesicherten Bildschirmzustand landen.
     var key by remember { mutableStateOf("") }
+    // Ein Ergebnis gilt nur für die Eingaben, mit denen getestet wurde.
+    var showTest by remember { mutableStateOf(false) }
+    val testing = test != null && test.message.isEmpty()
     val address = ReportClient.normalizeAddress(server)
     val sameServer = address == settings.reportServer
     val changed = !sameServer || key.isNotBlank() || goal.trim() != settings.goal
@@ -84,14 +88,14 @@ fun ReportSettings(settings: SettingsState, actions: AppActions) {
                 "und Verlauf des Laufs sowie die Kennzahlen des vorherigen, aber keine GPS-Positionen.",
         )
         OutlinedTextField(
-            server, { server = it }, Modifier.fillMaxWidth(),
+            server, { server = it; showTest = false }, Modifier.fillMaxWidth(),
             label = { Text("Serveradresse") }, placeholder = { Text("https://…/v1") }, singleLine = true,
             isError = address == null,
             supportingText = if (address == null) ({ Text("Bitte eine gültige https-Adresse eingeben") }) else null,
             keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri),
         )
         OutlinedTextField(
-            key, { key = it }, Modifier.fillMaxWidth(),
+            key, { key = it; showTest = false }, Modifier.fillMaxWidth(),
             label = { Text("API-Schlüssel") }, singleLine = true,
             supportingText = {
                 Text(
@@ -110,6 +114,24 @@ fun ReportSettings(settings: SettingsState, actions: AppActions) {
             label = { Text("Dein Ziel") }, minLines = 2,
             supportingText = { Text("In eigenen Worten. Danach richten sich die Vorschläge.") },
         )
+        OutlinedButton(
+            {
+                showTest = true
+                actions.testReportServer(address.orEmpty(), key.trim())
+            },
+            enabled = !address.isNullOrEmpty() && !testing,
+        ) { Text("Verbindung testen") }
+        if (showTest && test != null) {
+            if (testing) {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+                Label("Wird geprüft. Muss der Server das Modell erst laden, dauert es etwas länger.")
+            } else {
+                Text(
+                    test.message, style = MaterialTheme.typography.bodyMedium,
+                    color = if (test.ok) LocalPaceColors.current.onTarget else MaterialTheme.colorScheme.error,
+                )
+            }
+        }
         FilledTonalButton(
             {
                 actions.saveReportSettings(address.orEmpty(), key.trim(), goal.trim())
