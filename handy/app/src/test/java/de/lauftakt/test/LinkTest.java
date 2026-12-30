@@ -9,7 +9,7 @@ import org.junit.Test;
 
 public class LinkTest {
     private static WatchSample at(int seq, int timer) {
-        return new WatchSample(seq, timer, 2778, 167, 0, 3, 100, 0, 0);
+        return new WatchSample(seq, timer, 2778, 167, 0, 3, 100, 0, 0, 150);
     }
 
     @Test public void parsesWrappedMessage() {
@@ -19,6 +19,13 @@ public class LinkTest {
         assertEquals(7, s.seq());
         assertEquals("6:00", s.pace());
         assertEquals(1.0, s.stepLengthM(), 0.01);
+        assertEquals(WatchSample.HEART_RATE_UNSUPPORTED, s.heartRate());
+    }
+
+    @Test public void readsHeartRateFromNewField() {
+        assertEquals(152, WatchSample.parse(List.of(2, 7, 5000, 2778, 167, 1200, 3, 140, 0, 2, 152)).heartRate());
+        assertEquals(-1, WatchSample.parse(List.of(2, 7, 5000, 2778, 167, 1200, 3, 140, 0, 2, -1)).heartRate());
+        assertNull(WatchSample.parse(List.of(1, 7, 5000, 2778, 167, 1200, 3, 140, 0, 2, 152)));
     }
 
     @Test public void rejectsForeignMessages() {

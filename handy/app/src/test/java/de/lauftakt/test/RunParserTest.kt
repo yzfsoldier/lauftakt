@@ -36,12 +36,22 @@ class RunParserTest {
         assertEquals(0.48f, r.tooFast!!, 0.03f)
     }
 
+    @Test fun heartRateIgnoresGaps() {
+        val rows = (0..300).map { row(it, 3.0, it * 3, pulse = if (it < 100) null else if (it == 200) 170 else 150) }
+        val r = parse(rows.asSequence())!!
+        assertEquals(150, r.heartRate)
+        assertEquals(170, r.maxHeartRate)
+        assertNull(r.points.first().heartRate)
+        assertEquals(150f, r.points.last().heartRate)
+    }
+
     @Test fun oldFilesWithoutTargetWork() {
         val cut = (sequenceOf(HEADER) + run(500) { 3.0 }).map { it.split(",").take(12).joinToString(",") }
         val r = RunParser.parse(cut)!!
         assertEquals(500, r.distanceM)
         assertNull(r.targetPaceSeconds)
         assertNull(r.onTarget)
+        assertNull(r.heartRate)
     }
 
     @Test fun endedTimerAndBrokenLinesAreIgnored() {
@@ -59,11 +69,11 @@ class RunParserTest {
         fun file(meters: Int, start: Long) = (sequenceOf(HEADER) + run(meters, start) { 3.0 }).joinToString("\n")
 
         const val HEADER = "wall_ms,arrival_ms,seq,watch_timer_ms,speed_mm_s,cadence_raw,distance_m," +
-            "timer_state,last_ack_ms,errors,skipped,extra_delay_ms,target_mm_s,smooth_mm_s,beat,beat_on,cue"
+            "timer_state,last_ack_ms,errors,skipped,extra_delay_ms,target_mm_s,smooth_mm_s,beat,beat_on,cue,heart_rate"
 
-        fun row(second: Int, speed: Double, distance: Int, state: Int = 3, start: Long = START) =
+        fun row(second: Int, speed: Double, distance: Int, state: Int = 3, start: Long = START, pulse: Int? = 150) =
             "${start + second * 1000},${second * 1000},$second,${second * 1000},${(speed * 1000).toInt()}," +
-                "165,$distance,$state,200,0,0,0,3030,,164.0,1,"
+                "165,$distance,$state,200,0,0,0,3030,,164.0,1,,${pulse ?: ""}"
 
         /** Lauf über die Strecke, Geschwindigkeit in m/s je nach Position. */
         fun run(meters: Int, start: Long = START, speedAt: (Int) -> Double) = sequence {

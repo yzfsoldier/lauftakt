@@ -1,7 +1,7 @@
 # Lauftakt
 
-Adaptives Lauf-Metronom: Die Forerunner 570 sendet Tempo und Schrittfrequenz live ans Handy,
-das Handy spielt den passenden Takt über die Musik.
+Adaptives Lauf-Metronom: Die Forerunner 570 sendet Tempo, Schrittfrequenz und Puls live ans
+Handy, das Handy spielt den passenden Takt über die Musik.
 
 - `uhr/` – Connect-IQ-Datenfeld (Monkey C)
 - `handy/` – Android-App: Dienst und Regelung in Java, Oberfläche in Kotlin mit Jetpack Compose
@@ -86,6 +86,13 @@ die Dateien dort bleiben unverändert liegen.
 - **Importieren** (ebenfalls unter „Datensicherung“): CSV-Dateien und ZIP-Backups; schon vorhandene Läufe werden übersprungen.
 - Eine Deinstallation löscht alle Läufe in der App. Vorher und vor einem Handywechsel daher
   sichern.
+
+## Puls (ab Handy-App 0.11 und Datenfeld 0.2)
+
+Die Uhr sendet den Puls als elftes Feld (Protokollversion 2), die CSV enthält ihn in der
+Spalte `heart_rate`. Die Handy-App versteht auch das alte Datenfeld, zeigt dann aber keinen
+Puls. Umgekehrt braucht das neue Datenfeld mindestens Handy-App 0.11: erst das Handy
+aktualisieren, dann die Uhr.
 
 ## Oberfläche erweitern (ab 0.8)
 

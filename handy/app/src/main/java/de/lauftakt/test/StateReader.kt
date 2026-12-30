@@ -60,7 +60,8 @@ internal class StateReader(private val context: Context, private val settings: S
                 else -> ""
             },
             cadence = sample?.cadence()?.takeIf { it >= 0 },
-            stepLengthM = sample?.stepLengthM()?.takeUnless { it.isNaN() },
+            heartRate = sample?.heartRate()?.takeIf { it > 0 },
+            watchOutdated = sample?.heartRate() == WatchSample.HEART_RATE_UNSUPPORTED,
             distanceM = sample?.distanceM()?.takeIf { it >= 0 },
             lastCue = WatchService.lastCue,
             muted = WatchService.muted,
@@ -74,6 +75,8 @@ internal class StateReader(private val context: Context, private val settings: S
         return listOf(
             "Letzte Nachricht vor" to String.format(Locale.GERMANY, "%.1f s", (now - stats.lastArrivalMs) / 1000.0),
             "Aktuelles Tempo der Uhr" to "${sample.pace()} min/km",
+            "Schrittlänge" to (sample.stepLengthM().takeUnless { it.isNaN() }
+                ?.let { String.format(Locale.GERMANY, "%.2f m", it) } ?: "–"),
             "Empfangen" to "${stats.received}",
             "Verloren" to "${stats.lost}",
             "Größte Lücke" to "${stats.maxGapMs} ms",

@@ -5,11 +5,11 @@ import Toybox.System;
 import Toybox.Time;
 import Toybox.WatchUi;
 
-// Sendet Tempo und Schrittfrequenz ans Handy. Es ist immer nur eine Nachricht
+// Sendet Tempo, Schrittfrequenz und Puls ans Handy. Es ist immer nur eine Nachricht
 // unterwegs: Ist die vorige noch nicht bestätigt, wird die Sekunde übersprungen,
 // damit die Bluetooth-Warteschlange nicht überläuft.
 class LauftaktField extends WatchUi.SimpleDataField {
-    private const PROTOCOL_VERSION = 1;
+    private const PROTOCOL_VERSION = 2;
     private const ACK_TIMEOUT_MS = 10000;
 
     private var _seq as Number = 0;
@@ -65,6 +65,7 @@ class LauftaktField extends WatchUi.SimpleDataField {
         var cadence = info.currentCadence;
         var distance = info.elapsedDistance;
         var timerState = info.timerState;
+        var heartRate = info.currentHeartRate;
 
         _seq++;
         _pendingSeq = _seq;
@@ -79,7 +80,8 @@ class LauftaktField extends WatchUi.SimpleDataField {
             timerState != null ? timerState as Number : -1,
             _lastAckMs,
             _errors,
-            _skipped
+            _skipped,
+            heartRate != null ? heartRate : -1               // Schläge/min
         ] as Array<Communications.TransmitType>;
 
         try {

@@ -18,7 +18,7 @@ object RunParser {
 
     private class Row(
         val wall: Long, val time: Long, val speed: Double, val cadence: Int,
-        val distance: Int, val target: Double?, var segment: Int = 0,
+        val distance: Int, val target: Double?, val heartRate: Int?, val segment: Int,
     )
 
     /** Liefert null, wenn die Datei keinen Lauf enthält. */
@@ -44,9 +44,12 @@ object RunParser {
             if (rated.isEmpty()) null
             else rated.count { test(it.targetPace!! / it.pace!! - 1) } / rated.size.toFloat()
         val steps = rows.filter { it.cadence > 0 && it.speed > MIN_SPEED }.map { it.cadence }
+        val pulse = rows.mapNotNull { it.heartRate }
         return RunRecord(
             rows.first().wall, covered.last(), elapsed.last(),
             cadence = if (steps.isEmpty()) null else steps.average().roundToInt(),
+            heartRate = if (pulse.isEmpty()) null else pulse.average().roundToInt(),
+            maxHeartRate = pulse.maxOrNull(),
             targetPaceSeconds = rows.last().target?.let { (1000 / it).roundToInt() },
             onTarget = share { abs(it) <= TOLERANCE },
             tooFast = share { it > TOLERANCE },
@@ -85,15 +88,16 @@ object RunParser {
             on = running
             rows += Row(
                 wall, time, if (running) speed / 1000.0 else rows.last().speed, number("cadence_raw")?.toInt() ?: -1, distance.toInt(),
-                number("target_mm_s")?.takeIf { it > 0 }?.let { it / 1000.0 }, segment,
+                number("target_mm_s")?.takeIf { it > 0 }?.let { it / 1000.0 },
+                number("heart_rate")?.toInt()?.takeIf { it > 0 }, segment,
             )
         }
         return rows
     }
 
-    /** Mittelt das Tempo über 20 s, ohne über Pausen hinweg zu mitteln. */
-    private fun points(rows: List<Row>, elapsed: LongArray, covered: IntArray): List<PacePoint> {
-        val points = mutableListOf<PacePoint>()
+    /** Mittelt Tempo und Puls über 20 s, ohne über Pausen hinweg zu mitteln. */
+    private fun points(rows: List<Row>, elapsed: LongArray, covered: IntArray): List<RunPoint> {
+        val points = mutableListOf<RunPoint>()
         var from = 0
         var to = 0
         var sum = 0.0
@@ -108,10 +112,12 @@ object RunParser {
             if (elapsed[i] < next && i != rows.lastIndex) continue
             next = elapsed[i] + POINT_EVERY_MS
             val speed = sum / (to - from)
-            points += PacePoint(
+            val pulse = rows.subList(from, to).mapNotNull { it.heartRate }
+            points += RunPoint(
                 covered[i],
                 if (speed > MIN_SPEED) (1000 / speed).toFloat() else null,
                 rows[i].target?.let { (1000 / it).toFloat() },
+                if (pulse.isEmpty()) null else pulse.average().toFloat(),
             )
         }
         return points

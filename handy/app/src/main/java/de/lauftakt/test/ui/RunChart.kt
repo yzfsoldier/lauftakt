@@ -25,60 +25,88 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
-import de.lauftakt.test.history.PacePoint
+import de.lauftakt.test.history.RunPoint
 import de.lauftakt.test.history.RunParser
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
-/** Achse in Sekunden pro km, auf runde Schritte erweitert. */
-internal data class PaceAxis(val fast: Float, val slow: Float, val step: Int) {
-    val ticks get() = (fast.roundToInt()..slow.roundToInt() step step).toList()
+/** Wertebereich eines Diagramms, auf runde Schritte erweitert. */
+internal data class ChartAxis(val min: Float, val max: Float, val step: Int) {
+    val ticks get() = (min.roundToInt()..max.roundToInt() step step).toList()
 }
 
 /** Einzelne Ausreißer (Ampel, Start) sollen das Diagramm nicht zusammendrücken. */
-internal fun paceAxis(points: List<PacePoint>): PaceAxis {
-    val paces = points.mapNotNull { it.pace }.sorted()
-    val targets = points.mapNotNull { it.targetPace }
-    if (paces.isEmpty()) return PaceAxis(300f, 420f, 60)
-    val low = minOf(paces[(paces.lastIndex * 0.02f).toInt()], targets.minOrNull()?.times(0.96f) ?: Float.MAX_VALUE)
-    val high = maxOf(paces[(paces.lastIndex * 0.98f).toInt()], targets.maxOrNull()?.times(1.04f) ?: 0f)
-    val step = listOf(15, 30, 60, 120, 300).firstOrNull { (high - low) / it <= 4 } ?: 600
-    val fast = floor(low / step) * step
-    return PaceAxis(fast, maxOf(ceil(high / step) * step, fast + step), step)
+internal fun chartAxis(values: List<Float>, include: List<Float>, steps: List<Int>): ChartAxis {
+    val sorted = values.sorted()
+    val low = minOf(sorted[(sorted.lastIndex * 0.02f).toInt()], include.minOrNull() ?: Float.MAX_VALUE)
+    val high = maxOf(sorted[(sorted.lastIndex * 0.98f).toInt()], include.maxOrNull() ?: 0f)
+    val step = steps.firstOrNull { (high - low) / it <= 4 } ?: steps.last()
+    val min = floor(low / step) * step
+    return ChartAxis(min, maxOf(ceil(high / step) * step, min + step), step)
 }
 
-/** Tempo über die Strecke, schneller ist oben. Tippen oder Ziehen zeigt den Wert an einer Stelle. */
+private class Sample(val distanceM: Int, val value: Float?)
+private class Zone(val distanceM: Int, val from: Float, val to: Float)
+
+/** Tempo über die Strecke, schneller ist oben. */
 @Composable
-fun PaceChart(points: List<PacePoint>, modifier: Modifier = Modifier) {
-    if (points.size < 2) {
+fun PaceChart(points: List<RunPoint>) {
+    val zone = remember(points) {
+        points.mapNotNull { p ->
+            p.targetPace?.let { Zone(p.distanceM, it / (1 + RunParser.TOLERANCE), it / (1 - RunParser.TOLERANCE)) }
+        }
+    }
+    RunChart(
+        "Tempo", remember(points) { points.map { Sample(it.distanceM, it.pace) } }, zone,
+        steps = listOf(15, 30, 60, 120, 300), lowOnTop = true, unit = "min/km",
+        hint = if (zone.isEmpty()) "min/km" else "min/km, grün: Zielbereich ±3 %", missing = "Stand", format = ::formatPace,
+    )
+}
+
+@Composable
+fun HeartRateChart(points: List<RunPoint>) = RunChart(
+    "Puls", remember(points) { points.map { Sample(it.distanceM, it.heartRate) } }, emptyList(),
+    steps = listOf(5, 10, 20, 50), lowOnTop = false, unit = "Schläge/min",
+    hint = "Schläge/min", missing = "kein Messwert", format = Int::toString,
+)
+
+/** Linie über die Strecke. Tippen oder Ziehen zeigt den Wert an einer Stelle. */
+@Composable
+private fun RunChart(
+    name: String, points: List<Sample>, zone: List<Zone>, steps: List<Int>, lowOnTop: Boolean,
+    unit: String, hint: String, missing: String, format: (Int) -> String,
+) {
+    if (points.count { it.value != null } < 2) {
         Label("Zu wenige Messwerte für ein Diagramm")
         return
     }
-    var picked by remember(points) { mutableStateOf<PacePoint?>(null) }
-    val hasTarget = points.any { it.targetPace != null }
+    var picked by remember(points) { mutableStateOf<Sample?>(null) }
     Label(
-        picked?.let { "Bei ${formatKm(it.distanceM)} km: " + (it.pace?.let { p -> "${formatPace(p.roundToInt())} min/km" } ?: "Stand") }
-            ?: if (hasTarget) "min/km, grün: Zielbereich ±3 %" else "min/km",
+        picked?.let { p ->
+            "Bei ${formatKm(p.distanceM)} km: " + (p.value?.let { "${format(it.roundToInt())} $unit" } ?: missing)
+        } ?: hint,
     )
-    val axis = remember(points) { paceAxis(points) }
+    val axis = remember(points) {
+        chartAxis(points.mapNotNull { it.value }, zone.flatMap { listOf(it.from, it.to) }, steps)
+    }
     val total = points.last().distanceM.coerceAtLeast(1)
     val line = MaterialTheme.colorScheme.primary
     val grid = MaterialTheme.colorScheme.outlineVariant
     val ink = MaterialTheme.colorScheme.onSurface
-    val zone = LocalPaceColors.current.onTarget
+    val zoneColor = LocalPaceColors.current.onTarget
     val surface = MaterialTheme.colorScheme.surfaceContainer
     val text = MaterialTheme.typography.labelMedium.copy(
         color = MaterialTheme.colorScheme.onSurfaceVariant, fontFeatureSettings = "tnum",
     )
     val measurer = rememberTextMeasurer()
-    val yLabels = remember(axis, text, measurer) { axis.ticks.map { it to measurer.measure(formatPace(it), text) } }
+    val yLabels = remember(axis, text, measurer) { axis.ticks.map { it to measurer.measure(format(it), text) } }
     val left = yLabels.maxOf { it.second.size.width }.toFloat()
 
     Canvas(
-        modifier.fillMaxWidth().height(220.dp)
-            .semantics { contentDescription = "Diagramm des Tempos über ${formatKm(total)} km" }
+        Modifier.fillMaxWidth().height(220.dp)
+            .semantics { contentDescription = "Diagramm $name über ${formatKm(total)} km" }
             .pointerInput(points, left) {
                 val start = left + 8.dp.toPx()
                 fun pick(x: Float) {
@@ -101,7 +129,10 @@ fun PaceChart(points: List<PacePoint>, modifier: Modifier = Modifier) {
         val top = textHeight / 2f
         val bottom = size.height - textHeight - 6.dp.toPx()
         fun x(meters: Int) = start + (size.width - start) * meters / total
-        fun y(pace: Float) = top + (pace - axis.fast) / (axis.slow - axis.fast) * (bottom - top)
+        fun y(value: Float): Float {
+            val part = (value - axis.min) / (axis.max - axis.min)
+            return if (lowOnTop) top + part * (bottom - top) else bottom - part * (bottom - top)
+        }
 
         yLabels.forEach { (tick, label) ->
             drawLine(grid, Offset(start, y(tick.toFloat())), Offset(size.width, y(tick.toFloat())), 1.dp.toPx())
@@ -124,23 +155,21 @@ fun PaceChart(points: List<PacePoint>, modifier: Modifier = Modifier) {
         }
 
         clipRect(start, top, size.width, bottom) {
-            val rated = points.filter { it.targetPace != null }
-            if (rated.size > 1) {
+            if (zone.size > 1) {
                 val band = Path()
-                rated.forEachIndexed { i, p ->
-                    val py = y(p.targetPace!! / (1 + RunParser.TOLERANCE))
-                    if (i == 0) band.moveTo(x(p.distanceM), py) else band.lineTo(x(p.distanceM), py)
+                zone.forEachIndexed { i, z ->
+                    if (i == 0) band.moveTo(x(z.distanceM), y(z.from)) else band.lineTo(x(z.distanceM), y(z.from))
                 }
-                rated.asReversed().forEach { band.lineTo(x(it.distanceM), y(it.targetPace!! / (1 - RunParser.TOLERANCE))) }
+                zone.asReversed().forEach { band.lineTo(x(it.distanceM), y(it.to)) }
                 band.close()
-                drawPath(band, zone.copy(alpha = 0.22f))
+                drawPath(band, zoneColor.copy(alpha = 0.22f))
             }
             val path = Path()
             var drawing = false
             points.forEach { p ->
-                if (p.pace == null) drawing = false
+                if (p.value == null) drawing = false
                 else {
-                    if (drawing) path.lineTo(x(p.distanceM), y(p.pace)) else path.moveTo(x(p.distanceM), y(p.pace))
+                    if (drawing) path.lineTo(x(p.distanceM), y(p.value)) else path.moveTo(x(p.distanceM), y(p.value))
                     drawing = true
                 }
             }
@@ -152,7 +181,7 @@ fun PaceChart(points: List<PacePoint>, modifier: Modifier = Modifier) {
                 ink, Offset(px, top), Offset(px, bottom), 1.dp.toPx(),
                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())),
             )
-            p.pace?.let {
+            p.value?.let {
                 val at = Offset(px, y(it).coerceIn(top, bottom))
                 drawCircle(surface, 7.dp.toPx(), at)
                 drawCircle(line, 5.dp.toPx(), at)

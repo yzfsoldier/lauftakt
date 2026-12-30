@@ -57,7 +57,10 @@ class ScreenTest {
     )
     private val running = idle.copy(
         phase = Phase.RUNNING, status = "Empfange Daten",
-        run = RunState(318, 330f / 318 - 1, 160, "", 165, 1.14, 4210, "Etwas langsamer. Folge dem Takt."),
+        run = RunState(
+            318, 330f / 318 - 1, 160, cadence = 165, heartRate = 152, distanceM = 4210,
+            lastCue = "Etwas langsamer. Folge dem Takt.",
+        ),
         diagnostics = listOf("Empfangen" to "1840", "Verloren" to "0"),
     )
 
@@ -91,15 +94,17 @@ class ScreenTest {
         compose.onNodeWithText("5:18").assertIsDisplayed()
         compose.onNodeWithText("12 s pro km zu schnell").assertIsDisplayed()
         compose.onNodeWithText("4,21").assertExists()
+        compose.onNodeWithText("152").assertIsDisplayed()
         compose.onNodeWithText("Ton aus").performClick()
         compose.onNodeWithText("Stopp").performClick()
         assertEquals(listOf("toggleMute", "startOrStop"), calls)
     }
 
     @Test fun waitingForWatchShowsStatus() {
-        show(idle.copy(phase = Phase.WAITING, status = "Keine Uhr in Garmin Connect gefunden", run = RunState(beat = 163)))
+        show(idle.copy(phase = Phase.WAITING, status = "Keine Uhr in Garmin Connect gefunden", run = RunState(beat = 163, watchOutdated = true)))
         save("warten-dunkel")
         compose.onNodeWithText("Keine Uhr in Garmin Connect gefunden").assertIsDisplayed()
+        compose.onNodeWithText("Für den Puls braucht", substring = true).assertExists()
     }
 
     @Test fun onTargetInLightTheme() {
@@ -133,9 +138,12 @@ class ScreenTest {
         save("verlauf-dunkel")
         compose.onNodeWithText("1 Aufzeichnung unter 200 m ausgeblendet").assertIsDisplayed()
         compose.onNodeWithText("3,00 km").performClick()
-        compose.onNodeWithContentDescription("Diagramm des Tempos über 3,00 km").performScrollTo().performTouchInput { click(center) }
+        compose.onNodeWithContentDescription("Diagramm Tempo über 3,00 km").performScrollTo().performTouchInput { click(center) }
         compose.onNodeWithText("Bei 1,", substring = true).assertExists()
         save("lauf-details-dunkel")
+        compose.onNodeWithContentDescription("Diagramm Puls über 3,00 km").performScrollTo().performTouchInput { click(center) }
+        compose.onNodeWithText("150 Schläge/min", substring = true).assertExists()
+        save("lauf-details-puls")
         compose.onNodeWithText("5:03 min/km").performScrollTo().assertIsDisplayed()
         compose.onNodeWithContentDescription("Zurück zum Verlauf").performScrollTo().performClick()
         compose.onNodeWithText("3,00 km").assertIsDisplayed()

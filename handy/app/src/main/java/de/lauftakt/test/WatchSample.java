@@ -4,10 +4,12 @@ import java.util.List;
 
 /** Eine Nachricht der Uhr. Die Feldreihenfolge entspricht LauftaktField.mc. */
 record WatchSample(int seq, int watchTimerMs, int speedMmPerS, int cadence, int distanceM,
-                   int timerState, int lastAckMs, int errors, int skipped) {
+                   int timerState, int lastAckMs, int errors, int skipped, int heartRate) {
 
-    static final int PROTOCOL_VERSION = 1;
-    private static final int FIELD_COUNT = 10;
+    /** Das Datenfeld auf der Uhr ist älter als Version 0.2 und sendet noch keinen Puls. */
+    static final int HEART_RATE_UNSUPPORTED = -2;
+    private static final int FIELDS_V1 = 10;
+    private static final int FIELDS_V2 = 11;
 
     /** Liefert null, wenn die Nachricht nicht dem erwarteten Format entspricht. */
     static WatchSample parse(Object message) {
@@ -15,20 +17,23 @@ record WatchSample(int seq, int watchTimerMs, int speedMmPerS, int cadence, int 
         while (message instanceof List<?> outer && outer.size() == 1) {
             message = outer.get(0);
         }
-        if (!(message instanceof List<?> list) || list.size() != FIELD_COUNT) {
+        if (!(message instanceof List<?> list) || list.size() < FIELDS_V1) {
             return null;
         }
-        int[] v = new int[FIELD_COUNT];
-        for (int i = 0; i < FIELD_COUNT; i++) {
+        int[] v = new int[list.size()];
+        for (int i = 0; i < v.length; i++) {
             if (!(list.get(i) instanceof Number n)) {
                 return null;
             }
             v[i] = n.intValue();
         }
-        if (v[0] != PROTOCOL_VERSION) {
+        boolean v1 = v[0] == 1 && v.length == FIELDS_V1;
+        boolean v2 = v[0] == 2 && v.length == FIELDS_V2;
+        if (!v1 && !v2) {
             return null;
         }
-        return new WatchSample(v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9]);
+        return new WatchSample(v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9],
+                v2 ? v[10] : HEART_RATE_UNSUPPORTED);
     }
 
     /** Tempo als "m:ss" pro km, oder "–" im Stand. */

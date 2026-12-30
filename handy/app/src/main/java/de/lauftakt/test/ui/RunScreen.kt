@@ -156,22 +156,23 @@ private fun Running(state: AppState, run: RunState, actions: AppActions) {
         }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Metric("Takt" + run.beatNote, run.beat.toString(), "/min", Modifier.weight(1f))
-        Metric("Schritte", run.cadence?.toString() ?: "–", "/min", Modifier.weight(1f))
+        Metric("Puls", run.heartRate?.toString() ?: "–", "/min", Modifier.weight(1f))
+        Metric("Distanz", run.distanceM?.let(::formatKm) ?: "–", "km", Modifier.weight(1f))
     }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Metric("Distanz", run.distanceM?.let(::formatKm) ?: "–", "km", Modifier.weight(1f))
-        Metric("Schrittlänge", run.stepLengthM?.let { german("%.2f", it) } ?: "–", "m", Modifier.weight(1f))
+        Metric("Takt" + run.beatNote, run.beat.toString(), "/min", Modifier.weight(1f))
+        Metric("Schritte", run.cadence?.toString() ?: "–", "/min", Modifier.weight(1f))
     }
     Panel {
         Text("Zieltempo", style = MaterialTheme.typography.titleMedium)
         Stepper("Zieltempo", formatPace(state.targetPaceSeconds), "min/km", 36, actions::changePace)
     }
     if (run.lastCue.isNotEmpty()) Label("Letzte Ansage: ${run.lastCue}", Modifier.padding(horizontal = 4.dp))
+    if (run.watchOutdated) {
+        Label("Für den Puls braucht die Uhr das neue Datenfeld (Version 0.2).", Modifier.padding(horizontal = 4.dp))
+    }
     if (run.speechMissing) Label("Keine deutsche Sprachausgabe verfügbar", Modifier.padding(horizontal = 4.dp))
 }
-
-private fun german(format: String, value: Double) = String.format(Locale.GERMANY, format, value)
 
 private fun verdict(state: AppState, run: RunState): String {
     val pace = run.paceSeconds

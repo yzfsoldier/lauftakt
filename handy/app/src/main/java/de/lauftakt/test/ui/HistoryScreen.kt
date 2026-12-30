@@ -152,9 +152,21 @@ private fun RunDetails(
             Metric("Tempo", formatPace(run.paceSeconds), "min/km", Modifier.weight(1f))
             Metric("Schritte", run.cadence?.toString() ?: "–", "/min", Modifier.weight(1f))
         }
+        if (run.heartRate != null && run.maxHeartRate != null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Metric("Puls im Schnitt", run.heartRate.toString(), "/min", Modifier.weight(1f))
+                Metric("Höchster Puls", run.maxHeartRate.toString(), "/min", Modifier.weight(1f))
+            }
+        }
         Panel {
             Text("Tempoverlauf", style = MaterialTheme.typography.titleMedium)
             PaceChart(run.points)
+        }
+        if (run.heartRate != null) {
+            Panel {
+                Text("Pulsverlauf", style = MaterialTheme.typography.titleMedium)
+                HeartRateChart(run.points)
+            }
         }
         val onTarget = run.onTarget
         val tooFast = run.tooFast
