@@ -32,6 +32,9 @@ fun MapSettings(settings: SettingsState, actions: AppActions) {
             settings.map, actions::setMap,
         )
         if (!settings.map) return@Panel
+        SwitchRow(
+            "Dunkle Karte im dunklen Design", "Sonst bleibt die Karte immer hell.", settings.darkMap, actions::setDarkMap,
+        )
         OutlinedTextField(
             key, { key = it }, Modifier.fillMaxWidth(),
             label = { Text("CARTO-Schlüssel") }, singleLine = true,

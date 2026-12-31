@@ -268,6 +268,11 @@ class MainActivity : ComponentActivity(), AppActions {
         refresh()
     }
 
+    override fun setDarkMap(on: Boolean) {
+        settings.setDarkMap(on)
+        refresh()
+    }
+
     override suspend fun mapTile(source: MapSource, tile: MapTile): ImageBitmap? =
         TileClient.load(cacheDir, source, tile, settings.mapKey())?.asImageBitmap()
 

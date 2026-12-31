@@ -1,5 +1,6 @@
 package de.lauftakt.test.ui
 
+import android.app.Activity
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -12,7 +13,10 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.compose.ui.unit.coerceIn
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -39,6 +43,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -197,23 +202,28 @@ private fun RunDetails(
         }
         return
     }
-    val source = mapSource(state.settings.mapKeySet)
+    val darkApp = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val darkMap = darkApp && state.settings.darkMap
+    val source = MapSource.of(state.settings.mapKeySet, darkMap)
     var incomplete by remember(run.id) { mutableStateOf(false) }
     // Beim Drehen des Handys nicht noch einmal abspielen.
     var played by rememberSaveable(run.id) { mutableStateOf(false) }
     BoxWithConstraints(modifier.fillMaxSize()) {
         val bar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + BAR_HEIGHT
         val free = (maxHeight * 0.55f).coerceIn(minOf(260.dp, maxHeight), 520.dp)
-        RouteMap(
-            run.points, wind, source, onTile, Modifier.fillMaxWidth().height(free + SHEET_CORNER),
-            top = bar, bottom = SHEET_CORNER, onIncomplete = { incomplete = it },
-            animate = !played, onPlayed = { played = true },
-        )
+        // Farben der Strecke und Beschriftung richten sich nach der Karte, nicht nach der App.
+        LauftaktTheme(darkMap) {
+            RouteMap(
+                run.points, wind, source, onTile, Modifier.fillMaxWidth().height(free + SHEET_CORNER),
+                top = bar, bottom = SHEET_CORNER, onIncomplete = { incomplete = it },
+                animate = !played, onPlayed = { played = true },
+            )
+        }
         val scroll = rememberScrollState()
         Column(Modifier.fillMaxSize().imePadding().verticalScroll(scroll)) {
             // Durch diese Lücke ist die Karte zu sehen, bis das Blatt darüber gescrollt ist.
             Box(Modifier.fillMaxWidth().height(free)) {
-                MapAttribution(source, Modifier.align(Alignment.BottomEnd))
+                LauftaktTheme(darkMap) { MapAttribution(source, Modifier.align(Alignment.BottomEnd)) }
             }
             Surface(
                 Modifier.fillMaxWidth().heightIn(min = this@BoxWithConstraints.maxHeight - bar),
@@ -222,7 +232,7 @@ private fun RunDetails(
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     RunTitle(name, run, state.weather[run.id], Modifier.padding(horizontal = 4.dp).padding(top = 4.dp))
                     Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        RouteLegend(run.points)
+                        RouteLegend(run.points, darkMap)
                         Label("Ring: Start, Punkt: Ziel." + if (wind != null) " Pfeil: Windrichtung." else "")
                         if (incomplete) Label("Die Karte ist unvollständig. Öffne den Lauf mit Internetverbindung noch einmal.")
                     }
@@ -233,6 +243,7 @@ private fun RunDetails(
         // Sobald das Blatt die Leiste erreicht, braucht sie einen eigenen Hintergrund und den Namen.
         val edge = with(LocalDensity.current) { (free - bar).toPx() }
         val covered by remember(edge) { derivedStateOf { scroll.value >= edge } }
+        StatusBarIcons(dark = if (covered) !darkApp else !darkMap, normal = !darkApp)
         Row(
             Modifier.fillMaxWidth()
                 .then(if (covered) Modifier.background(MaterialTheme.colorScheme.background) else Modifier)
@@ -263,6 +274,18 @@ private fun RunTitle(name: String, run: RunRecord, weather: Weather?, modifier: 
     }
 }
 
+/** Uhrzeit und Akku des Handys liegen über der Karte und müssen dort lesbar bleiben. [normal] gilt danach wieder. */
+@Composable
+private fun StatusBarIcons(dark: Boolean, normal: Boolean) {
+    val view = LocalView.current
+    val window = (view.context as? Activity)?.window ?: return
+    DisposableEffect(window, dark, normal) {
+        val controller = WindowCompat.getInsetsController(window, view)
+        controller.isAppearanceLightStatusBars = dark
+        onDispose { controller.isAppearanceLightStatusBars = normal }
+    }
+}
+
 private val BAR_HEIGHT = 64.dp
 private val SHEET_CORNER = 24.dp
 
@@ -287,12 +310,12 @@ private fun RunContent(run: RunRecord, state: AppState, onRate: (RunRating) -> U
     ReportPanel(run.id, state, onReport)
     Panel {
         Text("Tempoverlauf", style = MaterialTheme.typography.titleMedium)
-        PaceChart(run.points)
+        PaceChart(run.points, run.paceSeconds.toFloat())
     }
     if (run.heartRate != null) {
         Panel {
             Text("Pulsverlauf", style = MaterialTheme.typography.titleMedium)
-            HeartRateChart(run.points)
+            HeartRateChart(run.points, run.heartRate?.toFloat())
         }
     }
     RunningForm(run)

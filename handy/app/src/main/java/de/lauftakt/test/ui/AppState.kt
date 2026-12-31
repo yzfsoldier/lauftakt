@@ -98,6 +98,8 @@ data class SettingsState(
     val map: Boolean = true,
     /** Mit Schlüssel kommt die Karte von CARTO, sonst von OpenStreetMap. */
     val mapKeySet: Boolean = false,
+    /** Im dunklen Design auch die Karte abdunkeln. */
+    val darkMap: Boolean = false,
 )
 
 /** Alles, was die Oberfläche auslösen kann. */
@@ -123,6 +125,7 @@ interface AppActions {
     fun setWeather(on: Boolean)
     fun setPlaces(on: Boolean)
     fun setMap(on: Boolean)
+    fun setDarkMap(on: Boolean)
     /** Null, wenn die Kachel nicht verfügbar ist. */
     suspend fun mapTile(source: MapSource, tile: MapTile): ImageBitmap?
     /** Ein leerer Schlüssel entfernt den gespeicherten. */

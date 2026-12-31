@@ -43,9 +43,9 @@ fun RunningForm(run: RunRecord) {
             }
         }
         when (shown) {
-            FormValue.CONTACT -> ContactChart(run.points)
-            FormValue.OSCILLATION -> OscillationChart(run.points)
-            FormValue.STEP -> StepChart(run.points)
+            FormValue.CONTACT -> ContactChart(run.points, run.contactMs?.toFloat())
+            FormValue.OSCILLATION -> OscillationChart(run.points, run.oscillationCm)
+            FormValue.STEP -> StepChart(run.points, run.stepM)
         }
     }
 }

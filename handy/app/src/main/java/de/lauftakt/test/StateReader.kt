@@ -45,6 +45,7 @@ internal class StateReader(private val context: Context, private val settings: S
                 weather = settings.weather(),
                 places = settings.places(),
                 map = settings.map(),
+                darkMap = settings.darkMap(),
                 mapKeySet = settings.mapKey().isNotEmpty(),
             ),
             update = UpdateState(

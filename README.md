@@ -75,7 +75,7 @@ startet. Danach geht sie zurück in Bereitschaft.
 ## Verlauf (ab 0.9)
 
 Der Verlauf zeigt alle Aufzeichnungen ab 200 m (kürzere über „Anzeigen“ am Ende der Liste) mit Distanz, Laufzeit ohne Pausen, Tempo,
-Diagramm, Zieltreue und Kilometerzeiten.
+Diagramm, Zieltreue und Kilometerzeiten. Ab 0.30 zeigen die Diagramme eines Laufs den Durchschnitt gestrichelt.
 
 Ab 0.10 liegen die Läufe nur noch im privaten Speicher der App (`files/laeufe`, eine CSV je
 Lauf). Aufzeichnungen älterer Versionen unter `Download/Lauftakt` werden einmal übernommen,
@@ -100,7 +100,8 @@ Scrollen darüber. Die Strecke läuft beim Öffnen einmal ab, 2 bis 4 Sekunden l
 echten Tempo. Ist die Karte ausgeschaltet, erscheint stattdessen der Umriss weiter unten.
 
 Läufe mit GPS erscheinen auf einer Karte aus Kacheln von
-[OpenStreetMap](https://www.openstreetmap.org/copyright), im dunklen Design abgedunkelt.
+[OpenStreetMap](https://www.openstreetmap.org/copyright), ab 0.30 immer hell (abdunkeln im dunklen Design:
+„Einstellungen“ → „Karte“).
 Mit einem [Schlüssel von CARTO](https://carto.com/basemaps/apikey) (ab 0.20, für private Nutzung
 kostenlos) kommen stattdessen die ruhigeren Stile Voyager (hell) und Dark Matter (dunkel).
 

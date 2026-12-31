@@ -34,6 +34,7 @@ import de.lauftakt.test.rating.RunRating
 import de.lauftakt.test.report.ReportRunner
 import de.lauftakt.test.report.RunReport
 import de.lauftakt.test.ui.UpdateState
+import de.lauftakt.test.ui.formatPace
 import de.lauftakt.test.ui.WeatherIcon
 import de.lauftakt.test.ui.Sky
 import androidx.compose.ui.unit.dp
@@ -92,6 +93,7 @@ class ScreenTest {
         override fun testReportServer(server: String, key: String) { calls += "test $server|$key" }
         override fun setPlaces(on: Boolean) { calls += "places $on" }
         override fun setWeather(on: Boolean) { calls += "weather $on" }
+        override fun setDarkMap(on: Boolean) { calls += "darkMap $on" }
         override fun setMap(on: Boolean) { calls += "map $on" }
         override suspend fun mapTile(source: MapSource, tile: MapTile): ImageBitmap? {
             sources += source
@@ -197,7 +199,7 @@ class ScreenTest {
         compose.onNodeWithText("Bei 1,", substring = true).assertExists()
         save("lauf-details-dunkel")
         compose.onNodeWithContentDescription("Diagramm Puls über 3,00 km").performScrollTo().performTouchInput { click(center) }
-        compose.onNodeWithText("150 Schläge/min", substring = true).assertExists()
+        compose.onNodeWithText("km: 150 Schläge/min", substring = true).assertExists()
         save("lauf-details-puls")
         compose.onNodeWithText("5:03 min/km").performScrollTo().assertIsDisplayed()
         compose.onNodeWithContentDescription("Zurück zum Verlauf").performScrollTo().performClick()
@@ -218,6 +220,9 @@ class ScreenTest {
         compose.onNodeWithContentDescription("Leichter Regen").assertExists()
         save("lauf-details-sensoren")
         compose.onNodeWithContentDescription("Diagramm Höhe über 1,80 km").assertExists()
+        compose.onNodeWithText("Gestrichelt: Ø ${formatPace(run.paceSeconds)} min/km").assertExists()
+        compose.onNodeWithText("Gestrichelt: Ø ${run.heartRate} Schläge/min").assertExists()
+        compose.onNodeWithText("Gestrichelt: Ø 69 m").assertExists()
         compose.onNodeWithContentDescription("Karte der Strecke").assertExists()
         compose.onNodeWithText("© OpenStreetMap-Mitwirkende").assertExists()
         compose.onNodeWithText("Die Karte ist unvollständig", substring = true).assertExists()
@@ -364,10 +369,10 @@ class ScreenTest {
     @Test fun mapStaysBehindContentLight() = mapStaysBehind(dark = false)
     @Test fun mapStaysBehindContentDark() = mapStaysBehind(dark = true)
 
-    private fun cartoSource(dark: Boolean) {
+    private fun cartoSource(dark: Boolean, darkMap: Boolean = false) {
         val run = RunParser.parse(RunParserTest.sensorRun().lineSequence())!!
         tileImage = { ImageBitmap(512, 512) }
-        show(idle.copy(history = listOf(run), settings = SettingsState(mapKeySet = true)), dark)
+        show(idle.copy(history = listOf(run), settings = SettingsState(mapKeySet = true, darkMap = darkMap)), dark)
         compose.onNodeWithText("Verlauf").performClick()
         compose.onNodeWithText("1,80 km").performClick()
         compose.onNodeWithText("© OpenStreetMap-Mitwirkende © CARTO").assertExists()
@@ -378,8 +383,22 @@ class ScreenTest {
         assertEquals(setOf(MapSource.CARTO_LIGHT), sources)
     }
 
-    @Test fun cartoFollowsDarkTheme() {
+    @Test fun mapStaysLightInDarkThemeByDefault() {
         cartoSource(dark = true)
+        assertEquals(setOf(MapSource.CARTO_LIGHT), sources)
+        fun lightBar() = androidx.core.view.WindowCompat
+            .getInsetsController(compose.activity.window, compose.activity.window.decorView).isAppearanceLightStatusBars
+        assertTrue("dunkle Symbole auf heller Karte", lightBar())
+        compose.onNodeWithText("Kilometer").performScrollTo()
+        compose.waitForIdle()
+        assertEquals("helle Symbole auf dunkler Kopfzeile", false, lightBar())
+        compose.onNodeWithContentDescription("Zurück zum Verlauf").performClick()
+        compose.waitForIdle()
+        assertEquals(false, lightBar())
+    }
+
+    @Test fun cartoFollowsDarkThemeIfWanted() {
+        cartoSource(dark = true, darkMap = true)
         assertEquals(setOf(MapSource.CARTO_DARK), sources)
     }
 
@@ -388,6 +407,8 @@ class ScreenTest {
         show(idle.copy(settings = SettingsState(mapKeySet = true)), dark = false)
         compose.onNodeWithText("Einstellungen").performClick()
         compose.onNodeWithText("Schlüssel speichern").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithText("Dunkle Karte im dunklen Design").performClick()
+        assertEquals("darkMap true", calls.last())
         compose.onNodeWithText("CARTO-Schlüssel").performTextReplacement(" test ")
         save("einstellungen-karte")
         compose.onNodeWithText("Schlüssel speichern").performClick()
@@ -475,7 +496,7 @@ class ScreenTest {
         compose.onNodeWithText("Nach Updates suchen").performClick()
         compose.onNodeWithText("Automatisch aktualisieren").performClick()
         state = idle.copy(update = UpdateState(keySet = true, status = "Version 0.27 ist bereit.", version = "0.27", notes = "- Neues", ready = true))
-        compose.onNodeWithText("Version 0.27 installieren").performClick()
+        compose.onNodeWithText("Version 0.27 installieren").performScrollTo().performClick()
         save("updates")
         assertEquals(listOf("updateKey test", "check", "autoUpdate false", "install"), calls)
         compose.onNodeWithText("Nach Updates suchen").assertDoesNotExist()

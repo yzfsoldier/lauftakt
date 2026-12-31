@@ -88,10 +88,6 @@ fun RouteMap(
     animate: Boolean = false, onPlayed: () -> Unit = {},
 ) = Route(points, windFrom, source, loadTile, modifier, top, bottom, onIncomplete, animate, onPlayed)
 
-/** Der Kartenstil passend zu Schlüssel und Farbschema. */
-@Composable
-fun mapSource(carto: Boolean) = MapSource.of(carto, MaterialTheme.colorScheme.background.luminance() < 0.5f)
-
 @Composable
 fun MapAttribution(source: MapSource, modifier: Modifier = Modifier) {
     val links = LocalUriHandler.current
@@ -100,15 +96,15 @@ fun MapAttribution(source: MapSource, modifier: Modifier = Modifier) {
         modifier.background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.85f))
             .clickable { links.openUri(source.attributionUrl) }
             .padding(horizontal = 6.dp, vertical = 2.dp),
-        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelSmall,
     )
 }
 
-/** Farbskala der Strecke; ohne Tempowerte erscheint nichts. */
+/** Farbskala der Strecke; ohne Tempowerte erscheint nichts. [dark] muss zur Karte passen, damit die Farben gleich sind. */
 @Composable
-fun RouteLegend(points: List<RunPoint>) {
+fun RouteLegend(points: List<RunPoint>, dark: Boolean = MaterialTheme.colorScheme.background.luminance() < 0.5f) {
     val scale = remember(points) { PaceScale.of(points) } ?: return
-    PaceLegend(scale, RouteColors.of(MaterialTheme.colorScheme.background.luminance() < 0.5f))
+    PaceLegend(scale, RouteColors.of(dark))
 }
 
 @Composable
