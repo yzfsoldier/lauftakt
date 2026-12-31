@@ -1,6 +1,9 @@
 package de.lauftakt.test.ui
 
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
@@ -18,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import de.lauftakt.test.R
@@ -62,7 +66,15 @@ fun LauftaktApp(state: AppState, actions: AppActions) {
         val modifier = Modifier.padding(inset).consumeWindowInsets(inset)
         when (section) {
             Section.RUN -> RunScreen(state, actions, modifier)
-            Section.HISTORY -> HistoryScreen(state, actions, modifier)
+            // Die Karte eines Laufs reicht bis unter die Statusleiste, deshalb bleibt der obere Rand hier offen.
+            Section.HISTORY -> {
+                val direction = LocalLayoutDirection.current
+                val open = PaddingValues(
+                    start = inset.calculateStartPadding(direction), end = inset.calculateEndPadding(direction),
+                    bottom = inset.calculateBottomPadding(),
+                )
+                HistoryScreen(state, actions, Modifier.padding(open).consumeWindowInsets(open))
+            }
             Section.STATS -> StatsScreen(state, actions, modifier)
             Section.SETTINGS -> SettingsScreen(state, actions, modifier)
         }

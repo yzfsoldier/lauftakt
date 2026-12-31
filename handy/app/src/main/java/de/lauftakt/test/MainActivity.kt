@@ -5,6 +5,8 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -24,6 +26,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import de.lauftakt.test.map.MapSource
 import de.lauftakt.test.map.MapTile
 import de.lauftakt.test.map.TileClient
+import de.lauftakt.test.place.PlaceStore
 import de.lauftakt.test.rating.RatingStore
 import de.lauftakt.test.rating.RunRating
 import de.lauftakt.test.report.ReportClient
@@ -35,6 +38,7 @@ import de.lauftakt.test.ui.AppState
 import de.lauftakt.test.ui.ConnectionTest
 import de.lauftakt.test.ui.LauftaktApp
 import de.lauftakt.test.ui.LauftaktTheme
+import de.lauftakt.test.update.Updater
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -46,7 +50,7 @@ import java.time.LocalDate
 class MainActivity : ComponentActivity(), AppActions {
     private lateinit var settings: Settings
     private lateinit var reader: StateReader
-    private val runs by lazy { RunRepository(contentResolver, RunRepository.directory(this)) }
+    private val runs by lazy { RunRepository.shared(this) }
     private var history: List<RunRecord>? = null
     private val importPicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) changeHistory { recording -> describe(runs.import(uris, recording)) }
@@ -63,10 +67,18 @@ class MainActivity : ComponentActivity(), AppActions {
     private val zipTarget = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         if (uri != null) changeHistory { recording -> "Exportiert: ${count(runs.exportAll(uri, recording))}" }
     }
+    private val bluetoothPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) afterPermission() else Toast.makeText(this, "Ohne „Geräte in der Nähe“ kommt die App nicht an die Uhr.", Toast.LENGTH_LONG).show()
+    }
+    private var afterPermission = {}
+    private var watchingValues = false
+    /** Stand von [WatchFetcher.changes], den der Verlauf schon zeigt. */
+    private var seenChanges = WatchFetcher.changes
     private var state by mutableStateOf(AppState())
     private var openRun: Long? = null
     private var connectionTest: ConnectionTest? = null
     private var testJob: Job? = null
+    private val idle = Handler(Looper.getMainLooper())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -112,6 +124,56 @@ class MainActivity : ComponentActivity(), AppActions {
         if (settings.autoStart() && !WatchService.alive()) {
             startService(WatchService.ACTION_STANDBY)
         }
+        if (settings.watchFetch() && !WatchService.running && !WatchService.receiving() && WatchFetcher.due()) fetchFromWatch()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        idle.removeCallbacks(installWhenIdle)
+        if (settings.autoUpdate()) Updater.checkIfDue(this, settings.updateKey(), System.currentTimeMillis())
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Etwas warten: Auch eine Dateiauswahl verdeckt die App, und ein Update würde sie beenden.
+        if (!isChangingConfigurations) idle.postDelayed(installWhenIdle, INSTALL_AFTER_MS)
+    }
+
+    private val installWhenIdle: Runnable = Runnable {
+        if (!settings.autoUpdate() || !Updater.canInstallSilently(this)) return@Runnable
+        if (updateAllowed()) Updater.install(this) else idle.postDelayed(installWhenIdle, INSTALL_AFTER_MS)
+    }
+
+    /** Ein Update beendet die App, also nicht mitten in einer Aufgabe. */
+    private fun updateAllowed() =
+        !WatchService.running && !WatchService.receiving() && !WatchFetcher.busy && !ReportRunner.busy
+
+    override fun setAutoUpdate(on: Boolean) {
+        settings.setAutoUpdate(on)
+        refresh()
+    }
+
+    override fun saveUpdateKey(key: String) {
+        settings.setUpdateKey(key)
+        if (key.isEmpty()) Updater.reset() else checkForUpdate()
+        refresh()
+    }
+
+    override fun checkForUpdate() {
+        Updater.check(this, settings.updateKey(), System.currentTimeMillis(), manual = true)
+        refresh()
+    }
+
+    override fun installUpdate() {
+        when {
+            !updateAllowed() -> Toast.makeText(this, "Gerade läuft noch etwas. Bitte gleich noch einmal versuchen.", Toast.LENGTH_LONG).show()
+            !packageManager.canRequestPackageInstalls() -> {
+                Toast.makeText(this, "Bitte Lauftakt erlauben, Apps zu installieren, und danach erneut tippen.", Toast.LENGTH_LONG).show()
+                startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.fromParts("package", packageName, null)))
+            }
+            else -> Updater.install(this)
+        }
+        refresh()
     }
 
     override fun startOrStop() {
@@ -153,14 +215,61 @@ class MainActivity : ComponentActivity(), AppActions {
         refresh()
     }
 
+    override fun setWatchFetch(on: Boolean) {
+        if (on && !WatchFetcher.permitted(this)) return askForBluetooth { setWatchFetch(true) }
+        settings.setWatchFetch(on, System.currentTimeMillis())
+        if (on) fetchFromWatch() else WatchFetcher.cancel()
+        refresh()
+    }
+
+    private fun askForBluetooth(then: () -> Unit) {
+        afterPermission = then
+        bluetoothPermission.launch(Manifest.permission.BLUETOOTH_CONNECT)
+    }
+
+    override fun setLiveDirect(on: Boolean) {
+        if (on && !WatchFetcher.permitted(this)) return askForBluetooth { setLiveDirect(true) }
+        settings.setLiveDirect(on)
+        WatchService.applyConnection()
+        refresh()
+    }
+
+    override fun watchValues(on: Boolean) {
+        watchingValues = on
+        LiveLink.active?.watch(on)
+    }
+
+    override fun shareLiveProtocol() {
+        val text = LiveLink.protocolText().ifEmpty { "Noch keine direkte Verbindung aufgebaut." }
+        startActivity(Intent.createChooser(
+            Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Protokoll teilen"))
+    }
+
+    override fun fetchFromWatch() {
+        if (WatchService.running || WatchFetcher.busy) return
+        WatchFetcher.start(this, settings.watchFetchSince()) {}
+        refresh()
+    }
+
     override fun setWeather(on: Boolean) {
         settings.setWeather(on)
-        updateWeather()
+        fetchMissing()
+        refresh()
+    }
+
+    override fun setPlaces(on: Boolean) {
+        settings.setPlaces(on)
+        fetchMissing()
         refresh()
     }
 
     override fun setMap(on: Boolean) {
         settings.setMap(on)
+        refresh()
+    }
+
+    override fun setDarkMap(on: Boolean) {
+        settings.setDarkMap(on)
         refresh()
     }
 
@@ -174,11 +283,11 @@ class MainActivity : ComponentActivity(), AppActions {
     }
 
     /** Holt im Hintergrund nach, was zu den geladenen Läufen noch fehlt. */
-    private fun updateWeather() {
+    private fun fetchMissing() {
         val runs = history ?: return
-        if (!settings.weather()) return
         val directory = RunRepository.directory(this)
-        lifecycleScope.launch(Dispatchers.IO) { WeatherStore.update(directory, runs) }
+        if (settings.weather()) lifecycleScope.launch(Dispatchers.IO) { WeatherStore.update(directory, runs) }
+        if (settings.places()) lifecycleScope.launch(Dispatchers.IO) { PlaceStore.update(directory, runs) }
     }
 
     override fun openBatterySettings() {
@@ -195,6 +304,12 @@ class MainActivity : ComponentActivity(), AppActions {
     }
 
     private fun refresh() {
+        // Die Verbindung kann erst nach dem Öffnen der Anzeige entstanden sein.
+        LiveLink.active?.watch(watchingValues)
+        if (seenChanges != WatchFetcher.changes) {
+            seenChanges = WatchFetcher.changes
+            loadHistory()
+        }
         state = reader.read().copy(history = history, openRun = openRun, connectionTest = connectionTest)
     }
 
@@ -278,12 +393,14 @@ class MainActivity : ComponentActivity(), AppActions {
                 val loaded = runs.load(recording)
                 ReportRunner.load(RunRepository.directory(this@MainActivity))
                 WeatherStore.load(RunRepository.directory(this@MainActivity))
+                PlaceStore.load(RunRepository.directory(this@MainActivity))
+                PlaceStore.prune(RunRepository.directory(this@MainActivity), loaded)
                 RatingStore.load(RunRepository.directory(this@MainActivity))
                 message to loaded
             }
             history = loaded
             refresh()
-            updateWeather()
+            fetchMissing()
             message?.let { Toast.makeText(this@MainActivity, it, Toast.LENGTH_LONG).show() }
         }
     }
@@ -300,6 +417,7 @@ class MainActivity : ComponentActivity(), AppActions {
 
     private companion object {
         const val EXPORT_ID = "exportId"
+        const val INSTALL_AFTER_MS = 3 * 60_000L
         /** Kürzere Läufe taugen nicht zum Vergleich. */
         const val MIN_COMPARED_M = 1000
     }

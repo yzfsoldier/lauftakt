@@ -143,6 +143,31 @@ class RunRepositoryTest {
         }
     }.toByteArray()
 
+    @Test fun fileFromWatchCompletesRecording() {
+        directory.mkdirs()
+        val csv = de.lauftakt.test.history.GarminRun.read(GarminRunTest.fit()).toCsv().trim().lines()
+        File(directory, "lauftakt_a.csv").writeText(csv.filterIndexed { i, _ -> i < 100 || i > 160 }.joinToString("\n", postfix = "\n"))
+        val repository = repository()
+        val before = repository.load(null).single()
+        assertEquals(RunRepository.ImportResult(0, 0, 0, 1), repository.importFit(GarminRunTest.fit(form = true), null))
+        val after = repository.load(null).single()
+        assertEquals(before.id to before.distanceM, after.id to after.distanceM)
+        assertEquals(272, after.contactMs!!)
+        assertEquals(RunRepository.ImportResult(0, 1, 0), repository.importFit(GarminRunTest.fit(form = true), null))
+    }
+
+    @Test fun onlyNewFilesAndKnownRunsAreFetched() {
+        directory.mkdirs()
+        File(directory, "lauftakt_a.csv").writeText(RunParserTest.file(900, 2_000_000_000_000))
+        val runs = repository().load(null)
+        fun file(seconds: Long) = de.lauftakt.test.watch.WatchFile(seconds, 1)
+        val known = file(2_000_000_100)
+        val old = file(1_900_000_000)
+        val new = file(2_100_000_000)
+        val done = file(2_100_000_500)
+        assertEquals(listOf(known, new), WatchFetcher.choose(listOf(new, done, old, known), setOf(done.key), runs, 2_050_000_000))
+    }
+
     @Test fun garminZipIsImportedOnce() {
         val fit = GarminRunTest.fit()
         val uris = listOf(picked("1.zip", zip("1_ACTIVITY.fit" to fit)), picked("rad.fit", GarminRunTest.fit(sport = 2)),
@@ -155,7 +180,7 @@ class RunRepositoryTest {
 
     @Test fun garminCompletesOwnRecording() {
         // Die App beginnt 3 s später als die Uhr und kennt weder Puls noch GPS.
-        val own = (sequenceOf(RunParserTest.HEADER) + RunParserTest.run(1500, GarminRunTest.START_MS + 3000) { 3.0 })
+        val own = (sequenceOf(RunParserTest.HEADER) + RunParserTest.run(1791, GarminRunTest.START_MS + 3000) { 3.0 })
             .joinToString("\n") { it.split(",").take(17).joinToString(",") }
         download(1, "lauftakt_a.csv", own)
         val repository = repository()

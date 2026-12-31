@@ -27,12 +27,19 @@ data class AppState(
     val reportJob: ReportRunner.Job? = null,
     /** Wetter nach Kennung des Laufs. */
     val weather: Map<Long, Weather> = emptyMap(),
+    /** Ortsnamen nach Gegend, siehe PlaceStore. */
+    val places: Map<String, String> = emptyMap(),
     /** Eigene Bewertungen nach Kennung des Laufs. */
     val ratings: Map<Long, RunRating> = emptyMap(),
     val connectionTest: ConnectionTest? = null,
     /** Lauf, der im Verlauf erscheinen soll, etwa nach dem Tippen auf eine Benachrichtigung. */
     val openRun: Long? = null,
     val diagnostics: List<Pair<String, String>> = emptyList(),
+    /** Das Datenfeld sendet gerade, auch ohne laufenden Lauf. */
+    val receiving: Boolean = false,
+    val update: UpdateState = UpdateState(),
+    /** Echtzeit-Werte der Uhr selbst; leer = noch keine, null = keine direkte Verbindung. */
+    val realtime: List<Pair<String, String>>? = null,
     val lastCrash: String = "",
     val version: String = "",
 )
@@ -75,12 +82,24 @@ data class SettingsState(
     val reportServer: String = "",
     val reportKeySet: Boolean = false,
     val goal: String = "",
+    /** Läufe direkt per Bluetooth von der Uhr holen. */
+    val watchFetch: Boolean = false,
+    val watchFetchStatus: String = "",
+    val watchFetchBusy: Boolean = false,
+    /** Live-Daten direkt von der Uhr statt über Garmin Connect. */
+    val liveDirect: Boolean = false,
+    /** Weshalb das gerade nicht geht; sonst leer. */
+    val liveProblem: String = "",
     /** Wetter zu Läufen mit GPS abrufen. */
     val weather: Boolean = true,
+    /** Ort für den Namen der Läufe abrufen. */
+    val places: Boolean = true,
     /** Strecken auf einer Karte aus dem Internet zeigen. */
     val map: Boolean = true,
     /** Mit Schlüssel kommt die Karte von CARTO, sonst von OpenStreetMap. */
     val mapKeySet: Boolean = false,
+    /** Im dunklen Design auch die Karte abdunkeln. */
+    val darkMap: Boolean = false,
 )
 
 /** Alles, was die Oberfläche auslösen kann. */
@@ -93,8 +112,20 @@ interface AppActions {
     fun setSpeech(on: Boolean)
     fun setAutoStart(on: Boolean)
     fun openBatterySettings()
+    fun setWatchFetch(on: Boolean)
+    fun fetchFromWatch()
+    fun setLiveDirect(on: Boolean)
+    fun shareLiveProtocol()
+    fun setAutoUpdate(on: Boolean)
+    fun saveUpdateKey(key: String)
+    fun checkForUpdate()
+    fun installUpdate()
+    /** Die Messwerte sind gerade zu sehen; nur dann sendet die Uhr Echtzeit-Werte. */
+    fun watchValues(on: Boolean)
     fun setWeather(on: Boolean)
+    fun setPlaces(on: Boolean)
     fun setMap(on: Boolean)
+    fun setDarkMap(on: Boolean)
     /** Null, wenn die Kachel nicht verfügbar ist. */
     suspend fun mapTile(source: MapSource, tile: MapTile): ImageBitmap?
     /** Ein leerer Schlüssel entfernt den gespeicherten. */

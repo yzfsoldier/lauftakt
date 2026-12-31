@@ -3,12 +3,15 @@ package de.lauftakt.test
 import android.content.Context
 import android.os.PowerManager
 import android.os.SystemClock
+import de.lauftakt.test.place.PlaceStore
 import de.lauftakt.test.rating.RatingStore
 import de.lauftakt.test.report.ReportRunner
 import de.lauftakt.test.ui.AppState
 import de.lauftakt.test.ui.Phase
 import de.lauftakt.test.ui.RunState
 import de.lauftakt.test.ui.SettingsState
+import de.lauftakt.test.ui.UpdateState
+import de.lauftakt.test.update.Updater
 import de.lauftakt.test.weather.WeatherStore
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -34,16 +37,30 @@ internal class StateReader(private val context: Context, private val settings: S
                 reportServer = settings.reportServer(),
                 reportKeySet = settings.reportKey().isNotEmpty(),
                 goal = settings.goal(),
+                watchFetch = settings.watchFetch(),
+                watchFetchStatus = WatchFetcher.status,
+                watchFetchBusy = WatchFetcher.busy,
+                liveDirect = settings.liveDirect(),
+                liveProblem = WatchService.directProblem,
                 weather = settings.weather(),
+                places = settings.places(),
                 map = settings.map(),
+                darkMap = settings.darkMap(),
                 mapKeySet = settings.mapKey().isNotEmpty(),
+            ),
+            update = UpdateState(
+                keySet = settings.updateKey().isNotEmpty(), automatic = settings.autoUpdate(), status = Updater.status,
+                busy = Updater.busy, version = Updater.available?.name, notes = Updater.available?.notes.orEmpty(), ready = Updater.ready,
             ),
             storageError = WatchService.storageError,
             reports = ReportRunner.reports,
             reportJob = ReportRunner.job,
             weather = WeatherStore.weather,
+            places = PlaceStore.places,
             ratings = RatingStore.ratings,
             diagnostics = diagnostics(now),
+            receiving = WatchService.receiving(),
+            realtime = LiveLink.active?.let { realtime(it, now) },
             lastCrash = lastCrash,
             version = BuildConfig.VERSION_NAME,
         )
@@ -86,7 +103,7 @@ internal class StateReader(private val context: Context, private val settings: S
         val sample = WatchService.latest ?: return emptyList()
         val stats = WatchService.stats
         return listOf(
-            "Letzte Nachricht vor" to String.format(Locale.GERMANY, "%.1f s", (now - stats.lastArrivalMs) / 1000.0),
+            "Letzte Nachricht vor" to age(now - stats.lastArrivalMs),
             "Aktuelles Tempo der Uhr" to "${sample.pace()} min/km",
             "Puls" to (sample.heartRate().takeIf { it > 0 }?.let { "$it/min" } ?: "–"),
             "Schrittlänge" to (sample.stepLengthM().takeUnless { it.isNaN() }
@@ -100,6 +117,23 @@ internal class StateReader(private val context: Context, private val settings: S
             "Übersprungene Sekunden" to "${sample.skipped()}",
         ) + (sample.extras()?.let(::sensors) ?: emptyList())
     }
+
+    /** Was die Uhr von sich aus meldet, unabhängig vom Datenfeld. */
+    private fun realtime(link: LiveLink, now: Long): List<Pair<String, String>> {
+        if (link.valuesAt < 0) return emptyList()
+        val v = link.values
+        return listOf(
+            "Letzter Wert vor" to age(now - link.valuesAt),
+            "Puls" to (v.heartRate?.let { "$it/min" } ?: "–"),
+            "Ruhepuls" to (v.restingHeartRate?.let { "$it/min" } ?: "–"),
+            "Schritte heute" to (v.steps?.let { steps ->
+                String.format(Locale.GERMANY, "%,d", steps) + (v.stepGoal?.let { String.format(Locale.GERMANY, " von %,d", it) } ?: "")
+            } ?: "–"),
+            "Atemfrequenz" to (v.breaths?.let { "$it/min" } ?: "–"),
+        )
+    }
+
+    private fun age(ms: Long) = if (ms < 100_000) String.format(Locale.GERMANY, "%.1f s", ms / 1000.0) else "${ms / 60_000} min"
 
     /** Zeigt schon vor dem Lauf, welche Werte die Uhr liefert. */
     private fun sensors(extras: WatchSample.Extras) = listOf(

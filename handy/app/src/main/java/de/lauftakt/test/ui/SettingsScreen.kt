@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlin.math.roundToInt
 
 @Composable
@@ -44,6 +45,30 @@ fun SettingsScreen(state: AppState, actions: AppActions, modifier: Modifier = Mo
             if (settings.autoStart && settings.batteryRestricted) {
                 Label("Damit das zuverlässig klappt, stelle den Akkuverbrauch der App auf „Nicht eingeschränkt“.")
                 FilledTonalButton(actions::openBatterySettings) { Text("App-Einstellungen öffnen") }
+            }
+        }
+        Panel {
+            Text("Läufe von der Uhr", style = MaterialTheme.typography.titleMedium)
+            SwitchRow(
+                "Automatisch abrufen",
+                "Holt gespeicherte Läufe direkt per Bluetooth, auch solche ohne Handy. Ergänzt Laufwerte wie die Bodenkontaktzeit und schließt Lücken.",
+                settings.watchFetch, actions::setWatchFetch,
+            )
+            if (settings.watchFetch) {
+                Label(settings.watchFetchStatus)
+                FilledTonalButton(actions::fetchFromWatch, enabled = !settings.watchFetchBusy && state.run == null) { Text("Jetzt abrufen") }
+            }
+        }
+        Panel {
+            Text("Live-Daten", style = MaterialTheme.typography.titleMedium)
+            SwitchRow(
+                "Ohne Garmin Connect empfangen",
+                "Die App verbindet sich selbst mit der Uhr. Garmin Connect darf daneben weiterlaufen. Kommt nichts Lesbares an, wechselt sie zurück.",
+                settings.liveDirect, actions::setLiveDirect,
+            )
+            if (settings.liveDirect) {
+                if (settings.liveProblem.isNotEmpty()) Label("${settings.liveProblem}. Bis zum nächsten Start läuft es über Garmin Connect.")
+                FilledTonalButton(actions::shareLiveProtocol) { Text("Protokoll teilen") }
             }
         }
         Panel {
@@ -73,6 +98,15 @@ fun SettingsScreen(state: AppState, actions: AppActions, modifier: Modifier = Mo
                 settings.weather, actions::setWeather,
             )
         }
+        Panel {
+            Text("Namen der Läufe", style = MaterialTheme.typography.titleMedium)
+            SwitchRow(
+                "Ort im Namen abrufen",
+                "Fragt OpenStreetMap einmal je Gegend nach dem Ort. Der Startpunkt wird dafür auf etwa 1 km gerundet.",
+                settings.places, actions::setPlaces,
+            )
+            Label("Ortsnamen: © OpenStreetMap-Mitwirkende")
+        }
         MapSettings(settings, actions)
         ReportSettings(settings, state.connectionTest, actions)
         Panel {
@@ -85,24 +119,40 @@ fun SettingsScreen(state: AppState, actions: AppActions, modifier: Modifier = Mo
                 FilledTonalButton(actions::importRuns, Modifier.weight(1f)) { Text("Importieren") }
             }
         }
-        Connection(state)
+        Connection(state, actions)
+        UpdateSettings(state.update, state.run != null, actions)
         Label("Version ${state.version}", Modifier.padding(horizontal = 4.dp))
     }
 }
 
 @Composable
-private fun Connection(state: AppState) {
+private fun Connection(state: AppState, actions: AppActions) {
     var open by rememberSaveable { mutableStateOf(false) }
     Panel {
         Text("Verbindung zur Uhr", style = MaterialTheme.typography.titleMedium)
         Label(state.status)
-        if (state.diagnostics.isNotEmpty()) {
-            TextButton({ open = !open }) { Text(if (open) "Messwerte ausblenden" else "Messwerte anzeigen") }
-            if (open) {
-                state.diagnostics.forEach { (name, value) ->
-                    ValueRow(name, value)
-                }
+        TextButton({ open = !open }) { Text(if (open) "Messwerte ausblenden" else "Messwerte anzeigen") }
+        if (open) {
+            // Endet auch, wenn das Handy gesperrt oder die App verlassen wird.
+            LifecycleResumeEffect(Unit) {
+                actions.watchValues(true)
+                onPauseOrDispose { actions.watchValues(false) }
             }
+            Text("Direkt von der Uhr", style = MaterialTheme.typography.titleSmall)
+            val realtime = state.realtime
+            when {
+                realtime == null && !state.settings.liveDirect -> Label("Schalte dafür oben „Ohne Garmin Connect empfangen“ ein.")
+                realtime == null -> Label("Gerade keine direkte Verbindung zur Uhr.")
+                realtime.isEmpty() -> Label("Warte auf die ersten Werte …")
+                else -> realtime.forEach { (name, value) -> ValueRow(name, value) }
+            }
+            Text("Vom Datenfeld beim Laufen", style = MaterialTheme.typography.titleSmall)
+            if (!state.receiving) Label(when {
+                state.run != null -> "Gerade kommen keine Messwerte an."
+                !state.settings.autoStart -> "Vor einem Lauf kommen Messwerte nur an, wenn „Mit dem Lauf starten“ eingeschaltet ist."
+                else -> "Öffne auf der Uhr eine Laufaktivität mit dem Datenfeld. Starten musst du den Lauf dafür nicht."
+            })
+            state.diagnostics.forEach { (name, value) -> ValueRow(name, value) }
         }
     }
     if (state.lastCrash.isNotEmpty()) {

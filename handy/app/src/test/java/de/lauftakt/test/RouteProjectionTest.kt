@@ -49,4 +49,14 @@ class RouteProjectionTest {
         assertEquals(17, p.tiles().first().tile.zoom)
         assertEquals(450f, p.x(13.4), 0.5f)
     }
+
+    @Test fun coveredEdgesStayFree() {
+        val places = listOf(52.50 to 13.40, 52.52 to 13.41)
+        val p = RouteProjection(places, 1000f, 1500f, 50f, 2f, top = 300f, bottom = 100f)
+        assertEquals(1350f, p.y(52.50), 1f)
+        assertEquals(350f, p.y(52.52), 1f)
+        val tiles = p.tiles()
+        // Auch hinter den verdeckten Rändern liegt Karte.
+        assertTrue(tiles.minOf { it.top } <= 0 && tiles.maxOf { it.top } + p.tileSize >= 1500)
+    }
 }

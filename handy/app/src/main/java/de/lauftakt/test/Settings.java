@@ -63,6 +63,33 @@ final class Settings {
         prefs.edit().putBoolean("autostart", on).apply();
     }
 
+    /** Läufe nach dem Speichern direkt per Bluetooth von der Uhr holen. */
+    boolean watchFetch() {
+        return prefs.getBoolean("uhr_abruf", false);
+    }
+
+    /** Merkt sich beim ersten Einschalten den Zeitpunkt; Älteres bleibt auf der Uhr. */
+    void setWatchFetch(boolean on, long nowMs) {
+        SharedPreferences.Editor edit = prefs.edit().putBoolean("uhr_abruf", on);
+        if (on && watchFetchSince() == 0) {
+            edit.putLong("uhr_abruf_seit", nowMs);
+        }
+        edit.apply();
+    }
+
+    long watchFetchSince() {
+        return prefs.getLong("uhr_abruf_seit", 0);
+    }
+
+    /** Live-Daten direkt von der Uhr statt über Garmin Connect. */
+    boolean liveDirect() {
+        return prefs.getBoolean("live_direkt", false);
+    }
+
+    void setLiveDirect(boolean on) {
+        prefs.edit().putBoolean("live_direkt", on).apply();
+    }
+
     boolean weather() {
         return prefs.getBoolean("wetter", true);
     }
@@ -71,8 +98,25 @@ final class Settings {
         prefs.edit().putBoolean("wetter", on).apply();
     }
 
+    boolean places() {
+        return prefs.getBoolean("orte", true);
+    }
+
+    void setPlaces(boolean on) {
+        prefs.edit().putBoolean("orte", on).apply();
+    }
+
     boolean map() {
         return prefs.getBoolean("karte", true);
+    }
+
+    /** Dunkle Karte, wenn die App dunkel ist; sonst bleibt sie immer hell. */
+    boolean darkMap() {
+        return prefs.getBoolean("karte_dunkel", false);
+    }
+
+    void setDarkMap(boolean on) {
+        prefs.edit().putBoolean("karte_dunkel", on).apply();
     }
 
     void setMap(boolean on) {
@@ -86,6 +130,23 @@ final class Settings {
 
     void setMapKey(String key) {
         prefs.edit().putString("karte_schluessel", key).apply();
+    }
+
+    /** Schlüssel zum Lesen der Veröffentlichungen auf GitHub. */
+    String updateKey() {
+        return prefs.getString("update_schluessel", "");
+    }
+
+    void setUpdateKey(String key) {
+        prefs.edit().putString("update_schluessel", key).apply();
+    }
+
+    boolean autoUpdate() {
+        return prefs.getBoolean("update_automatisch", true);
+    }
+
+    void setAutoUpdate(boolean on) {
+        prefs.edit().putBoolean("update_automatisch", on).apply();
     }
 
     /** Adresse des Servers für KI-Berichte, leer wenn nicht eingerichtet. */

@@ -35,6 +35,44 @@ class GarminRunTest {
         assertEquals(333.0, run.bestTimes.getValue(1000).toDouble(), 2.0)
     }
 
+    @Test fun runningFormIsRead() {
+        val run = record(fit(form = true))
+        assertEquals(272, run.contactMs!!)
+        assertEquals(9.3f, run.oscillationCm!!, 0.01f)
+        assertEquals(1.09f, run.stepM!!, 0.001f)
+        assertEquals(260f, run.points.first().contactMs!!, 1f)
+        assertNull(record(fit()).contactMs)
+    }
+
+    /** Aufzeichnung der App aus dem Garmin-Lauf, ohne Laufwerte und ohne die Zeilen in [missing]. */
+    private fun recording(missing: IntRange): List<String> =
+        GarminRun.read(fit()).toCsv().trim().lines().map { it.split(',').dropLast(3).joinToString(",") }
+            .filterIndexed { i, _ -> i - 1 !in missing }
+
+    @Test fun gapsAreFilledWithoutChangingTheRun() {
+        val garmin = GarminRun.read(fit(form = true))
+        val csv = recording(200..259)
+        val before = RunParser.parse(csv.asSequence())!!
+        val filled = garmin.complete(csv)!!
+        val after = RunParser.parse(filled.lineSequence())!!
+        assertEquals(listOf(before.id, before.distanceM, before.durationMs, 0), listOf(after.id, after.distanceM, after.durationMs, after.pauses))
+        assertEquals(csv.size + 60 - 2, filled.trim().lines().size) // je 1 s Abstand zu den Nachbarn
+        assertTrue(after.points.size > before.points.size)
+        assertEquals(272, after.contactMs!!)
+        assertNull("Beim zweiten Mal gibt es nichts mehr zu tun", garmin.complete(filled.trim().lines()))
+    }
+
+    @Test fun missingEndIsAdded() {
+        val garmin = GarminRun.read(fit(form = true))
+        val csv = recording(400..700)
+        assertEquals(1197, RunParser.parse(csv.asSequence())!!.distanceM)
+        val after = RunParser.parse(garmin.complete(csv)!!.lineSequence())!!
+        assertEquals(1800, after.distanceM)
+        assertEquals(600_000, after.durationMs)
+        assertEquals(START_MS, after.id)
+        assertEquals(12, after.ascentM)
+    }
+
     @Test fun pauseIsNotRunningTime() {
         val run = record(fit(pauseAt = 300, pause = 60))
         assertEquals(600_000, run.durationMs)
@@ -89,7 +127,7 @@ class GarminRunTest {
         /** Zehn Minuten mit 3 m/s nach Norden, eine Messung je Sekunde. */
         fun fit(
             sport: Int = 1, firstRecord: Int = 0, pauseAt: Int? = null, pause: Int = 0,
-            order: ByteOrder = ByteOrder.LITTLE_ENDIAN, developer: Boolean = false,
+            order: ByteOrder = ByteOrder.LITTLE_ENDIAN, developer: Boolean = false, form: Boolean = false,
         ): ByteArray {
             val out = ByteArrayOutputStream()
             fun write(size: Int, fill: ByteBuffer.() -> Unit) = out.write(ByteBuffer.allocate(size).order(order).apply(fill).array())
@@ -107,16 +145,18 @@ class GarminRunTest {
             define(
                 1, 20, developer, Triple(253, 4, 0x86), Triple(0, 4, 0x85), Triple(1, 4, 0x85), Triple(78, 4, 0x86), Triple(3, 1, 2),
                 Triple(4, 1, 2), Triple(53, 1, 2), Triple(5, 4, 0x86), Triple(73, 4, 0x86), Triple(7, 2, 0x84),
+                *(if (form) arrayOf(Triple(41, 2, 0x84), Triple(39, 2, 0x84), Triple(85, 2, 0x84)) else emptyArray()),
             )
             define(2, 18, false, Triple(253, 4, 0x86), Triple(5, 1, 0), Triple(11, 2, 0x84), Triple(22, 2, 0x84), Triple(23, 2, 0x84), Triple(24, 1, 2))
             fun event(second: Int, kind: Int) = write(7) { put(0).putInt((start + second).toInt()).put(0).put(kind.toByte()) }
             event(0, 0)
             for (s in firstRecord..600) {
                 val time = s + if (pauseAt != null && s > pauseAt) pause else 0
-                write(30 + if (developer) 3 else 0) {
+                write(30 + (if (form) 6 else 0) + if (developer) 3 else 0) {
                     put(1).putInt((start + time).toInt())
                     putInt(((52.5 + s * 3 / 111_320.0) * 2147483648.0 / 180).toInt()).putInt((13.4 * 2147483648.0 / 180).toInt())
                     putInt((100 + 500) * 5).put(150.toByte()).put(82).put(64).putInt(s * 300).putInt(3000).putShort(0xFFFF.toShort())
+                    if (form) putShort((2600 + s / 5 * 2).toShort()).putShort(930).putShort(10_900)
                     if (developer) put(1).put(2).put(3)
                 }
                 if (s == pauseAt) {

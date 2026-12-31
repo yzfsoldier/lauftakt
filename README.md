@@ -75,7 +75,8 @@ startet. Danach geht sie zurück in Bereitschaft.
 ## Verlauf (ab 0.9)
 
 Der Verlauf zeigt alle Aufzeichnungen ab 200 m (kürzere über „Anzeigen“ am Ende der Liste) mit Distanz, Laufzeit ohne Pausen, Tempo,
-Diagramm, Zieltreue und Kilometerzeiten.
+Diagramm, Zieltreue und Kilometerzeiten. Ab 0.30 zeigen die Diagramme eines Laufs den Durchschnitt gestrichelt.
+Ab 0.31 liegt hinter Puls, Tempo und Laufwerten das Höhenprofil; Antippen zeigt auch die Steigung (über etwa 100 m gemittelt, `history/Slope.kt`).
 
 Ab 0.10 liegen die Läufe nur noch im privaten Speicher der App (`files/laeufe`, eine CSV je
 Lauf). Aufzeichnungen älterer Versionen unter `Download/Lauftakt` werden einmal übernommen,
@@ -95,8 +96,13 @@ Datensicherung und gehen an KI-Berichte. Der CSV-Export eines einzelnen Laufs en
 
 ## Karte (ab 0.19)
 
+Ab 0.27 liegt die Karte beim Öffnen eines Laufs fest im Hintergrund, die übrigen Elemente gleiten beim
+Scrollen darüber. Die Strecke läuft beim Öffnen einmal ab, 2 bis 4 Sekunden lang und im Verhältnis zum
+echten Tempo. Ist die Karte ausgeschaltet, erscheint stattdessen der Umriss weiter unten.
+
 Läufe mit GPS erscheinen auf einer Karte aus Kacheln von
-[OpenStreetMap](https://www.openstreetmap.org/copyright), im dunklen Design abgedunkelt.
+[OpenStreetMap](https://www.openstreetmap.org/copyright), ab 0.30 immer hell (abdunkeln im dunklen Design:
+„Einstellungen“ → „Karte“).
 Mit einem [Schlüssel von CARTO](https://carto.com/basemaps/apikey) (ab 0.20, für private Nutzung
 kostenlos) kommen stattdessen die ruhigeren Stile Voyager (hell) und Dark Matter (dunkel).
 
@@ -136,6 +142,14 @@ dazu Rekorde. Aufzeichnungen unter 200 m zählen nicht.
 
 ## Messwerte der Uhr (ab Handy-App 0.12 und Datenfeld 0.3)
 
+Unter „Einstellungen“ → „Verbindung zur Uhr“ → „Messwerte anzeigen“ gibt es ab 0.25 zwei Gruppen:
+
+- **Direkt von der Uhr:** Puls, Ruhepuls, Schritte und Atemfrequenz aus den Echtzeit-Diensten der Uhr,
+  auch vom Zifferblatt aus und ohne Datenfeld. Braucht „Ohne Garmin Connect empfangen“. Die App
+  abonniert sie nur, solange die Anzeige offen ist, um den Akku der Uhr zu schonen.
+- **Vom Datenfeld:** Tempo, GPS, Höhe usw., sobald auf der Uhr eine Laufaktivität mit dem Datenfeld
+  geöffnet ist. Der Lauf muss nicht gestartet sein, „Mit dem Lauf starten“ aber eingeschaltet.
+
 Neben Tempo, Schrittfrequenz und Distanz sendet die Uhr Puls, Laufzeit, Höhe, Anstieg,
 Abstieg, GPS-Position und -Genauigkeit, Kalorien, Laufleistung und Training Effect. Was sie
 gerade nicht liefert, bleibt in der CSV leer. Beim Laufen erscheint nur der Puls, alles
@@ -145,7 +159,7 @@ andere im Verlauf; aktuelle Werte stehen unter „Einstellungen“ → „Verbin
   die Uhr. Ab dieser Version (Protokoll 3) werden neue Felder nur noch hinten angehängt und
   unbekannte ignoriert, danach ist die Reihenfolge egal.
 - Exportierte CSV-Dateien und Sicherungen enthalten die Positionen, also auch den Startpunkt.
-- Bodenkontaktzeit und andere Running Dynamics gibt Garmin Datenfeldern nicht frei.
+- Bodenkontaktzeit und andere Running Dynamics gibt Garmin Datenfeldern nicht frei. Sie kommen aus der FIT-Datei.
 
 ## Wetter (ab 0.15)
 
@@ -158,7 +172,20 @@ Zu Läufen mit GPS holt die App beim Öffnen des Verlaufs das Wetter zur Mitte d
   Strecke, ab 8 km/h Wind. Die Werte gelten für freies Gelände.
 - Ohne Internet folgt der Abruf beim nächsten Öffnen. Nach einem Import holt die App das
   Wetter neu, für ältere Läufe aus dem Archiv.
+- Ab 0.29 erscheint es als Symbol im Verlauf und auf der Seite des Laufs. Ob Sonne oder Mond, folgt aus dem
+  Sonnenstand (`weather/Daylight.kt`).
 - Gespeichert wird es neben dem Lauf (`wetter_<id>.json`) und an KI-Berichte weitergegeben.
+
+## Namen der Läufe (ab 0.28)
+
+Jeder Lauf heißt nach Tageszeit und Startort, etwa „Mittagslauf in Bottrop“, ohne GPS nur nach der
+Tageszeit (Morgen ab 5, Vormittag ab 10, Mittag ab 12, Nachmittag ab 14, Abend ab 18, Nacht ab 22 Uhr).
+
+- Den Ort liefert [Nominatim](https://nominatim.org) von OpenStreetMap (ODbL). Gesendet wird nur der auf
+  0,01 Grad (etwa 1 km) gerundete Start; direkt an einer Ortsgrenze kann der Nachbarort erscheinen.
+- Je Gegend genügt eine Anfrage, das Ergebnis steht in `orte.json`. Die
+  [Nutzungsregeln](https://operations.osmfoundation.org/policies/nominatim/) erlauben höchstens eine Anfrage
+  pro Sekunde und nur wenige Nutzer. Abschaltbar unter „Einstellungen“ → „Namen der Läufe“.
 
 ## KI-Berichte (ab 0.13)
 
@@ -203,3 +230,61 @@ Außerhalb dieses Ordners liegen:
 - `~/.Garmin/lauftakt_developer_key.der` – Signaturschlüssel für das Datenfeld (sichern!)
 - `~/.android/debug.keystore` – Signaturschlüssel der Handy-App
 - `~/.local/share/lauftakt-tools`, `~/Android/Sdk`, `~/.Garmin/ConnectIQ` – Werkzeuge
+
+## Läufe direkt von der Uhr (ab 0.23)
+
+Unter „Einstellungen“ → „Läufe von der Uhr“ einschalten und „Geräte in der Nähe“ erlauben. Danach
+holt die App gespeicherte Läufe selbst per Bluetooth, ohne Garmin Connect und ohne Internet:
+
+- 15 s nachdem ein Lauf auf der Uhr gespeichert wurde, bei Misserfolg erneut nach 1, 5 und 15 Minuten,
+- wenn die Uhr wieder in Reichweite kommt oder die App geöffnet wird (höchstens alle 30 Minuten),
+- von Hand mit „Jetzt abrufen“.
+
+Geholt werden Läufe ab dem ersten Einschalten und solche, zu denen schon eine Aufzeichnung vorliegt.
+Diese wird ergänzt: Bodenkontaktzeit, vertikale Bewegung, Schrittlänge, fehlende Messwerte und Zeilen,
+die durch Verbindungsabbrüche fehlen. Vorhandene Werte bleiben, wie sie sind. Andere Sportarten werden
+übersprungen. `von_der_uhr.txt` merkt sich Geholtes, gelöschte Läufe kommen also nicht zurück.
+
+- `watch/` enthält das Protokoll, `WatchFetcher.kt` Auswahl und Import, `WatchService` den Zeitplan.
+- Garmin dokumentiert das Protokoll nicht offiziell; es kann sich mit jedem Update der Uhr ändern.
+  Grundlage ist die [Beschreibung von Gadgetbridge](https://gadgetbridge.org/internals/specifics/garmin-protocol/),
+  der Code ist selbst geschrieben. Geprüft am 30.12.2026 mit Forerunner 570, Software 19.28.
+- `WatchSession` lässt nur lesende Befehle zu: nichts löschen, archivieren oder als übertragen markieren.
+
+## Live-Daten ohne Garmin Connect (ab 0.24)
+
+Unter „Einstellungen“ → „Live-Daten“ einschalten. Die App hält dann selbst die Verbindung zur Uhr und
+nimmt die Nachrichten des Datenfelds an. Das Datenfeld (0.3) bleibt dasselbe.
+
+Android gibt die Pakete der Uhr an alle verbundenen Apps weiter, und die Forerunner 570 (Software 19.28)
+schickt sie unverschlüsselt. Deshalb (am 30.12.2026 auf der Uhr bestätigt):
+
+- Antwortet Garmin Connect der Uhr, hört Lauftakt nur mit und stört nicht.
+- Bleibt die Uhr 1 s ohne Antwort, etwa weil Garmin Connect die Berechtigung „Geräte in der Nähe“
+  fehlt, antwortet Lauftakt selbst.
+- Ist trotzdem nichts lesbar, fehlt die Erlaubnis oder unterstützt die Uhr den Weg nicht, nimmt die App
+  bis zum nächsten Start von selbst wieder den Weg über Garmin Connect.
+- Das Protokoll hält auch fest, ob die Uhr Tempo und Schrittfrequenz über den genormten
+  Laufsensor-Dienst (0x1814) sendet. Am 30.12.2026 war er vorhanden, sendete aber nichts.
+- `LiveLink.kt` hält die Verbindung, `watch/AppReceiver.kt` nimmt Nachrichten an, `watch/WatchValues.kt`
+  entschlüsselt und liest sie. Während eines Dateiabrufs pausiert die Live-Verbindung
+  kurz; solange das Datenfeld sendet, wartet der Abruf.
+- „Protokoll teilen“ hilft bei der Fehlersuche; es enthält keine Messwerte oder Positionen.
+- Dass sich das Datenfeld selbst mit dem Handy verbindet, scheidet aus: Laut
+  [Garmin-Forum](https://forums.garmin.com/developer/connect-iq/f/discussion/447091/) kommt diese
+  Verbindung nicht zustande, solange Garmin Connect mit der Uhr verbunden ist.
+
+## Updates ohne Store (ab 0.26)
+
+Neue Versionen liegen als Release im privaten Repository. Die App sucht beim Öffnen danach (höchstens
+alle 6 Stunden), lädt sie im WLAN, prüft die Prüfsumme und installiert sie 3 Minuten nach dem Verlassen
+der App, nie während eines Laufs, eines Abrufs oder eines KI-Berichts. Das erste Update bestätigt man
+von Hand; danach verzichtet Android ab Version 12 in der Regel auf die Rückfrage.
+
+**Einrichten:** Auf GitHub unter „Settings“ → „Developer settings“ → „Fine-grained tokens“ einen
+Schlüssel erstellen, nur für dieses Repository und nur mit „Contents: Read-only“. In der App unter
+„Einstellungen“ → „Updates“ eintragen.
+
+**Veröffentlichen:** `versionCode` und `versionName` erhöhen, committen, hochladen, dann
+`handy/veroeffentlichen.sh ["Was ist neu"]`. Das Skript baut, testet und prüft die Signatur gegen
+`handy/signatur.sha256`. Geht `~/.android/debug.keystore` verloren, sind keine Updates mehr möglich.
