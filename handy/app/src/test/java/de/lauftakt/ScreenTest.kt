@@ -610,6 +610,33 @@ class ScreenTest {
         compose.onNodeWithText("Wetter").assertDoesNotExist()
     }
 
+    @Test @Config(qualifiers = "w360dp-h1000dp-xhdpi") fun historyCanBeSearchedAndFiltered() {
+        val runs = RunSamples.runs()
+        show(idle.copy(history = runs, ratings = mapOf(runs[1].id to RunRating(5, Feeling.GOOD, "Gegenwind am Kanal"))), dark = false)
+        compose.onNodeWithText("Verlauf").performClick()
+        fun count(text: String) = compose.onNodeWithText(text, substring = true).assertIsDisplayed()
+        count("5 Läufe, zusammen")
+        compose.onNodeWithText("Zurücksetzen").assertDoesNotExist()
+        compose.onNodeWithText("Suche").performTextReplacement("kanal dezember")
+        count("1 Lauf von 5, zusammen")
+        save("verlauf-suche")
+        // Bleibt, wenn man einen Lauf öffnet und zurückkehrt.
+        compose.onNodeWithText("6,00 km").performClick()
+        compose.onNodeWithContentDescription("Zurück zum Verlauf").performClick()
+        count("1 Lauf von 5, zusammen")
+        compose.onNodeWithText("kanal dezember").performTextReplacement("xyz")
+        compose.onNodeWithText("Kein Lauf passt zu dieser Auswahl.").assertIsDisplayed()
+        compose.onNodeWithText("Zurücksetzen").performClick()
+        compose.onNodeWithText("Länge ▾").performClick()
+        compose.onNodeWithText("unter 5 km").performClick()
+        count("1 Lauf von 5, zusammen")
+        compose.onNodeWithText("unter 5 km ▾").performClick()
+        compose.onNodeWithText("Alle").performClick()
+        compose.onNodeWithText("Jahr ▾").performClick()
+        compose.onNodeWithText("2026").performClick()
+        count("5 Läufe von 5, zusammen")
+    }
+
     @Test fun pullingTheHistoryDownSyncs() {
         val server = ServerState("lauf.example.de", "anna", confirmed = true, twoWay = true, status = "Zuletzt um 14:58: 1 Lauf geholt")
         var state by mutableStateOf(idle.copy(history = listOf(reportRun)))

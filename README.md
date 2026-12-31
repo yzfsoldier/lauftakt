@@ -81,6 +81,8 @@ startet. Danach geht sie zurück in Bereitschaft.
 Der Verlauf zeigt alle Aufzeichnungen ab 200 m (kürzere über „Anzeigen“ am Ende der Liste) mit Distanz, Laufzeit ohne Pausen, Tempo,
 Diagramm, Zieltreue und Kilometerzeiten. Ab 0.30 zeigen die Diagramme eines Laufs den Durchschnitt gestrichelt.
 Ab 0.31 liegt hinter Puls, Tempo und Laufwerten das Höhenprofil; Antippen zeigt auch die Steigung (über etwa 100 m gemittelt, `history/Slope.kt`).
+Ab 0.38 lässt er sich wie im Web durchsuchen und nach Jahr und Länge filtern. Die Regeln stehen in `history/RunFilter.kt` und fürs
+Web in `web/src/filter.svelte.ts`; Änderungen gehören in beide.
 
 Ab 0.10 liegen die Läufe nur noch im privaten Speicher der App (`files/laeufe`, eine CSV je
 Lauf). Aufzeichnungen älterer Versionen unter `Download/Lauftakt` werden einmal übernommen,
@@ -344,7 +346,7 @@ stattdessen `OIDC_NEUE_KONTEN`.
 
 **Suchen, exportieren, Konto** (ab Server 0.7):
 
-- Die Suche im Verlauf findet Name, Ort, Datum, Wetter und Notizen; alle Wörter müssen vorkommen. Dazu gibt es Filter nach Jahr und Länge.
+- Die Suche im Verlauf (in der App ab 0.38) findet Name, Ort, Datum, Wetter und Notizen; alle Wörter müssen vorkommen. Dazu gibt es Filter nach Jahr und Länge.
 - „Alle exportieren“ liefert ein ZIP wie die Datensicherung der App, mit Aufzeichnungen und Bewertungen, aber ohne KI-Berichte. App und
   Web können es importieren. Einen einzelnen Lauf gibt es als CSV unten auf seiner Seite.
 - Unter „Konto“ lassen sich die Zeitzone ändern und das eigene Konto samt allen Läufen löschen. Der letzte Admin kann sein Konto nicht

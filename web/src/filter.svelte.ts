@@ -1,7 +1,7 @@
 import type { RunRow } from './api'
 import { dateTime, month } from './format'
 
-/** Auswahl im Verlauf. Bleibt erhalten, wenn man einen Lauf öffnet und zurückkehrt. */
+/** Auswahl im Verlauf, mit denselben Regeln wie in der App (RunFilter.kt in handy/kern). Bleibt erhalten, wenn man einen Lauf öffnet und zurückkehrt. */
 export const filter = $state({ text: '', year: '', length: '' })
 
 export function resetFilter() {

@@ -59,6 +59,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import de.lauftakt.R
+import de.lauftakt.history.RunFilter
 import de.lauftakt.history.RunRecord
 import androidx.compose.ui.graphics.ImageBitmap
 import de.lauftakt.map.MapSource
@@ -81,6 +82,7 @@ fun HistoryScreen(state: AppState, actions: AppActions, modifier: Modifier = Mod
     var selected by rememberSaveable { mutableStateOf<Long?>(null) }
     // Gilt bewusst nur, bis der Nutzer den Verlauf verlässt.
     var showShort by remember { mutableStateOf(false) }
+    var filter by rememberSaveable(stateSaver = FilterSaver) { mutableStateOf(RunFilter()) }
     // Beim Öffnen und sobald eine Aufzeichnung beginnt oder endet.
     LaunchedEffect(state.run == null) { actions.loadHistory() }
     LaunchedEffect(state.openRun) {
@@ -103,8 +105,8 @@ fun HistoryScreen(state: AppState, actions: AppActions, modifier: Modifier = Mod
     } else {
         // Vor der Zustimmung zum Abgleich gibt es nichts zu tun.
         if (state.server.confirmed) PullToSync(state.server, actions::syncRuns, modifier.statusBarsPadding()) { status ->
-            RunList(state, status, showShort, { showShort = !showShort }, { selected = it }, Modifier)
-        } else RunList(state, "", showShort, { showShort = !showShort }, { selected = it }, modifier.statusBarsPadding())
+            RunList(state, status, showShort, { showShort = !showShort }, filter, { filter = it }, { selected = it }, Modifier)
+        } else RunList(state, "", showShort, { showShort = !showShort }, filter, { filter = it }, { selected = it }, modifier.statusBarsPadding())
     }
 }
 
@@ -134,11 +136,18 @@ private fun PullToSync(server: ServerState, onSync: () -> Unit, modifier: Modifi
 
 @Composable
 private fun RunList(
-    state: AppState, /** Ergebnis des Abgleichs, leer ohne. */ status: String, showShort: Boolean, onToggleShort: () -> Unit, onOpen: (Long) -> Unit, modifier: Modifier,
+    state: AppState, /** Ergebnis des Abgleichs, leer ohne. */ status: String, showShort: Boolean, onToggleShort: () -> Unit,
+    filter: RunFilter, onFilter: (RunFilter) -> Unit, onOpen: (Long) -> Unit, modifier: Modifier,
 ) {
     val history = state.history
     val short = history.orEmpty().count { it.distanceM < MIN_DISTANCE_M }
-    val runs = history.orEmpty().filter { showShort || it.distanceM >= MIN_DISTANCE_M }
+    val zone = ZoneId.systemDefault()
+    val all = remember(history, showShort) { history.orEmpty().filter { showShort || it.distanceM >= MIN_DISTANCE_M } }
+    val years = remember(all, filter.year) { (all.map { RunFilter.year(it, zone) } + listOfNotNull(filter.year)).distinct().sortedDescending() }
+    val runs = remember(all, filter, state.places, state.weather, state.ratings) {
+        if (!filter.active) all
+        else all.filter { filter.matches(it, RunName.of(it, state.places, zone), state.weather[it.id]?.description, state.ratings[it.id]?.note, zone) }
+    }
     LazyColumn(
         modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -146,14 +155,16 @@ private fun RunList(
         item {
             Column(Modifier.padding(horizontal = 4.dp)) {
                 Text("Verlauf", style = MaterialTheme.typography.headlineSmall)
-                if (runs.isNotEmpty()) {
-                    val count = if (runs.size == 1) "1 Lauf" else "${runs.size} Läufe"
+                if (all.isNotEmpty()) {
+                    val count = (if (runs.size == 1) "1 Lauf" else "${runs.size} Läufe") + if (filter.active) " von ${all.size}" else ""
                     Label("$count, zusammen ${formatKm(runs.sumOf { it.distanceM })} km")
                 }
                 if (status.isNotEmpty()) Label(status)
             }
         }
-        if (runs.isEmpty()) {
+        if (all.isNotEmpty()) item(key = "filter") { HistoryFilter(filter, years, onFilter) }
+        if (all.isNotEmpty() && runs.isEmpty()) item { Panel { Text("Kein Lauf passt zu dieser Auswahl.") } }
+        if (all.isEmpty()) {
             item {
                 Panel {
                     if (history == null) Label("Läufe werden geladen …")
