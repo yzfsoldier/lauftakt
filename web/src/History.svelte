@@ -4,6 +4,7 @@
   import { dateTime, duration, km, month, pace } from './format'
   import { follow } from './router.svelte'
   import type { Load } from './session'
+  import WeatherIcon from './WeatherIcon.svelte'
 
   let { timezone, load }: { timezone: string; load: Load } = $props()
   /** Kürzere Aufzeichnungen sind meist Tests, wie in der App. */
@@ -92,7 +93,10 @@
         {#each list as run (run.id)}
           <li>
             <a href="/laeufe/{run.id}" onclick={follow}>
-              <span class="name"><b>{run.name}</b> <span class="soft">{dateTime(run.id, timezone)}{run.symbol ? ` · ${run.symbol}` : ''}</span></span>
+              <span class="name"><b>{run.name}</b> <span class="soft info">
+                {dateTime(run.id, timezone)}{run.symbol ? ` · ${run.symbol}` : ''}
+                {#if run.weather}<span class="weather"><WeatherIcon weather={run.weather} size={20} /> {Math.round(run.weather.temperature)} °C</span>{/if}
+              </span></span>
               <span class="distance">{km(run.distanceM)} km</span>
               <span class="soft time">{duration(run.durationMs)}</span>
               <span class="soft pace">{pace(run.pace)} min/km</span>
@@ -107,6 +111,9 @@
       <span>{short === 1 ? '1 Aufzeichnung' : `${short} Aufzeichnungen`} unter {MIN_DISTANCE_M} m{showShort ? '' : ' ausgeblendet'}</span>
       <button onclick={() => (showShort = !showShort)}>{showShort ? 'Ausblenden' : 'Anzeigen'}</button>
     </p>
+  {/if}
+  {#if shown.some((r) => r.name.includes(' in '))}
+    <p class="soft">Ortsnamen: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap-Mitwirkende</a></p>
   {/if}
   {#if runs}<a class="trash" href="/papierkorb" onclick={follow}>Papierkorb</a>{/if}
 </main>
@@ -124,6 +131,8 @@
   li a:hover { background: var(--field); }
   li a:focus-visible { outline-offset: -3px; }
   .name { display: grid; grid-row: span 2; }
+  .info { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; }
+  .weather { display: inline-flex; align-items: center; gap: 5px; }
   .distance { font-size: 22px; font-weight: 600; text-align: right; }
   .time { display: none; }
   .pace { text-align: right; }

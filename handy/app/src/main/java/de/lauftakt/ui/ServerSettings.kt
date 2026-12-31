@@ -42,7 +42,7 @@ fun ServerSettings(server: ServerState, actions: AppActions) {
             else -> {
                 Label("Angemeldet als ${server.user} bei ${server.address}")
                 Label(
-                    if (server.twoWay) "Läufe und Bewertungen gleichen sich von selbst ab. Gelöschte Läufe liegen 30 Tage im Papierkorb auf dem Server."
+                    if (server.twoWay) "Läufe, Bewertungen, Berichte und Trainingseinstellungen gleichen sich von selbst ab. Gelöschte Läufe liegen 30 Tage im Papierkorb auf dem Server."
                     else "Bisher lädt die App nur hoch. Neu ist der Abgleich in beide Richtungen: Dann kommen auch Läufe vom Server auf das Handy, und Löschen gilt auf beiden Seiten.",
                 )
                 if (server.status.isNotEmpty()) Label(server.status)

@@ -1,7 +1,6 @@
 package de.lauftakt
 
 import de.lauftakt.history.RunParser
-import de.lauftakt.report.ReportClient
 import de.lauftakt.report.ReportException
 import de.lauftakt.report.ReportRequest
 import de.lauftakt.report.RunReport
@@ -64,13 +63,6 @@ class ReportTest {
         assertEquals("json_schema", sent.getJSONObject("response_format").getString("type"))
     }
 
-    @Test fun connectionTestAlsoChecksAccessToModel() {
-        val client = server.client(server.answer("OK"), 401 to "")
-        assertEquals("test-modell", client.test())
-        // Die Modellliste klappt hier auch ohne gültigen Schlüssel.
-        assertTrue(assertThrows(ReportException::class.java) { client.test() }.message!!.contains("API-Schlüssel"))
-    }
-
     @Test fun failuresAreExplained() {
         val failed = 502 to """{"error":{"code":"structured_output_failed"}}"""
         val client = server.client(failed, failed, 504 to "", 401 to "", 302 to "")
@@ -81,15 +73,6 @@ class ReportTest {
         assertTrue(message().contains("kein passender Server"))
         server.close()
         assertTrue(message().contains("nicht erreichbar"))
-    }
-
-    @Test fun addressIsCompletedAndMustBeHttps() {
-        assertEquals("https://llm.example/v1", ReportClient.normalizeAddress(" llm.example/ "))
-        assertEquals("https://llm.example:8443/api/v1", ReportClient.normalizeAddress("https://llm.example:8443/api/v1/"))
-        assertEquals("", ReportClient.normalizeAddress("  "))
-        for (bad in listOf("http://llm.example", "https://", "https://a:b@llm.example", "zwei worte", "ftp://x.example")) {
-            assertNull(bad, ReportClient.normalizeAddress(bad))
-        }
     }
 
     @Test fun structuredAnswerIsReadAndStored() {

@@ -33,6 +33,7 @@ input {
   width: 100%; min-height: 48px; padding: 0 14px; border: 1px solid transparent; border-radius: 12px;
   background: var(--field); color: inherit; font: inherit;
 }
+textarea { width: 100%; padding: 12px 14px; border: 1px solid transparent; border-radius: 12px; background: var(--field); color: inherit; font: inherit; resize: vertical; }
 button {
   flex: none;
   min-height: 44px; padding: 0 20px; border: 0; border-radius: 22px; background: var(--field); color: var(--ink);

@@ -2,6 +2,7 @@
   import { api, type Device, type OwnLogin, type User } from './api'
   import { follow } from './router.svelte'
   import type { Load } from './session'
+  import Training from './Training.svelte'
 
   let { user, version, oidc, passwordLogin, mail, onleave, load: request }: {
     user: User; version: string; oidc: string | null; passwordLogin: boolean; mail: boolean; onleave: () => void; load: Load
@@ -104,6 +105,7 @@
       <a class="button" href="/verwaltung" onclick={follow}>Öffnen</a>
     </section>
   {/if}
+  <Training load={request} />
   <section class="panel">
     <h2>Angemeldete Geräte</h2>
     {#if error}<p class="error" role="alert">{error}</p>{/if}

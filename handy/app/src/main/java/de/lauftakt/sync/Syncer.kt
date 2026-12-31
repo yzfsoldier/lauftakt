@@ -4,37 +4,52 @@ import android.util.Log
 import de.lauftakt.history.RunRepository
 import de.lauftakt.rating.RatingStore
 import de.lauftakt.rating.RunRating
+import de.lauftakt.place.PlaceStore
+import de.lauftakt.report.ReportException
+import de.lauftakt.report.ReportRunner
+import de.lauftakt.report.RunReport
+import de.lauftakt.weather.WeatherStore
 import de.lauftakt.sync.ServerException.Problem
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
 
+/** Einstellungen, die auf allen Geräten gleich sein sollen; Namen aus [Training]. */
+interface SettingsStore {
+    fun read(): Map<String, SharedSetting>
+    /** False, wenn sie gerade nicht übernommen werden kann. */
+    fun take(name: String, setting: SharedSetting): Boolean
+}
+
 /** Gleicht die Läufe des Handys mit dem Server ab. Blockiert. */
 class Syncer(
     private val client: ServerClient, private val runs: RunRepository, private val directory: File, private val memory: SyncMemory,
     /** Entfernt einen Lauf samt allem, was die App dazu gespeichert hat. */ private val remove: (Long) -> Unit,
+    private val settings: SettingsStore,
+    /** Erhält bei jedem Vergleich, was der Server der App anbietet. */ private val seen: (RemoteState) -> Unit,
     private val loggedOut: () -> Unit,
 ) {
     /** Zahl der betroffenen Läufe; [reason] erklärt die letzte Ablehnung. */
     data class Result(
         val added: Int = 0, val updated: Int = 0, val deletedThere: Int = 0, val fetched: Int = 0, val updatedHere: Int = 0, val deletedHere: Int = 0,
         val rejected: Int = 0, val reason: String = "",
+        /** Berichte in beiden Richtungen */ val reports: Int = 0, /** Berichte, Wetter, Orte oder Einstellungen kamen vom Server. */ val extras: Boolean = false,
     ) {
-        val changedPhone get() = fetched + updatedHere + deletedHere > 0
+        val changedPhone get() = fetched + updatedHere + deletedHere > 0 || extras
     }
 
     /** Was zu tun wäre und wie viele Läufe auf dem Server liegen. Verlangt einen Server, der beide Richtungen kann. */
     fun plan(recording: String?): Pair<List<Task>, Int> = guarded {
-        val remote = client.state()
+        val remote = state()
         if (remote.deleted == null) throw ServerException("Für den Abgleich braucht der Server Version 0.5. Bitte aktualisiere ihn.", Problem.UNSUITABLE)
         SyncPlan.of(local(recording), remote, memory.all()) to remote.runs.size
     }
 
     /** Ohne [twoWay] lädt er nur hoch und ändert auf dem Handy nichts. */
-    fun sync(recording: String?, rejected: MutableSet<String>, twoWay: Boolean, progress: (Int, Int) -> Unit): Result = guarded {
+    fun sync(recording: String?, rejected: MutableSet<String>, twoWay: Boolean, progress: (Int, Int) -> Unit): Result = synchronized(running) { guarded {
         var result = Result()
         try {
-            val remote = client.state()
+            var remote = state()
             val tasks = SyncPlan.of(local(recording), remote, memory.all())
             val sending = tasks.filter { task ->
                 task.steps.any { it.sends && (twoWay || it != Step.DELETE_THERE && it != Step.RESTORE) } &&
@@ -51,19 +66,76 @@ class Syncer(
                     result.copy(rejected = result.rejected + 1, reason = e.message.orEmpty())
                 }
             }
+            if (sending.isNotEmpty()) remote = client.state()
             if (twoWay && remote.deleted != null) {
                 // Der Server kann beim Annehmen ergänzt oder Doppeltes entfernt haben.
-                val now = if (sending.isEmpty()) tasks else SyncPlan.of(local(recording), client.state(), memory.all()).also(::remember)
+                val now = if (sending.isEmpty()) tasks else SyncPlan.of(local(recording), remote, memory.all()).also(::remember)
                 val taking = now.filter { task -> task.steps.any { !it.sends } }
                 taking.forEachIndexed { i, task ->
                     progress(i + 1, taking.size)
                     result = take(task, recording, result)
                 }
             }
+            // Server vor 0.6 kennen das noch nicht.
+            remote.settings?.let { result = extras(remote, it, recording, twoWay, result) }
         } finally {
             try { memory.save() } catch (e: IOException) { Log.w("Lauftakt", "Stand des Abgleichs", e) }
         }
         result
+    } }
+
+    /** Berichte, Wetter, Orte und Einstellungen. Ohne [twoWay] gehen sie nur zum Server. */
+    private fun extras(remote: RemoteState, theirs: Map<String, SharedSetting>, recording: String?, twoWay: Boolean, before: Result): Result {
+        var result = before
+        for (id in runs.hashes(recording).keys) {
+            val run = remote.runs[id] ?: continue
+            // In Sekunden, weil manches Dateisystem nicht genauer speichert.
+            val here = ReportRunner.createdAt(directory, id) / 1000
+            val there = run.reportAt / 1000
+            try {
+                if (here > there) ReportRunner.read(directory, id)?.let {
+                    client.sendReport(id, it, here * 1000)
+                    result = result.copy(reports = result.reports + 1)
+                } else if (twoWay && there > here) client.report(id).let { found ->
+                    if (found.report != null && ReportRunner.take(directory, id, found.report!!, found.at)) result = result.copy(reports = result.reports + 1, extras = true)
+                }
+            } catch (e: ServerException) {
+                if (e.problem != Problem.REJECTED) throw e // sonst nur dieser eine, etwa gerade dort gelöscht
+            }
+            if (twoWay && run.weather != null && WeatherStore.take(directory, id, run.weather!!)) result = result.copy(extras = true)
+        }
+        if (twoWay && remote.places.isNotEmpty() && PlaceStore.take(directory, remote.places)) result = result.copy(extras = true)
+        val ours = settings.read()
+        val newer = ours.filter { (name, it) -> theirs[name].let { other -> other == null || it.value != other.value && it.at > other.at } }
+        if (newer.isNotEmpty()) client.sendSettings(newer)
+        if (twoWay) for ((name, setting) in theirs) {
+            if (name !in newer && ours[name]?.value != setting.value && settings.take(name, setting)) result = result.copy(extras = true)
+        }
+        return result
+    }
+
+    /** Lässt den Server einen Bericht erstellen und wartet darauf. Der Lauf muss schon dort sein. */
+    fun report(id: Long, pollMs: Long = 5_000): Pair<RunReport, Long> = guarded {
+        val before = client.report(id).at
+        client.startReport(id)
+        val end = System.currentTimeMillis() + MAX_WAIT_MS
+        var failures = 0
+        while (System.currentTimeMillis() < end) {
+            Thread.sleep(pollMs)
+            val now = try {
+                client.report(id).also { failures = 0 }
+            } catch (e: ServerException) {
+                // Der Server arbeitet weiter, auch wenn das Handy kurz kein Netz hat.
+                if (e.problem != Problem.UNREACHABLE || ++failures >= MAX_FAILURES) throw e
+                continue
+            }
+            if (now.working) continue
+            now.error?.let { throw ReportException(it) }
+            val report = now.report?.takeIf { now.at > before }?.let(RunReport::fromJson)
+                ?: throw ReportException("Der Server hat den Bericht nicht fertiggestellt. Versuche es noch einmal.")
+            return@guarded report to now.at
+        }
+        throw ReportException("Der Server braucht länger als erwartet. Der Bericht erscheint nach einem späteren Abgleich.")
     }
 
     /** Hält fest, was schon übereinstimmt. */
@@ -124,6 +196,8 @@ class Syncer(
         return if (task.local == null) result.copy(fetched = result.fetched + 1) else result.copy(updatedHere = result.updatedHere + 1)
     }
 
+    private fun state() = client.state().also(seen)
+
     private fun local(recording: String?): List<LocalRun> = runs.hashes(recording).map { (id, hash) ->
         LocalRun(id, hash, rating(id), RatingStore.file(directory, id).lastModified())
     }
@@ -140,6 +214,11 @@ class Syncer(
     }
 
     companion object {
+        /** Nur ein Abgleich zur Zeit, auch wenn ein Bericht nebenher einen braucht. */
+        private val running = Any()
+        private const val MAX_WAIT_MS = 24 * 60_000L
+        private const val MAX_FAILURES = 12
+
         fun sha256(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
     }
 }

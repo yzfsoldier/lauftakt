@@ -1,7 +1,7 @@
 package de.lauftakt
 
 import de.lauftakt.history.RunParser
-import de.lauftakt.ui.Sky
+import de.lauftakt.weather.Sky
 import de.lauftakt.weather.Weather
 import de.lauftakt.weather.WeatherClient
 import de.lauftakt.weather.WeatherStore

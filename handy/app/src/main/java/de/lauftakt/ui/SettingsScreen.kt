@@ -108,7 +108,7 @@ fun SettingsScreen(state: AppState, actions: AppActions, modifier: Modifier = Mo
             Label("Ortsnamen: © OpenStreetMap-Mitwirkende")
         }
         MapSettings(settings, actions)
-        ReportSettings(settings, state.connectionTest, actions)
+        ReportSettings(settings, actions)
         ServerSettings(state.server, actions)
         Panel {
             Text("Datensicherung", style = MaterialTheme.typography.titleMedium)

@@ -3,17 +3,27 @@ package de.lauftakt;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import de.lauftakt.sync.Training;
+
 import java.util.Locale;
 
 /** Einstellungen des Läufers, dauerhaft gespeichert. */
 final class Settings {
-    static final int MIN_PACE = 210;
-    static final int MAX_PACE = 540;
+    static final int MIN_PACE = Training.MIN_PACE;
+    static final int MAX_PACE = Training.MAX_PACE;
+    /** Hängt am Namen einer Einstellung und nennt den Zeitpunkt der letzten Änderung, siehe TrainingStore. */
+    static final String CHANGED = "_geaendert";
 
     private final SharedPreferences prefs;
 
     Settings(Context context) {
         prefs = context.getSharedPreferences("einstellungen", Context.MODE_PRIVATE);
+        // Bis App 0.35 trug man Karte und Sprachmodell hier ein, jetzt gehören sie zum Server.
+        for (String old : new String[] {"karte_schluessel", "bericht_server", "bericht_schluessel"}) {
+            if (prefs.contains(old)) {
+                prefs.edit().remove(old).apply();
+            }
+        }
     }
 
     /** Zieltempo in Sekunden pro km. */
@@ -22,7 +32,7 @@ final class Settings {
     }
 
     void changePace(int delta) {
-        put("tempo", clamp(paceSeconds() + delta, MIN_PACE, MAX_PACE));
+        putShared("tempo", clamp(paceSeconds() + delta, MIN_PACE, MAX_PACE));
     }
 
     double targetSpeed() {
@@ -35,7 +45,7 @@ final class Settings {
     }
 
     void changeCadence(int delta) {
-        put("schrittfrequenz", clamp(usualCadence() + delta, 145, 200));
+        putShared("schrittfrequenz", clamp(usualCadence() + delta, Training.MIN_CADENCE, Training.MAX_CADENCE));
     }
 
     /** 0–100 */
@@ -123,22 +133,13 @@ final class Settings {
         prefs.edit().putBoolean("karte", on).apply();
     }
 
-    /** Schlüssel für die Karten von CARTO, leer für OpenStreetMap. */
-    String mapKey() {
-        return prefs.getString("karte_schluessel", "");
-    }
-
-    void setMapKey(String key) {
-        prefs.edit().putString("karte_schluessel", key).apply();
-    }
-
-    /** Schlüssel zum Lesen der Veröffentlichungen auf GitHub. */
-    String updateKey() {
+    /** Bis App 0.35 hier eingetragener Schlüssel für Updates. Er gilt, bis der Server einen liefert, sonst gäbe es keine Updates mehr. */
+    String oldUpdateKey() {
         return prefs.getString("update_schluessel", "");
     }
 
-    void setUpdateKey(String key) {
-        prefs.edit().putString("update_schluessel", key).apply();
+    void forgetOldUpdateKey() {
+        prefs.edit().remove("update_schluessel").apply();
     }
 
     boolean autoUpdate() {
@@ -149,32 +150,15 @@ final class Settings {
         prefs.edit().putBoolean("update_automatisch", on).apply();
     }
 
-    /** Adresse des Servers für KI-Berichte, leer wenn nicht eingerichtet. */
-    String reportServer() {
-        return prefs.getString("bericht_server", "");
-    }
-
-    String reportKey() {
-        return prefs.getString("bericht_schluessel", "");
-    }
-
     /** Ziel des Läufers in eigenen Worten. */
     String goal() {
         return prefs.getString("ziel", "");
     }
 
-    String reportKeyFor(String server, String entered) {
-        if (!entered.isEmpty()) {
-            return entered;
+    void saveGoal(String goal) {
+        if (!goal.equals(goal())) {
+            prefs.edit().putString("ziel", goal).putLong("ziel" + CHANGED, System.currentTimeMillis()).apply();
         }
-        return server.equals(reportServer()) ? reportKey() : "";
-    }
-
-    /** Ein leerer Schlüssel lässt den alten stehen, aber nur solange die Adresse gleich bleibt. */
-    void saveReport(String server, String key, String goal) {
-        prefs.edit().putString("bericht_server", server)
-                .putString("bericht_schluessel", reportKeyFor(server, key))
-                .putString("ziel", goal).apply();
     }
 
     static String formatPace(double secondsPerKm) {
@@ -184,6 +168,11 @@ final class Settings {
 
     private void put(String key, int value) {
         prefs.edit().putInt(key, value).apply();
+    }
+
+    /** Für Einstellungen, die der Server mit anderen Geräten abgleicht. */
+    private void putShared(String key, int value) {
+        prefs.edit().putInt(key, value).putLong(key + CHANGED, System.currentTimeMillis()).apply();
     }
 
     private static int clamp(int value, int min, int max) {

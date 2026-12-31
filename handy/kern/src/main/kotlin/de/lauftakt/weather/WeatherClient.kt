@@ -14,7 +14,10 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** Fragt das Wetter bei Open-Meteo ab (kostenlos für private Nutzung, ohne Konto). */
-class WeatherClient(private val load: (String) -> String = ::download) {
+class WeatherClient(private val load: (String) -> String) {
+    /** [agent] nennt dem Dienst das Programm. Die Vorgabe von Android enthielte das genaue Handymodell. */
+    constructor(agent: String = "Android") : this({ url -> download(url, agent) })
+
     /** Null, wenn der Lauf keine Position hat oder der Dienst nichts dazu weiß. */
     @Throws(IOException::class)
     fun fetch(run: RunRecord, now: Instant = Instant.now()): Weather? {
@@ -62,15 +65,14 @@ class WeatherClient(private val load: (String) -> String = ::download) {
             null // etwa null-Werte, solange das Archiv einen Tag noch nicht enthält
         }
 
-        private fun download(url: String): String {
+        private fun download(url: String, agent: String): String {
             val connection = URL(url).openConnection() as HttpURLConnection
             try {
                 connection.connectTimeout = 15_000
             // Der Zwischenspeicher der Karte gilt sonst für die ganze App.
             connection.useCaches = false
                 connection.readTimeout = 20_000
-                // Die Vorgabe von Android enthält das genaue Handymodell.
-                connection.setRequestProperty("User-Agent", "Android")
+                connection.setRequestProperty("User-Agent", agent)
                 if (connection.responseCode != 200) throw IOException("Wetterdienst meldet ${connection.responseCode}")
                 return connection.inputStream.bufferedReader().use { it.readText() }
             } finally {

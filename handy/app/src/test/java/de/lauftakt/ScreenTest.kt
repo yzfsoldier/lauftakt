@@ -37,14 +37,13 @@ import de.lauftakt.report.ReportRunner
 import de.lauftakt.report.RunReport
 import de.lauftakt.ui.AppActions
 import de.lauftakt.ui.AppState
-import de.lauftakt.ui.ConnectionTest
 import de.lauftakt.ui.LauftaktApp
 import de.lauftakt.ui.LauftaktTheme
 import de.lauftakt.ui.Phase
 import de.lauftakt.ui.RunState
 import de.lauftakt.ui.ServerState
 import de.lauftakt.ui.SettingsState
-import de.lauftakt.ui.Sky
+import de.lauftakt.weather.Sky
 import de.lauftakt.ui.StatsScreen
 import de.lauftakt.ui.UpdateState
 import de.lauftakt.ui.SyncPreview
@@ -83,7 +82,6 @@ class ScreenTest {
         override fun setLiveDirect(on: Boolean) { calls += "liveDirect $on" }
         override fun shareLiveProtocol() { calls += "protocol" }
         override fun setAutoUpdate(on: Boolean) { calls += "autoUpdate $on" }
-        override fun saveUpdateKey(key: String) { calls += "updateKey $key" }
         override fun checkForUpdate() { calls += "check" }
         override fun installUpdate() { calls += "install" }
         override fun loginToServer(address: String) { calls += "login $address" }
@@ -99,7 +97,6 @@ class ScreenTest {
         override fun exportAll() { calls += "exportAll" }
         override fun deleteRun(id: Long) { calls += "delete $id" }
         override fun createReport(run: RunRecord) { calls += "report ${run.id}" }
-        override fun testReportServer(server: String, key: String) { calls += "test $server|$key" }
         override fun setPlaces(on: Boolean) { calls += "places $on" }
         override fun setWeather(on: Boolean) { calls += "weather $on" }
         override fun setDarkMap(on: Boolean) { calls += "darkMap $on" }
@@ -108,11 +105,10 @@ class ScreenTest {
             sources += source
             return tileImage(tile)
         }
-        override fun saveMapKey(key: String) { calls += "mapKey $key" }
         override fun saveRating(id: Long, rating: RunRating) { calls += "rate $rating" }
         override fun openRun(id: Long) { calls += "open $id" }
         override fun runOpened() { calls += "opened" }
-        override fun saveReportSettings(server: String, key: String, goal: String) { calls += "server $server|$key|$goal" }
+        override fun saveGoal(goal: String) { calls += "goal $goal" }
     }
     /** Ersetzt den Abruf aus dem Internet. */
     private val sources = mutableSetOf<MapSource>()
@@ -395,7 +391,7 @@ class ScreenTest {
     private fun cartoSource(dark: Boolean, darkMap: Boolean = false) {
         val run = RunParser.parse(RunSamples.sensorRun().lineSequence())!!
         tileImage = { ImageBitmap(512, 512) }
-        show(idle.copy(history = listOf(run), settings = SettingsState(mapKeySet = true, darkMap = darkMap)), dark)
+        show(idle.copy(history = listOf(run), settings = SettingsState(carto = true, darkMap = darkMap)), dark)
         compose.onNodeWithText("Verlauf").performClick()
         compose.onNodeWithText("1,80 km").performClick()
         compose.onNodeWithText("© OpenStreetMap-Mitwirkende © CARTO").assertExists()
@@ -426,23 +422,23 @@ class ScreenTest {
     }
 
     @Test @Config(qualifiers = "w360dp-h2600dp-xhdpi")
-    fun mapKeyCanBeSavedAndRemoved() {
-        show(idle.copy(settings = SettingsState(mapKeySet = true)), dark = false)
+    fun mapKeyComesFromTheServer() {
+        var state by mutableStateOf(idle)
+        compose.setContent { LauftaktTheme(false) { LauftaktApp(state, actions) } }
         compose.onNodeWithText("Einstellungen").performClick()
-        compose.onNodeWithText("Schlüssel speichern").performScrollTo().assertIsNotEnabled()
-        compose.onNodeWithText("Dunkle Karte im dunklen Design").performClick()
+        compose.onNodeWithText("Lädt Kartenausschnitte von OpenStreetMap", substring = true).assertExists()
+        compose.onNodeWithText("CARTO-Schlüssel").assertDoesNotExist()
+        state = idle.copy(settings = SettingsState(carto = true))
+        compose.onNodeWithText("Lädt Kartenausschnitte von CARTO", substring = true).assertExists()
+        compose.onNodeWithText("Den Schlüssel für CARTO liefert dein Server.").assertExists()
+        compose.onNodeWithText("Dunkle Karte im dunklen Design").performScrollTo().performClick()
         assertEquals("darkMap true", calls.last())
-        compose.onNodeWithText("CARTO-Schlüssel").performTextReplacement(" test ")
         save("einstellungen-karte")
-        compose.onNodeWithText("Schlüssel speichern").performClick()
-        assertEquals("mapKey test", calls.last())
-        compose.onNodeWithText("Entfernen").performClick()
-        assertEquals("mapKey ", calls.last())
     }
 
     private val reportRun = RunParser.parse(RunSamples.file(3000, RunSamples.START).lineSequence())!!
     private val withServer = idle.copy(
-        history = listOf(reportRun), settings = SettingsState(reportServer = "https://llm.example/v1", reportKeySet = true),
+        history = listOf(reportRun), settings = SettingsState(serverReports = true),
     )
 
     private fun openRun(state: AppState, distance: String = "3,00 km") {
@@ -454,6 +450,22 @@ class ScreenTest {
     @Test fun reportIsHiddenWithoutServer() {
         openRun(withServer.copy(settings = SettingsState()))
         compose.onNodeWithText("KI-Bericht").assertDoesNotExist()
+    }
+
+    @Test @Config(qualifiers = "w360dp-h3600dp-xhdpi")
+    fun serverCreatesReports() {
+        show(withServer.copy(settings = SettingsState(serverReports = true, goal = "Alt")), dark = false)
+        compose.onNodeWithText("Einstellungen").performClick()
+        compose.onNodeWithText("Serveradresse").assertDoesNotExist()
+        compose.onNodeWithText("API-Schlüssel").assertDoesNotExist()
+        compose.onNodeWithText("Dein Ziel").performScrollTo().performTextReplacement("5 km in 25 Minuten ")
+        save("einstellungen-serverberichte")
+        compose.onNodeWithText("Übernehmen").performScrollTo().performClick()
+        assertEquals("goal 5 km in 25 Minuten", calls.last())
+        compose.onNodeWithText("Verlauf").performClick()
+        compose.onNodeWithText("3,00 km").performClick()
+        compose.onNodeWithText("Bericht erstellen").performScrollTo().performClick()
+        assertEquals("report ${reportRun.id}", calls.last())
     }
 
     @Test fun reportCanBeRequestedAndShowsError() {
@@ -507,21 +519,21 @@ class ScreenTest {
 
     @Test
     @Config(qualifiers = "w360dp-h4200dp-xhdpi")
-    fun updatesCanBeSetUpAndInstalled() {
+    fun updatesNeedAKeyAndCanBeInstalled() {
         var state by mutableStateOf(idle)
         compose.setContent { LauftaktTheme(false) { LauftaktApp(state, actions) } }
         compose.onNodeWithText("Einstellungen").performClick()
         compose.onNodeWithText("Nach Updates suchen").assertDoesNotExist()
-        compose.onNodeWithText("Speichern").assertIsNotEnabled()
-        compose.onNodeWithText("GitHub-Schlüssel").performTextReplacement(" test ")
-        compose.onNodeWithText("Speichern").performClick()
+        compose.onNodeWithText("Updates gibt es, wenn die App mit deinem Lauftakt-Server verbunden", substring = true).assertExists()
+        compose.onNodeWithText("GitHub-Schlüssel").assertDoesNotExist()
+        save("updates-ohne-schluessel")
         state = idle.copy(update = UpdateState(keySet = true, status = "Die App ist aktuell."))
         compose.onNodeWithText("Nach Updates suchen").performClick()
         compose.onNodeWithText("Automatisch aktualisieren").performClick()
         state = idle.copy(update = UpdateState(keySet = true, status = "Version 0.27 ist bereit.", version = "0.27", notes = "- Neues", ready = true))
         compose.onNodeWithText("Version 0.27 installieren").performScrollTo().performClick()
         save("updates")
-        assertEquals(listOf("updateKey test", "check", "autoUpdate false", "install"), calls)
+        assertEquals(listOf("check", "autoUpdate false", "install"), calls)
         compose.onNodeWithText("Nach Updates suchen").assertDoesNotExist()
     }
 
@@ -727,35 +739,15 @@ class ScreenTest {
     }
 
     @Test @Config(qualifiers = "w360dp-h2900dp-xhdpi")
-    fun reportSettingsAcceptOnlyHttps() {
-        show(withServer, dark = false)
+    fun goalWorksWithoutServer() {
+        show(idle, dark = false)
         compose.onNodeWithText("Einstellungen").performClick()
-        save("ki-einstellungen")
+        compose.onNodeWithText("Berichte gibt es, wenn die App mit deinem Lauftakt-Server verbunden", substring = true).assertExists()
         compose.onNodeWithText("Übernehmen").assertIsNotEnabled()
-        compose.onNodeWithText("Serveradresse").performTextReplacement("http://llm.example")
-        compose.onNodeWithText("Bitte eine gültige https-Adresse eingeben").assertExists()
-        compose.onNodeWithText("Übernehmen").assertIsNotEnabled()
-        compose.onNodeWithText("Serveradresse").performTextReplacement("neu.example/")
-        compose.onNodeWithText("Für die neue Adresse bitte erneut eingeben").assertExists()
-        compose.onNodeWithText("API-Schlüssel").performTextReplacement("test-schluessel")
-        compose.onNodeWithText("Verbindung testen").performClick()
-        assertEquals("test https://neu.example/v1|test-schluessel", calls.last())
         compose.onNodeWithText("Dein Ziel").performTextReplacement("Gleichmäßig laufen")
+        save("ki-einstellungen")
         compose.onNodeWithText("Übernehmen").performScrollTo().performClick()
-        assertEquals("server https://neu.example/v1|test-schluessel|Gleichmäßig laufen", calls.last())
-    }
-
-    @Test @Config(qualifiers = "w360dp-h2900dp-xhdpi")
-    fun connectionResultDisappearsAfterEditing() {
-        show(withServer.copy(connectionTest = ConnectionTest(true, "Verbindung klappt. Modell: qwen4-35b-a3b-balanced")), dark = false)
-        compose.onNodeWithText("Einstellungen").performClick()
-        compose.onNodeWithText("Verbindung klappt.", substring = true).assertDoesNotExist()
-        compose.onNodeWithText("Verbindung testen").performClick()
-        assertEquals("test https://llm.example/v1|", calls.last())
-        compose.onNodeWithText("Verbindung klappt.", substring = true).assertExists()
-        save("ki-verbindungstest")
-        compose.onNodeWithText("Serveradresse").performTextReplacement("neu.example")
-        compose.onNodeWithText("Verbindung klappt.", substring = true).assertDoesNotExist()
+        assertEquals("goal Gleichmäßig laufen", calls.last())
     }
 
     @Test fun runIsDeletedOnlyAfterConfirmation() {

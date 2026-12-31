@@ -170,6 +170,22 @@ class Database(directory: Path) : Closeable {
                     PRIMARY KEY (user_id, id)
                 ) STRICT, WITHOUT ROWID""",
             ),
+            listOf(
+                // JSON wie in der App; report_at entscheidet, welcher Bericht der neuere ist.
+                "ALTER TABLE runs ADD COLUMN weather TEXT",
+                "ALTER TABLE runs ADD COLUMN report TEXT",
+                "ALTER TABLE runs ADD COLUMN report_at INTEGER",
+                // Ortsname nach Gegend (0,01 Grad), leer wo es keinen gibt. Gilt für alle Nutzer, damit jede Gegend nur eine Anfrage braucht.
+                "CREATE TABLE places (cell TEXT PRIMARY KEY, name TEXT NOT NULL) STRICT, WITHOUT ROWID",
+                // Zieltempo, Schrittfrequenz und Ziel, siehe Training in handy/kern.
+                """CREATE TABLE training (
+                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    name TEXT NOT NULL,
+                    value TEXT NOT NULL,
+                    changed_at INTEGER NOT NULL,
+                    PRIMARY KEY (user_id, name)
+                ) STRICT, WITHOUT ROWID""",
+            ),
         )
     }
 }

@@ -228,6 +228,9 @@ class RunTest {
         fun map(vararg env: Pair<String, String>) = Config.fromEnvironment(mapOf("LAUFTAKT_URL" to URL, *env)).map
         assertEquals("https://basemaps.cartocdn.com", map("LAUFTAKT_CARTO_KEY" to "a b")!!.host)
         assertNull(map("LAUFTAKT_KARTE" to "aus", "LAUFTAKT_CARTO_KEY" to "a"))
+        fun app(vararg env: Pair<String, String>) = Config.fromEnvironment(mapOf("LAUFTAKT_URL" to URL, *env)).appMapKey
+        assertNull(app("LAUFTAKT_CARTO_KEY" to " "))
+        assertEquals("a", app("LAUFTAKT_CARTO_KEY" to "a"))
     }
 
     private companion object {

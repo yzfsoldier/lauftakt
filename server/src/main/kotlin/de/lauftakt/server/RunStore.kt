@@ -4,7 +4,13 @@ import de.lauftakt.history.FitFile
 import de.lauftakt.history.GarminRun
 import de.lauftakt.history.RunParser
 import de.lauftakt.history.RunRecord
+import de.lauftakt.place.PlaceClient
 import de.lauftakt.rating.RunRating
+import de.lauftakt.report.RunReport
+import de.lauftakt.sync.SharedSetting
+import de.lauftakt.sync.Training
+import de.lauftakt.weather.Daylight
+import de.lauftakt.weather.Weather
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.slf4j.LoggerFactory
@@ -30,6 +36,7 @@ import kotlin.concurrent.withLock
 data class RunSummary(
     val startedAtMs: Long, val distanceM: Int, val durationMs: Long, val pausedMs: Long, val heartRate: Int?, val ascentM: Int?,
     val onTarget: Float?, val bestTimes: Map<Int, Int>, val hasRoute: Boolean,
+    /** Gegend des Starts, siehe PlaceClient. */ val cell: String? = null, /** Bei Tageslicht gelaufen. */ val day: Boolean = true,
 ) {
     /** Ohne Verlauf und Kilometer; das genügt der Statistik und dem Erkennen desselben Laufs. */
     fun toRecord() = RunRecord(
@@ -41,18 +48,19 @@ data class RunSummary(
 
     companion object {
         /** Erhöhen, wenn sich Felder oder Auswertung ändern; [RunStore.refresh] rechnet dann beim Start alles neu. */
-        const val VERSION = 2
+        const val VERSION = 3
 
         fun of(run: RunRecord) = RunSummary(
             run.startedAtMs, run.distanceM, run.durationMs, run.pausedMs, run.heartRate, run.ascentM, run.onTarget, run.bestTimes,
             run.points.count { it.latitude != null && it.longitude != null } > 1,
+            PlaceClient.cell(run), Daylight.during(run),
         )
     }
 }
 
 class StoredRun(
     val summary: RunSummary, val rating: RunRating?, /** Stammt allein aus einer FIT-Datei, die App hat ihn nicht aufgezeichnet. */ val fromGarmin: Boolean,
-    /** Im Papierkorb seit. */ val deletedAt: Long? = null, val ratingAt: Long? = null,
+    /** Im Papierkorb seit. */ val deletedAt: Long? = null, val ratingAt: Long? = null, val weather: Weather? = null,
 )
 
 @Serializable
@@ -74,6 +82,8 @@ class RunStore(private val db: Database, private val directory: Path, private va
 
     /** Zuletzt Gelöschtes zuerst. */
     fun trash(userId: Long): List<StoredRun> = db.transaction { stored(userId) }.filter { it.deletedAt != null }.sortedByDescending { it.deletedAt }
+
+    fun find(userId: Long, id: Long): StoredRun? = db.transaction { stored(userId, id) }.singleOrNull()?.takeIf { it.deletedAt == null }
 
     /** Null, wenn dieser Nutzer den Lauf nicht hat. */
     fun load(userId: Long, id: Long): Pair<RunRecord, RunRating?>? {
@@ -161,6 +171,7 @@ class RunStore(private val db: Database, private val directory: Path, private va
         val old = db.transaction { query("SELECT user_id, id FROM runs WHERE deleted_at < ?", limit) { it.getLong(1) to it.getLong(2) } }
         for ((userId, id) in old) purge(userId, id)
         if (old.isNotEmpty()) log.info("{} Läufe endgültig aus dem Papierkorb gelöscht", old.size)
+        db.transaction { update("DELETE FROM places WHERE cell NOT IN (SELECT $CELL FROM runs WHERE $CELL IS NOT NULL)") }
         directory.resolve("laeufe").toFile().listFiles().orEmpty().flatMap { it.resolve(OTHERS).listFiles().orEmpty().toList() }
             .filter { it.lastModified() < limit }.forEach { it.delete() }
     }
@@ -175,8 +186,8 @@ class RunStore(private val db: Database, private val directory: Path, private va
 
     /** Womit die App vergleicht, was sie noch hochladen muss. */
     fun states(userId: Long): List<SyncRun> = db.transaction {
-        query("SELECT id, csv_hash, rating, rating_at FROM runs WHERE user_id = ? AND deleted_at IS NULL ORDER BY id", userId) {
-            SyncRun(it.getLong(1), it.getString(2), it.getString(3), it.getLong(4))
+        query("SELECT id, csv_hash, rating, rating_at, weather, report_at FROM runs WHERE user_id = ? AND deleted_at IS NULL ORDER BY id", userId) {
+            SyncRun(it.getLong(1), it.getString(2), it.getString(3), it.getLong(4), it.getString(5), it.getLong(6))
         }
     }
 
@@ -192,6 +203,69 @@ class RunStore(private val db: Database, private val directory: Path, private va
             // Eine vorgehende Uhr soll nicht dauerhaft gewinnen.
             val at = minOf(changedAt ?: Long.MAX_VALUE, clock.millis())
             update("UPDATE runs SET rating = ?, rating_at = ? WHERE user_id = ? AND id = ? AND deleted_at IS NULL", rating?.toJson(), at, userId, id) > 0
+        }
+    }
+
+    /** Gegenden aller Läufe, deren Ortsname noch fehlt. */
+    fun unknownCells(): List<String> = db.transaction {
+        query("SELECT DISTINCT $CELL AS cell FROM runs WHERE deleted_at IS NULL AND $CELL IS NOT NULL AND $CELL NOT IN (SELECT cell FROM places)") { it.getString(1) }
+    }
+
+    fun savePlace(cell: String, name: String) {
+        db.transaction { update("INSERT OR REPLACE INTO places (cell, name) VALUES (?, ?)", cell, name) }
+    }
+
+    /** Ortsnamen zu den Läufen dieses Nutzers. */
+    fun places(userId: Long): Map<String, String> = db.transaction {
+        query("SELECT cell, name FROM places WHERE cell IN (SELECT $CELL FROM runs WHERE user_id = ? AND deleted_at IS NULL)", userId) { it.getString(1) to it.getString(2) }.toMap()
+    }
+
+    /** Nutzer und Kennung aller Läufe mit Position, zu denen das Wetter fehlt; neueste zuerst. */
+    fun withoutWeather(): List<Pair<Long, Long>> = db.transaction {
+        query("SELECT user_id, id FROM runs WHERE weather IS NULL AND deleted_at IS NULL AND $CELL IS NOT NULL ORDER BY id DESC") { it.getLong(1) to it.getLong(2) }
+    }
+
+    fun saveWeather(userId: Long, id: Long, weather: Weather) {
+        db.transaction { update("UPDATE runs SET weather = ? WHERE user_id = ? AND id = ?", weather.toJson(), userId, id) }
+    }
+
+    /** JSON von RunReport und wann er entstand. */
+    fun report(userId: Long, id: Long): Pair<String, Long>? = db.transaction {
+        query("SELECT report, report_at FROM runs WHERE user_id = ? AND id = ? AND deleted_at IS NULL AND report IS NOT NULL", userId, id) { it.getString(1) to it.getLong(2) }.singleOrNull()
+    }
+
+    /** Speichert einen hier erstellten Bericht. Er gilt als neuer, auch wenn die Uhr eines Geräts vorgeht. */
+    fun addReport(userId: Long, id: Long, report: RunReport) {
+        db.transaction {
+            update("UPDATE runs SET report = ?, report_at = max(?, ifnull(report_at, 0) + 1000) WHERE user_id = ? AND id = ?", report.toJson(), clock.millis(), userId, id)
+        }
+    }
+
+    /** Übernimmt einen Bericht vom Handy, außer der vorhandene ist neuer. False, wenn dieser Nutzer den Lauf nicht hat. */
+    fun putReport(userId: Long, id: Long, json: String, at: Long): Boolean {
+        val report = json.takeIf { it.length <= MAX_REPORT }?.let(RunReport::fromJson)
+        if (report == null || at !in 1..LATEST) throw InvalidInput("Dieser Bericht ist nicht lesbar.")
+        return db.transaction {
+            update("UPDATE runs SET report = ?, report_at = ? WHERE user_id = ? AND id = ? AND ifnull(report_at, 0) < ?", report.toJson(), at, userId, id, at)
+            query("SELECT 1 FROM runs WHERE user_id = ? AND id = ? AND deleted_at IS NULL", userId, id) {}.isNotEmpty()
+        }
+    }
+
+    /** Einstellungen nach ihrem Namen in [Training]. */
+    fun training(userId: Long): Map<String, SharedSetting> = db.transaction {
+        query("SELECT name, value, changed_at FROM training WHERE user_id = ?", userId) { it.getString(1) to SharedSetting(it.getString(2), it.getLong(3)) }.toMap()
+    }
+
+    /** Je Einstellung gewinnt die spätere Änderung. */
+    fun saveTraining(userId: Long, settings: Map<String, SharedSetting>) {
+        val clean = settings.map { (name, it) -> Triple(name, Training.clean(name, it.value) ?: throw InvalidInput("Diese Einstellung ist nicht gültig."), it.at) }
+        db.transaction {
+            for ((name, value, at) in clean) update(
+                """INSERT INTO training (user_id, name, value, changed_at) VALUES (?, ?, ?, ?) ON CONFLICT (user_id, name)
+                   DO UPDATE SET value = excluded.value, changed_at = excluded.changed_at WHERE excluded.changed_at >= training.changed_at""",
+                // Eine vorgehende Uhr soll nicht dauerhaft gewinnen.
+                userId, name, value, minOf(at, clock.millis()),
+            )
         }
     }
 
@@ -347,7 +421,11 @@ class RunStore(private val db: Database, private val directory: Path, private va
             write(fitFile(userId, record.id), readFit(userId, oldId)!!)
             db.transaction {
                 insert(userId, record, Accounts.digest(csv), fromGarmin = false)
-                update("UPDATE runs SET rating = ?, rating_at = ? WHERE user_id = ? AND id = ?", old.rating?.toJson(), old.ratingAt, userId, record.id)
+                update(
+                    """UPDATE runs SET (rating, rating_at, weather, report, report_at) =
+                       (SELECT rating, rating_at, weather, report, report_at FROM runs WHERE user_id = ? AND id = ?) WHERE user_id = ? AND id = ?""",
+                    userId, oldId, userId, record.id,
+                )
                 update("DELETE FROM runs WHERE user_id = ? AND id = ?", userId, oldId)
                 // Auch Geräte, die ihn schon geholt haben, sollen das Doppel loswerden.
                 markRemoved(userId, oldId)
@@ -365,11 +443,12 @@ class RunStore(private val db: Database, private val directory: Path, private va
         }
     }
 
-    private fun Connection.stored(userId: Long) =
-        query("SELECT summary, rating, from_garmin, deleted_at, rating_at FROM runs WHERE user_id = ? ORDER BY id DESC", userId) {
+    private fun Connection.stored(userId: Long, id: Long? = null) =
+        query("SELECT summary, rating, from_garmin, deleted_at, rating_at, weather FROM runs WHERE user_id = ? AND id = ifnull(?, id) ORDER BY id DESC", userId, id) {
             StoredRun(
                 Json.decodeFromString(it.getString(1)), it.getString(2)?.let(RunRating::fromJson), it.getInt(3) != 0,
                 it.getLong(4).takeUnless { _ -> it.wasNull() }, it.getLong(5).takeUnless { _ -> it.wasNull() },
+                it.getString(6)?.let(Weather::fromJson),
             )
         }
 
@@ -423,6 +502,9 @@ class RunStore(private val db: Database, private val directory: Path, private va
         const val MAX_BYTES = 20_000_000
         private const val MAX_UNPACKED = 4_000_000_000L
         private const val MAX_FILES = 50_000
+        private const val MAX_REPORT = 30_000
+        /** Gegend aus den Kennzahlen. */
+        private const val CELL = "json_extract(summary, '$.cell')"
         private const val MAX_RATING = 64 * 1024
         private val LATEST = Instant.parse("2100-01-01T00:00:00Z").toEpochMilli()
         /** Wie RatingStore in der App. */

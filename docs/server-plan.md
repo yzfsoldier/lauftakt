@@ -4,7 +4,7 @@ Stand 31.12.2026, Grundlage ist App 0.32. Etappe 1 ist mit App 0.33 veröffentli
 dem eigenen Server. Etappe 3 ebenso, ein erster Vergleich mit der App passt.
 Etappe 4 ist gebaut und mit dem echten Authentik bestätigt.
 Etappe 5 ist gebaut: Schritt 1 (nur hochladen) mit App 0.34, Schritt 2 (beide Richtungen, Papierkorb) mit 0.35. Der Test auf dem
-Handy steht aus. Wetter, Orte, Berichte und Einstellungen gleichen sich erst mit Etappe 6 ab, weil das Web sie bis dahin nicht zeigt.
+Handy steht aus. Etappe 6 ist gebaut (Server 0.6, App 0.36), Test mit echtem Sprachmodell und Handy steht aus.
 
 ## Ziel
 
@@ -98,8 +98,9 @@ bestehende Anmeldung in der App endet erst, wenn ein Admin das Konto hier sperrt
 **Admins können**
 - Nutzer anlegen, einladen, sperren, löschen, Rolle ändern, Passwort zurücksetzen,
 - Geräte abmelden, Speicherplatz und letzte Aktivität sehen,
-- Dienste einstellen: KI-Server, Wetter, Orte (mit Etappe 6, die Karte per Umgebungsvariable),
 - Version, Zustand und Protokoll ansehen.
+
+KI-Server, Wetter, Orte und Karte stellt man wie SMTP über Umgebungsvariablen ein, Schlüssel liegen so nicht in der Datenbank.
 
 Admins sehen in der Oberfläche keine Läufe anderer Nutzer, da diese Wohnorte und Gesundheitsdaten verraten.
 
@@ -128,9 +129,10 @@ lokale Sicherung an. Meldet sich ein anderer Nutzer an, fragt sie nach, statt L�
 **Abgeglichen werden** Läufe, Bewertungen, Wetter, Orte, Berichte, Zieltempo, gewohnte Schrittfrequenz und das
 eigene Ziel. **Auf dem Gerät bleiben** Lautstärke, Ansagen, Autostart, Uhrverbindung und alle Schlüssel.
 
-**Wetter, Orte und KI-Berichte** übernimmt bei verbundener App der Server. So gibt es je Lauf nur einen Abruf,
-Berichte entstehen auch bei ausgeschaltetem Handy, und der Schlüssel für Strata liegt nur an einer Stelle.
-Die Adresse des KI-Servers stellen nur Admins ein. Ohne Server arbeitet die App wie bisher.
+**Wetter und Orte** holt der Server selbst, auch für importierte Läufe. Die App holt sie weiterhin auch, damit sie gleich nach dem
+Lauf da sind, und übernimmt vom Server, was ihr fehlt. **KI-Berichte** erstellt nur der Server, sofern dort ein
+Sprachmodell eingetragen ist. So entstehen sie auch bei ausgeschaltetem Handy, und der Schlüssel liegt nur an einer Stelle. Es gilt
+der neuere Bericht. Ohne Server gibt es keine neuen Berichte, alles andere in der App arbeitet wie bisher.
 
 ## Weboberfläche
 
@@ -146,7 +148,8 @@ Die Adresse des KI-Servers stellen nur Admins ein. Ohne Server arbeitet die App 
 
 Am PC zusätzlich: Zeigt man im Diagramm auf eine Stelle, erscheint sie auf der Karte. Hell und dunkel,
 nutzbar auch auf dem Handy. Kartenkacheln lädt der Browser direkt beim Anbieter: OpenStreetMap rät davon ab, sie über
-einen eigenen Server zu leiten. Ein CARTO-Schlüssel ist dadurch im Browser sichtbar und gehört auf die eigene Domain beschränkt.
+einen eigenen Server zu leiten. Ein CARTO-Schlüssel ist dadurch im Browser sichtbar.
+Die App bekommt denselben beim Abgleich vom Server (`LAUFTAKT_CARTO_KEY`), eintragen lässt er sich dort nicht mehr.
 
 ## Betrieb
 
@@ -197,13 +200,13 @@ Jede Etappe endet mit etwas, das du ausprobieren kannst.
    *Fertig, wenn* ein echter Lauf ohne Zutun im Web erscheint und die Fälle der Tabelle oben getestet sind.
 6. **Dienste auf dem Server.** Wetter, Orte und KI-Berichte, Bewertungen und Bearbeiten im Web.
    *Fertig, wenn* ein im Web gestarteter Bericht auch in der App erscheint.
-7. **Feinschliff.** Sicherung und Wiederherstellung einmal echt durchspielen, Anleitung im README.
+7. **Feinschliff.** Suche und Filter im Verlauf, Export und Zeitzone im Web, nächtliche Kopie der Datenbank. Sicherung und Wiederherstellung einmal echt durchspielen, Anleitung im README.
 
 Der Kern kommt zuerst, weil alles darauf aufbaut. Das Web kommt vor dem Abgleich, weil sich mit importierten
 Läufen die Auswertung prüfen lässt, bevor die App Daten anfasst.
 
-**Später möglich:** App-Updates über den Server statt über GitHub-Schlüssel (sinnvoll, sobald andere die App
-nutzen), Live-Ansicht eines Laufs im Web, Läufe mit anderen teilen.
+**Später möglich:** App-Updates über den Server ausliefern, statt ihm den GitHub-Schlüssel für die Apps zu geben (`LAUFTAKT_UPDATE_KEY`; sinnvoll,
+sobald andere die App nutzen, weil der Schlüssel auch den Quellcode lesen darf), Live-Ansicht eines Laufs im Web, Läufe mit anderen teilen.
 
 ## Größte Risiken
 

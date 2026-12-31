@@ -70,6 +70,26 @@ internal class ServerAccount(context: Context, private val vault: Vault) {
     val owner: String get() = prefs.getString("besitzer", "").orEmpty()
     val account: String get() = "$user auf ${address.removePrefix("https://")}"
 
+    /** Schlüssel für die Karte von CARTO, leer für OpenStreetMap. Ihn liefert nur der Server. */
+    var mapKey: String
+        get() = if (connected) prefs.getString("karte", "").orEmpty() else ""
+        set(value) = prefs.edit().putString("karte", value).apply()
+
+    /** Der Server erstellt KI-Berichte. */
+    var reports: Boolean
+        get() = confirmed && prefs.getBoolean("berichte", false)
+        set(value) = prefs.edit().putBoolean("berichte", value).apply()
+
+    /** Schlüssel für Updates von GitHub, leer ohne. Er kann das private Repository lesen, liegt also verschlüsselt. */
+    var updateKey: String
+        get() = prefs.getString("updates", null)?.let(vault::decrypt).orEmpty()
+        set(value) {
+            if (value == updateKey) return
+            prefs.edit().apply { if (value.isEmpty()) remove("updates") else putString("updates", vault.encrypt(value)) }.apply()
+        }
+    /** Ohne zu entschlüsseln, für die laufende Anzeige. */
+    val hasUpdateKey: Boolean get() = prefs.contains("updates")
+
     fun token(): String? = prefs.getString("schluessel", null)?.let(vault::decrypt)
 
     /** Merkt sich die Anfrage, denn Android kann die App beenden, während der Browser offen ist. Liefert dessen Adresse. */
@@ -98,7 +118,7 @@ internal class ServerAccount(context: Context, private val vault: Vault) {
     }
 
     fun disconnect() {
-        prefs.edit().remove("schluessel").remove("bestaetigt").remove("beide_richtungen").apply()
+        prefs.edit().remove("schluessel").remove("bestaetigt").remove("beide_richtungen").remove("karte").remove("berichte").remove("updates").apply()
     }
 
     private fun random() = encode(ByteArray(32).also(SecureRandom()::nextBytes))

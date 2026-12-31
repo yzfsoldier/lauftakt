@@ -14,7 +14,21 @@ export interface Device { id: number; name: string; createdAt: number; lastSeen:
 
 export interface RunRow {
   id: number; name: string; distanceM: number; durationMs: number; pace: number; symbol: string | null; hasRoute: boolean
+  weather: WeatherBadge | null
 }
+
+/** [sky] ist das Symbol, null bei unbekanntem Wetter. */
+export interface WeatherBadge { temperature: number; description: string; sky: string | null; day: boolean }
+export interface Weather {
+  badge: WeatherBadge; apparent: number; humidity: number; precipitation: number; wind: number; gusts: number
+  windOrigin: string | null; against: number | null; behind: number | null
+}
+export interface ReportState {
+  available: boolean; working: boolean; error: string | null
+  report: { summary: string; points: { title: string; text: string }[]; suggestions: { text: string; reason: string }[]; model: string; unknownNumbers: string[] } | null
+}
+/** Null heißt: noch nicht festgelegt, beim Speichern unverändert. */
+export interface TrainingValues { goal: string | null; pace: number | null; cadence: number | null; reports: boolean }
 
 type Series = (number | null)[]
 
@@ -24,14 +38,14 @@ export interface Course {
   latitude: Series; longitude: Series; contactMs: Series; oscillationCm: Series; stepM: Series
 }
 
-export interface Rating { effort: number | null; effortLabel: string | null; feeling: string | null; symbol: string | null; note: string }
+export interface Rating { effort: number | null; effortLabel: string | null; feeling: string | null; symbol: string | null; level: number | null; note: string }
 
 export interface Run {
   id: number; name: string; distanceM: number; durationMs: number; pace: number; cadence: number | null; heartRate: number | null
   maxHeartRate: number | null; ascentM: number | null; descentM: number | null; calories: number | null; powerW: number | null
   trainingEffect: number | null; targetPace: number | null; onTarget: number | null; tooFast: number | null; tolerance: number
   firstHalfPace: number; secondHalfPace: number; pauses: number; pausedMs: number; contactMs: number | null
-  oscillationCm: number | null; stepM: number | null; splits: { label: string; pace: number }[]; rating: Rating | null; course: Course
+  oscillationCm: number | null; stepM: number | null; splits: { label: string; pace: number }[]; rating: Rating | null; weather: Weather | null; course: Course
 }
 
 export interface Summary {

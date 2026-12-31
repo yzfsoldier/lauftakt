@@ -55,7 +55,7 @@ class AppTest {
     private lateinit var anna: User
     private val server by lazy {
         embeddedServer(Netty, port = port, host = "localhost") {
-            lauftakt(Config(url, data, null), accounts, Administration(db, clock), Recovery(db, clock), store, "code", clock)
+            lauftakt(Config(url, data, null, appMapKey = "karte&1", updateKey = "github&1"), accounts, Administration(db, clock), Recovery(db, clock), store, "code", clock)
         }
     }
 
@@ -177,6 +177,8 @@ class AppTest {
         first.upload(RunSamples.file(900, 1_000_000).toByteArray())
         val (second, _) = connect(accounts.createUser("bert", "nur zum testen", "UTC", Role.ADMIN))
         assertTrue(second.state().runs.isEmpty())
+        assertEquals("karte&1", second.state().mapKey)
+        assertEquals("github&1", second.state().updateKey)
         assertEquals(ServerException.Problem.REJECTED, problem { second.rate(1_000_000, RunRating(1).toJson()) })
         assertNull(store.load(anna.id, 1_000_000)!!.second)
         assertEquals(ServerException.Problem.REJECTED, problem { second.download(1_000_000) })

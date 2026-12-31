@@ -45,6 +45,14 @@ object WeatherStore {
         }
     }
 
+    /** Übernimmt Wetter vom eigenen Server, wenn es hier fehlt. */
+    @Synchronized
+    fun take(directory: File, runId: Long, json: String): Boolean {
+        if (file(directory, runId).exists()) return false
+        save(directory, runId, Weather.fromJson(json) ?: return false)
+        return true
+    }
+
     @Synchronized
     fun delete(directory: File, runId: Long) {
         file(directory, runId).delete()

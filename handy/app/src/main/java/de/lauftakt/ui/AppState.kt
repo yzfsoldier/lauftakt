@@ -31,7 +31,6 @@ data class AppState(
     val places: Map<String, String> = emptyMap(),
     /** Eigene Bewertungen nach Kennung des Laufs. */
     val ratings: Map<Long, RunRating> = emptyMap(),
-    val connectionTest: ConnectionTest? = null,
     /** Lauf, der im Verlauf erscheinen soll, etwa nach dem Tippen auf eine Benachrichtigung. */
     val openRun: Long? = null,
     val diagnostics: List<Pair<String, String>> = emptyList(),
@@ -44,9 +43,6 @@ data class AppState(
     val lastCrash: String = "",
     val version: String = "",
 )
-
-/** Ergebnis von „Verbindung testen“; ohne Text läuft der Test noch. */
-data class ConnectionTest(val ok: Boolean = false, val message: String = "")
 
 enum class Phase(val label: String) {
     OFF("Aus"),
@@ -79,10 +75,9 @@ data class SettingsState(
     val speech: Boolean = true,
     val autoStart: Boolean = false,
     val batteryRestricted: Boolean = false,
-    /** Leer, solange kein Server für KI-Berichte eingetragen ist. */
-    val reportServer: String = "",
-    val reportKeySet: Boolean = false,
     val goal: String = "",
+    /** Der eigene Lauftakt-Server erstellt KI-Berichte. Nur dann gibt es neue. */
+    val serverReports: Boolean = false,
     /** Läufe direkt per Bluetooth von der Uhr holen. */
     val watchFetch: Boolean = false,
     val watchFetchStatus: String = "",
@@ -97,8 +92,8 @@ data class SettingsState(
     val places: Boolean = true,
     /** Strecken auf einer Karte aus dem Internet zeigen. */
     val map: Boolean = true,
-    /** Mit Schlüssel kommt die Karte von CARTO, sonst von OpenStreetMap. */
-    val mapKeySet: Boolean = false,
+    /** Der eigene Server hat einen Schlüssel für CARTO geliefert; sonst kommt die Karte von OpenStreetMap. */
+    val carto: Boolean = false,
     /** Im dunklen Design auch die Karte abdunkeln. */
     val darkMap: Boolean = false,
 )
@@ -118,7 +113,6 @@ interface AppActions {
     fun setLiveDirect(on: Boolean)
     fun shareLiveProtocol()
     fun setAutoUpdate(on: Boolean)
-    fun saveUpdateKey(key: String)
     fun checkForUpdate()
     fun installUpdate()
     /** Prüft die Adresse und öffnet die Anmeldung im Browser. */
@@ -136,8 +130,6 @@ interface AppActions {
     fun setDarkMap(on: Boolean)
     /** Null, wenn die Kachel nicht verfügbar ist. */
     suspend fun mapTile(source: MapSource, tile: MapTile): ImageBitmap?
-    /** Ein leerer Schlüssel entfernt den gespeicherten. */
-    fun saveMapKey(key: String)
     fun loadHistory()
     fun importRuns()
     fun exportRun(run: RunRecord)
@@ -148,7 +140,5 @@ interface AppActions {
     fun createReport(run: RunRecord)
     fun openRun(id: Long)
     fun runOpened()
-    /** Ein leerer Schlüssel steht für den gespeicherten, sofern die Adresse gleich ist. */
-    fun testReportServer(server: String, key: String)
-    fun saveReportSettings(server: String, key: String, goal: String)
+    fun saveGoal(goal: String)
 }

@@ -4,10 +4,13 @@
   import { ALTITUDE_STEPS, known, paceScale } from './chart'
   import { dateTime, decimal, duration, km, pace } from './format'
   import Metric from './Metric.svelte'
+  import RatingPanel from './RatingPanel.svelte'
+  import ReportPanel from './ReportPanel.svelte'
   import RouteMap from './RouteMap.svelte'
   import { follow, go } from './router.svelte'
   import RunChart from './RunChart.svelte'
   import type { Load } from './session'
+  import WeatherPanel from './WeatherPanel.svelte'
 
   let { id, timezone, load }: { id: string; timezone: string; load: Load } = $props()
   let run = $state.raw<Run>()
@@ -27,6 +30,12 @@
       go('/')
     }, (text) => (removeError = text))
     busy = false
+  }
+
+  /** Nur die Bewertung, damit Karte und Diagramme stehen bleiben. */
+  const reload = async () => {
+    const { rating } = await api<Run>('GET', `/runs/${id}`)
+    if (run) run = { ...run, rating }
   }
 
   onMount(() => void load(async () => {
@@ -142,16 +151,9 @@
         {/if}
       </div>
       <div class="stack">
-        {#if run.rating}
-          <section class="panel">
-            <h2>Bewertung</h2>
-            <dl>
-              {#if run.rating.effort !== null}<div><dt>Anstrengung</dt><dd>{run.rating.effort} von 10, {run.rating.effortLabel}</dd></div>{/if}
-              {#if run.rating.feeling !== null}<div><dt>Gefühl</dt><dd>{run.rating.symbol} {run.rating.feeling}</dd></div>{/if}
-            </dl>
-            {#if run.rating.note}<p class="note">{run.rating.note}</p>{/if}
-          </section>
-        {/if}
+        <RatingPanel {id} rating={run.rating} {load} onsaved={reload} />
+        <ReportPanel {id} {load} />
+        {#if run.weather}<WeatherPanel weather={run.weather} />{/if}
         {#if run.onTarget !== null && run.tooFast !== null && run.targetPace !== null}
           <section class="panel">
             <h2>Zieltempo {pace(run.targetPace)} min/km</h2>
@@ -176,7 +178,7 @@
     </div>
     <section class="panel remove">
       {#if asking}
-        <p>Der Lauf verschwindet auch auf dem Handy, dort samt KI-Bericht. Im Papierkorb lässt er sich 30 Tage lang wiederherstellen.</p>
+        <p>Der Lauf verschwindet auch auf dem Handy. Im Papierkorb lässt er sich 30 Tage lang wiederherstellen.</p>
         {#if removeError}<p class="error" role="alert">{removeError}</p>{/if}
         <div>
           <button class="main" onclick={remove} disabled={busy}>In den Papierkorb</button>
@@ -201,7 +203,6 @@
   .columns { display: grid; gap: 16px; align-items: start; }
   .stack { display: grid; gap: 16px; }
   .choice { display: flex; gap: 8px; flex-wrap: wrap; }
-  .note { white-space: pre-line; overflow-wrap: anywhere; }
   @media (min-width: 960px) {
     .columns { grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); }
   }

@@ -21,12 +21,23 @@ class ServerException(message: String, val problem: Problem) : IOException(messa
 }
 
 /** Ein Lauf auf dem Server; [hash] ist die SHA-256-Prüfsumme seiner CSV-Datei. */
-data class RemoteRun(val hash: String?, /** JSON von RunRating */ val rating: String?, /** Letzte Änderung der Bewertung, 0 bei unbekannt. */ val ratingAt: Long = 0)
+data class RemoteRun(
+    val hash: String?, /** JSON von RunRating */ val rating: String?, /** Letzte Änderung der Bewertung, 0 bei unbekannt. */ val ratingAt: Long = 0,
+    /** JSON von Weather */ val weather: String? = null, /** Wann der Bericht entstand, 0 ohne. */ val reportAt: Long = 0,
+)
 
 class RemoteState(
     val user: String, val runs: Map<Long, RemoteRun>,
     /** Dort gelöschte Läufe; null bei Servern vor 0.5, die nur annehmen. */ val deleted: Set<Long>?,
+    /** Schlüssel für die Karte von CARTO, falls der Server einen hat. */ val mapKey: String? = null,
+    /** Ortsnamen nach Gegend. */ val places: Map<String, String> = emptyMap(),
+    /** Einstellungen aus [Training]; null bei Servern vor 0.6, die auch keine Berichte abgleichen. */ val settings: Map<String, SharedSetting>? = null,
+    /** Der Server kann Berichte erstellen. */ val reports: Boolean = false,
+    /** Schlüssel für Updates der App, falls der Server einen hat. */ val updateKey: String? = null,
 )
+
+/** Bericht auf dem Server; [report] ist JSON von RunReport. */
+class RemoteReport(val report: String?, val at: Long, val working: Boolean, val error: String?)
 
 /** Spricht mit dem eigenen Lauftakt-Server. Blockiert. [token] fehlt vor der Anmeldung. Offen nur für Tests. */
 open class ServerClient(private val address: String, private val token: String? = null) {
@@ -60,8 +71,11 @@ open class ServerClient(private val address: String, private val token: String? 
             val runs = answer.getJSONArray("runs")
             return RemoteState(answer.getString("user"), (0 until runs.length()).associate { i ->
                 val run = runs.getJSONObject(i)
-                run.getLong("id") to RemoteRun(run.text("hash"), run.text("rating"), run.optLong("ratingAt"))
-            }, answer.optJSONArray("deleted")?.let { ids -> (0 until ids.length()).mapTo(mutableSetOf(), ids::getLong) })
+                run.getLong("id") to RemoteRun(run.text("hash"), run.text("rating"), run.optLong("ratingAt"), run.text("weather"), run.optLong("reportAt"))
+            }, answer.optJSONArray("deleted")?.let { ids -> (0 until ids.length()).mapTo(mutableSetOf(), ids::getLong) }, answer.text("mapKey"),
+                answer.optJSONObject("places")?.let { o -> o.keys().asSequence().associateWith(o::getString) }.orEmpty(),
+                answer.optJSONObject("settings")?.let { o -> o.keys().asSequence().associateWith { name -> o.getJSONObject(name).let { SharedSetting(it.getString("value"), it.getLong("at")) } } },
+                answer.optBoolean("reports"), answer.text("updateKey"))
         } catch (e: JSONException) {
             throw unsuitable(WRONG_ADDRESS)
         }
@@ -87,6 +101,27 @@ open class ServerClient(private val address: String, private val token: String? 
     open fun rate(id: Long, json: String?, changedAt: Long? = null) {
         val body = JSONObject().put("rating", json ?: JSONObject.NULL).putOpt("changedAt", changedAt)
         call("PUT", "/api/sync/runs/$id/rating", body.toString().toByteArray())
+    }
+
+    open fun report(id: Long): RemoteReport {
+        val answer = parse(call("GET", "/api/sync/runs/$id/report"))
+        return RemoteReport(answer.text("report"), answer.optLong("at"), answer.optBoolean("working"), answer.text("error"))
+    }
+
+    /** Übergibt einen Bericht, der auf dem Handy entstand. */
+    open fun sendReport(id: Long, json: String, at: Long) {
+        call("PUT", "/api/sync/runs/$id/report", JSONObject().put("report", json).put("at", at).toString().toByteArray())
+    }
+
+    /** Der Server soll einen Bericht erstellen; [report] sagt, wie weit er ist. */
+    open fun startReport(id: Long) {
+        call("POST", "/api/sync/runs/$id/report", ByteArray(0))
+    }
+
+    open fun sendSettings(settings: Map<String, SharedSetting>) {
+        val body = JSONObject()
+        for ((name, setting) in settings) body.put(name, JSONObject().put("value", setting.value).put("at", setting.at))
+        call("PUT", "/api/sync/settings", body.toString().toByteArray())
     }
 
     open fun logout() {

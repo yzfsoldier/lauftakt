@@ -48,6 +48,16 @@ object PlaceStore {
         }
     }
 
+    /** Übernimmt Ortsnamen vom eigenen Server, die hier fehlen. */
+    @Synchronized
+    fun take(directory: File, found: Map<String, String>): Boolean {
+        // Im Hintergrund ist die Datei vielleicht noch nicht gelesen, Speichern würde sie sonst leeren.
+        load(directory)
+        val new = found - places.keys
+        if (new.isNotEmpty()) save(directory, places + new)
+        return new.isNotEmpty()
+    }
+
     /** Vergisst Gegenden, in denen kein Lauf mehr beginnt. */
     fun prune(directory: File, runs: List<RunRecord>) {
         val used = runs.mapNotNull(PlaceClient::cell).toSet()

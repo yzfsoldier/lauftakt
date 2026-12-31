@@ -30,18 +30,14 @@ import de.lauftakt.map.TileClient
 import de.lauftakt.place.PlaceStore
 import de.lauftakt.rating.RatingStore
 import de.lauftakt.rating.RunRating
-import de.lauftakt.report.ReportClient
-import de.lauftakt.report.ReportException
 import de.lauftakt.report.ReportRunner
 import de.lauftakt.report.ReportService
 import de.lauftakt.ui.AppActions
 import de.lauftakt.ui.AppState
-import de.lauftakt.ui.ConnectionTest
 import de.lauftakt.ui.LauftaktApp
 import de.lauftakt.ui.LauftaktTheme
 import de.lauftakt.update.Updater
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -77,8 +73,6 @@ class MainActivity : ComponentActivity(), AppActions {
     private var seenChanges = changes()
     private var state by mutableStateOf(AppState())
     private var openRun: Long? = null
-    private var connectionTest: ConnectionTest? = null
-    private var testJob: Job? = null
     private val idle = Handler(Looper.getMainLooper())
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -178,7 +172,7 @@ class MainActivity : ComponentActivity(), AppActions {
         super.onStart()
         idle.removeCallbacks(installWhenIdle)
         ServerSync.opened(this)
-        if (settings.autoUpdate()) Updater.checkIfDue(this, settings.updateKey(), System.currentTimeMillis())
+        if (settings.autoUpdate()) Updater.checkIfDue(this, ServerSync.updateKey(this), System.currentTimeMillis())
     }
 
     override fun onStop() {
@@ -201,14 +195,8 @@ class MainActivity : ComponentActivity(), AppActions {
         refresh()
     }
 
-    override fun saveUpdateKey(key: String) {
-        settings.setUpdateKey(key)
-        if (key.isEmpty()) Updater.reset() else checkForUpdate()
-        refresh()
-    }
-
     override fun checkForUpdate() {
-        Updater.check(this, settings.updateKey(), System.currentTimeMillis(), manual = true)
+        Updater.check(this, ServerSync.updateKey(this), System.currentTimeMillis(), manual = true)
         refresh()
     }
 
@@ -236,12 +224,14 @@ class MainActivity : ComponentActivity(), AppActions {
 
     override fun changePace(steps: Int) {
         settings.changePace(5 * steps)
+        ServerSync.request(this, SETTINGS_DELAY_MS)
         WatchService.applyPaceSettings()
         refresh()
     }
 
     override fun changeCadence(steps: Int) {
         settings.changeCadence(steps)
+        ServerSync.request(this, SETTINGS_DELAY_MS)
         WatchService.applyPaceSettings()
         refresh()
     }
@@ -322,13 +312,7 @@ class MainActivity : ComponentActivity(), AppActions {
     }
 
     override suspend fun mapTile(source: MapSource, tile: MapTile): ImageBitmap? =
-        TileClient.load(cacheDir, source, tile, settings.mapKey())?.asImageBitmap()
-
-    override fun saveMapKey(key: String) {
-        settings.setMapKey(key)
-        lifecycleScope.launch(Dispatchers.IO) { TileClient.clearCache(cacheDir) }
-        refresh()
-    }
+        TileClient.load(cacheDir, source, tile, ServerSync.mapKey(this))?.asImageBitmap()
 
     /** Holt im Hintergrund nach, was zu den geladenen Läufen noch fehlt. */
     private fun fetchMissing() {
@@ -358,7 +342,7 @@ class MainActivity : ComponentActivity(), AppActions {
             seenChanges = changes()
             loadHistory()
         }
-        state = reader.read().copy(history = history, openRun = openRun, connectionTest = connectionTest)
+        state = reader.read().copy(history = history, openRun = openRun)
     }
 
     override fun loadHistory() = changeHistory { null }
@@ -385,37 +369,13 @@ class MainActivity : ComponentActivity(), AppActions {
     }
 
     override fun createReport(run: RunRecord) {
-        val previous = history.orEmpty()
-            .filter { it.startedAtMs < run.startedAtMs && it.distanceM >= MIN_COMPARED_M }.maxByOrNull { it.startedAtMs }
-        ReportRunner.start(
-            applicationContext, RunRepository.directory(this), run, previous, settings.goal(),
-            ReportClient(settings.reportServer(), settings.reportKey()),
-        )
+        ReportRunner.start(applicationContext, RunRepository.directory(this), run.id, ServerSync.reporter(this, run.id))
         refresh()
     }
 
-    override fun testReportServer(server: String, key: String) {
-        testJob?.cancel()
-        connectionTest = ConnectionTest()
-        refresh()
-        val client = ReportClient(server, settings.reportKeyFor(server, key))
-        testJob = lifecycleScope.launch {
-            connectionTest = withContext(Dispatchers.IO) {
-                try {
-                    ConnectionTest(true, "Verbindung klappt. Modell: ${client.test()}")
-                } catch (e: ReportException) {
-                    ConnectionTest(false, e.message.orEmpty())
-                } catch (e: Exception) {
-                    Log.e("Lauftakt", "Verbindungstest", e)
-                    ConnectionTest(false, "Der Test ist fehlgeschlagen.")
-                }
-            }
-            refresh()
-        }
-    }
-
-    override fun saveReportSettings(server: String, key: String, goal: String) {
-        settings.saveReport(server, key, goal)
+    override fun saveGoal(goal: String) {
+        settings.saveGoal(goal)
+        ServerSync.request(this)
         refresh()
     }
 
@@ -468,7 +428,7 @@ class MainActivity : ComponentActivity(), AppActions {
     private companion object {
         const val EXPORT_ID = "exportId"
         const val INSTALL_AFTER_MS = 3 * 60_000L
-        /** Kürzere Läufe taugen nicht zum Vergleich. */
-        const val MIN_COMPARED_M = 1000
+        /** Auf „+“ und „−“ tippt man meist mehrmals. */
+        const val SETTINGS_DELAY_MS = 20_000L
     }
 }

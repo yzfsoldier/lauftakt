@@ -3,16 +3,12 @@ package de.lauftakt.report
 import android.content.Context
 import android.os.PowerManager
 import android.util.Log
-import de.lauftakt.history.RunRecord
-import de.lauftakt.rating.RatingStore
-import de.lauftakt.weather.WeatherStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.IOException
-import java.time.ZoneId
 
 /**
  * Erstellt Berichte im Hintergrund und bewahrt sie neben den Läufen auf. Hängt am Prozess statt
@@ -53,15 +49,14 @@ object ReportRunner {
         }
     }
 
+    /** [make] blockiert, bis der Bericht da ist, und nennt dazu den Zeitpunkt seiner Entstehung. */
     @Synchronized
-    fun start(
-        context: Context, directory: File, run: RunRecord, previous: RunRecord?, goal: String, client: ReportClient,
-    ) {
+    fun start(context: Context, directory: File, runId: Long, make: () -> Pair<RunReport, Long>) {
         if (busy) return
-        val started = Job(run.id, null)
+        val started = Job(runId, null)
         job = started
-        marker(directory).writeText("${run.id}")
-        ReportService.cancelResult(context, run.id)
+        marker(directory).writeText("$runId")
+        ReportService.cancelResult(context, runId)
         ReportService.start(context)
         val lock = context.getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "lauftakt:bericht")
@@ -70,8 +65,8 @@ object ReportRunner {
             lock.acquire(MAX_DURATION_MS)
             try {
                 val error = try {
-                    val report = client.create(ReportRequest.data(ZoneId.systemDefault(), run, previous, goal, WeatherStore.weather, RatingStore.ratings))
-                    save(directory, started, report)
+                    val (report, at) = make()
+                    save(directory, started, report, at)
                     null
                 } catch (e: ReportException) {
                     e.message
@@ -79,7 +74,9 @@ object ReportRunner {
                     Log.e(TAG, "Bericht", e)
                     "Der Bericht konnte nicht erstellt werden."
                 }
-                if (finish(directory, started, error)) ReportService.notifyResult(context, run.id, error)
+                if (finish(directory, started, error)) {
+                    ReportService.notifyResult(context, runId, error)
+                }
             } finally {
                 ReportService.stopWhenIdle()
                 if (lock.isHeld) lock.release()
@@ -109,12 +106,30 @@ object ReportRunner {
     }
 
     @Synchronized
-    private fun save(directory: File, started: Job, report: RunReport) {
-        if (job !== started) return // Lauf inzwischen gelöscht
-        val runId = started.runId
+    private fun save(directory: File, started: Job, report: RunReport, at: Long) {
+        if (job === started) write(directory, started.runId, report, at) // sonst ist der Lauf inzwischen gelöscht
+    }
+
+    /** Übernimmt einen Bericht vom eigenen Server. */
+    @Synchronized
+    fun take(directory: File, runId: Long, json: String, at: Long): Boolean {
+        write(directory, runId, RunReport.fromJson(json) ?: return false, at)
+        // Etwa „Die App wurde beendet“: Der Server war inzwischen fertig.
+        if (job?.runId == runId && !busy) job = null
+        return true
+    }
+
+    /** Wann der gespeicherte Bericht entstand, 0 ohne. */
+    fun createdAt(directory: File, runId: Long): Long = file(directory, runId).lastModified()
+
+    /** Der gespeicherte Bericht als JSON. */
+    fun read(directory: File, runId: Long): String? = file(directory, runId).takeIf(File::exists)?.let { RunReport.fromJson(it.readText()) }?.toJson()
+
+    private fun write(directory: File, runId: Long, report: RunReport, at: Long) {
         val temp = File(directory, "bericht.tmp")
         temp.writeText(report.toJson())
         if (!temp.renameTo(file(directory, runId))) throw IOException("Bericht nicht gespeichert")
+        file(directory, runId).setLastModified(at)
         reports = reports + (runId to report)
     }
 

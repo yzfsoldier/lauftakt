@@ -6,8 +6,6 @@ import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
-import java.net.URI
-import java.net.URISyntaxException
 import java.net.URL
 import javax.net.ssl.SSLException
 
@@ -32,15 +30,6 @@ class ReportClient(private val server: String, private val key: String) {
         throw ReportException("Das Modell hat zweimal keine brauchbare Antwort geliefert. Versuche es noch einmal.")
     }
 
-    /** Lässt das Modell kurz antworten, denn die Modellliste gibt mancher Server auch ohne Schlüssel heraus. */
-    fun test(): String {
-        val model = model()
-        val answer = call("/chat/completions", ReportRequest.ping(model), TEST_TIMEOUT_MS)
-        check(answer)
-        content(answer.body)
-        return model
-    }
-
     private fun model(): String {
         val answer = call("/models", null, 60_000)
         check(answer)
@@ -61,13 +50,13 @@ class ReportClient(private val server: String, private val key: String) {
         if (answer.status == 200) return
         throw ReportException(
             when (answer.status) {
-                401, 403 -> "Der Server lehnt den Zugriff ab. Prüfe den API-Schlüssel."
+                401, 403 -> "Das Sprachmodell lehnt den Zugriff ab. Der API-Schlüssel auf dem Server (LAUFTAKT_KI_KEY) stimmt nicht."
                 in 300..399, 404, 405 -> WRONG_ADDRESS
                 408, 504, 524 -> "Der Reverse Proxy hat die Anfrage abgebrochen, bevor der Bericht fertig war. " +
                     "Erhöhe dort das Zeitlimit auf 10 Minuten."
                 502 -> "Der Reverse Proxy erreicht das Sprachmodell nicht (Fehler 502)."
                 503 -> "Das Sprachmodell ist gerade nicht verfügbar. Versuche es später noch einmal."
-                else -> "Der Server meldet Fehler ${answer.status}."
+                else -> "Das Sprachmodell meldet Fehler ${answer.status}."
             },
         )
     }
@@ -76,8 +65,6 @@ class ReportClient(private val server: String, private val key: String) {
         val connection = URL(server + path).openConnection() as HttpURLConnection
         try {
             connection.connectTimeout = 15_000
-            // Der Zwischenspeicher der Karte gilt sonst für die ganze App.
-            connection.useCaches = false
             connection.readTimeout = timeoutMs
             // Der Schlüssel darf nicht an eine andere Adresse weitergereicht werden.
             connection.instanceFollowRedirects = false
@@ -92,11 +79,11 @@ class ReportClient(private val server: String, private val key: String) {
             val stream = if (status < 400) connection.inputStream else connection.errorStream
             return Answer(status, stream?.use(::read) ?: "")
         } catch (e: SocketTimeoutException) {
-            throw ReportException("Der Server antwortet nicht rechtzeitig.")
+            throw ReportException("Das Sprachmodell antwortet nicht rechtzeitig.")
         } catch (e: SSLException) {
-            throw ReportException("Keine sichere Verbindung zum Server. Prüfe sein HTTPS-Zertifikat.")
+            throw ReportException("Keine sichere Verbindung zum Sprachmodell. Prüfe das HTTPS-Zertifikat.")
         } catch (e: IOException) {
-            throw ReportException("Server nicht erreichbar oder Verbindung abgebrochen.")
+            throw ReportException("Das Sprachmodell ist nicht erreichbar oder die Verbindung brach ab.")
         } finally {
             connection.disconnect()
         }
@@ -122,28 +109,8 @@ class ReportClient(private val server: String, private val key: String) {
 
     companion object {
         private const val ATTEMPTS = 2
-        /** Ein entladenes Modell muss der Server erst wieder laden. */
-        private const val TEST_TIMEOUT_MS = 180_000
         private const val MAX_BYTES = 1_000_000
         private const val WRONG_ADDRESS =
-            "Unter dieser Adresse antwortet kein passender Server. Prüfe sie in den Einstellungen."
-
-        /**
-         * Vervollständigt die eingegebene Adresse. Leer bleibt leer; null heißt ungültig. Nur
-         * HTTPS, weil sonst Schlüssel und Laufdaten mitgelesen werden könnten.
-         */
-        fun normalizeAddress(input: String): String? {
-            val text = input.trim()
-            if (text.isEmpty()) return ""
-            val uri = try {
-                URI(if ("://" in text) text else "https://$text")
-            } catch (e: URISyntaxException) {
-                return null
-            }
-            if (!uri.scheme.equals("https", ignoreCase = true) || uri.host == null || uri.userInfo != null ||
-                uri.query != null || uri.fragment != null
-            ) return null
-            return "https://${uri.authority}${uri.path.trimEnd('/').ifEmpty { "/v1" }}"
-        }
+            "Unter der Adresse des Sprachmodells antwortet kein passender Server. Prüfe LAUFTAKT_KI_URL."
     }
 }

@@ -117,8 +117,9 @@ kostenlos) kommen stattdessen die ruhigeren Stile Voyager (hell) und Dark Matter
   und bewahrt sie im Zwischenspeicher der App auf (bis 50 MB). Danach geht es auch ohne Internet.
 - Der Kartendienst erfährt die Gegend, nicht die Strecke. Abschaltbar unter „Einstellungen“ →
   „Karte“, dann erscheint nur der Umriss.
-- Der Schlüssel liegt nur in den Einstellungen der App. Er darf bei CARTO nicht auf Websites
-  oder Apps beschränkt sein. Beim Ändern leert die App den Zwischenspeicher.
+- Den Schlüssel liefert ab App 0.36 und Server 0.6 nur noch der eigene Server beim Abgleich (siehe „Server“); eintragen lässt
+  er sich in der App nicht mehr. Ohne Verbindung zum Server kommt die Karte von OpenStreetMap. Für die App darf er bei CARTO
+  nicht auf Websites oder Apps beschränkt sein. Ändert er sich, leert die App den Zwischenspeicher.
 - Die [Nutzungsregeln](https://operations.osmfoundation.org/policies/tiles/) verbieten Abrufe auf
   Vorrat und verlangen Quellenangabe und eigene Kennung (`User-Agent`).
 
@@ -194,20 +195,18 @@ Tageszeit (Morgen ab 5, Vormittag ab 10, Mittag ab 12, Nachmittag ab 14, Abend a
 ## KI-Berichte (ab 0.13)
 
 Ein selbst betriebenes Sprachmodell (OpenAI-kompatible Schnittstelle, etwa Strata) wertet auf
-Knopfdruck einen Lauf aus. Adresse, API-Schlüssel und eigenes Ziel stehen unter
-„Einstellungen“ → „KI-Berichte“, die Taste „Bericht erstellen“ auf der Seite des Laufs.
+Knopfdruck einen Lauf aus. Seit App 0.36 fragt es nur noch der eigene Lauftakt-Server, dort stehen
+Adresse und Schlüssel (`LAUFTAKT_KI_URL`, siehe „Server“). Die App braucht dafür die Verbindung zum
+Server; in ihr stellt man nur noch das eigene Ziel ein. Vorhandene Berichte bleiben auch ohne ihn lesbar.
 
-- Nur HTTPS. Ohne Pfad ergänzt die App `/v1`. Verwendet wird das erste Modell aus `/v1/models`.
-- „Verbindung testen“ prüft Adresse, Schlüssel und eine kurze Antwort des Modells, aber nicht
-  das Zeitlimit des Reverse Proxys.
+- Ohne Pfad ergänzt der Server `/v1`. Verwendet wird das erste Modell aus `/v1/models`.
 - Ein Bericht dauert ein bis drei Minuten. Der Reverse Proxy muss so lange warten, bei nginx
   etwa mit `proxy_read_timeout 600s;` (Vorgabe sind 60 s).
-- Der Bericht entsteht in einem eigenen Hintergrunddienst (`ReportService`), die App darf
-  solange geschlossen werden. Eine Benachrichtigung meldet das Ergebnis und öffnet den Lauf.
+- Die App wartet in einem eigenen Hintergrunddienst (`ReportService`) und darf solange
+  geschlossen werden. Eine Benachrichtigung meldet das Ergebnis und öffnet den Lauf.
 - Gesendet werden Ziel, Kennzahlen und Verlauf je 100 m sowie die Kennzahlen des vorherigen
   Laufs ab 1 km, aber keine GPS-Positionen.
 - Berichte liegen neben den Läufen (`bericht_<id>.json`) und sind nicht Teil der Sicherung.
-- Der Schlüssel liegt im privaten Speicher der App, zusätzlich verschlüsselt ist er nicht.
 - `report/ReportRequest.kt` enthält Anweisung und Daten, erprobt mit Qwen4-35B-A3B und Denkmodus.
 
 ## Oberfläche erweitern (ab 0.8)
@@ -237,7 +236,7 @@ App 0.34 konnte nur hochladen. Nach dem Update bleibt es dabei, bis man dort „
 - Die App gleicht nach einem Lauf, nach Änderungen und beim Öffnen ab. Ohne Internet holt sie es nach. Ein gerade laufender Lauf
   bleibt außen vor.
 - Löschen gilt auf beiden Seiten. Im Web liegt der Lauf dann im Papierkorb (unten im Verlauf). Von dort kommt er mit
-  „Wiederherstellen“ auch auf das Handy zurück, aber ohne KI-Bericht. Fehlt ein Lauf nur, löscht die App deshalb nichts.
+  „Wiederherstellen“ auch auf das Handy zurück, ab Server 0.6 samt KI-Bericht. Fehlt ein Lauf nur, löscht die App deshalb nichts.
 - Liest man einen gelöschten Lauf in der App wieder ein, kommt er auch auf dem Server zurück.
 - Weicht eine Aufzeichnung ab, gilt die vollständigere; die andere bleibt 30 Tage unter `laeufe/<Nutzer>/abweichend`. Bei
   Bewertungen gilt die spätere Änderung.
@@ -269,9 +268,10 @@ kommt von `main`. Zum Herunterladen den Server einmal anmelden, mit einem GitHub
 - Uploads dürfen bis zu 200 MB groß sein. Viele Reverse Proxys erlauben weniger, bei nginx hilft `client_max_body_size 200m;`.
 - Karte: Der Browser lädt die Kacheln direkt von OpenStreetMap, der Anbieter sieht also den Kartenausschnitt und die
   IP-Adresse. `LAUFTAKT_KARTE=aus` zeigt stattdessen nur den Umriss der Strecke. Mit `LAUFTAKT_CARTO_KEY` kommt die Karte von
-  CARTO; der Schlüssel ist für angemeldete Nutzer sichtbar und sollte bei CARTO auf die eigene Domain beschränkt sein. Die App
-  braucht einen eigenen ohne diese Beschränkung. Zeigen die Kacheln einen Hinweis statt der Karte, stimmt der Schlüssel nicht.
-- Unraid: Beide Variablen im Container über „Add another Path, Port, Variable …“ als „Variable“ anlegen.
+  CARTO; der Schlüssel ist für angemeldete Nutzer sichtbar. Auch die App bekommt ihn beim Abgleich, deshalb darf er bei CARTO
+  nicht auf eine Domain beschränkt sein.
+  Zeigen die Kacheln einen Hinweis statt der Karte, stimmt der Schlüssel nicht.
+- Unraid: Diese Variablen im Container über „Add another Path, Port, Variable …“ als „Variable“ anlegen.
 - Der Einrichtungscode legt das erste Konto an, das Admin ist. Bei jedem Start gibt es einen neuen.
 - Passwort vergessen: `docker compose exec lauftakt lauftakt passwort NAME` vergibt ein neues und meldet alle Geräte ab.
 - Aktualisieren: `docker compose pull`, dann `docker compose up -d`. Alles Wichtige liegt im Ordner `daten`; zum Sichern den
@@ -280,6 +280,22 @@ kommt von `main`. Zum Herunterladen den Server einmal anmelden, mit einem GitHub
 
 **Nutzer:** Admins finden unter „Konto“ die Verwaltung: einladen, sperren, löschen, Rollen, Passwörter, Protokoll. Läufe
 anderer Nutzer sehen sie dort nicht. Ein Einladungslink gilt einmal und 7 Tage lang.
+
+**Wetter, Orte und KI-Berichte** (ab Server 0.6 und App 0.36): Wetter und Ortsnamen holt der Server im Hintergrund, auch für
+importierte Läufe. Im Web lassen sich Läufe bewerten, Berichte erstellen und unter „Konto“ Ziel, Zieltempo und Schrittfrequenz
+ändern.
+
+| Variable | Wert |
+|---|---|
+| `LAUFTAKT_KI_URL` | Adresse des Sprachmodells mit einer Schnittstelle wie bei OpenAI, etwa `https://ki.example.de/v1`. Im eigenen Netz geht auch `http://`. Ohne sie gibt es weder im Web noch in der App neue Berichte. |
+| `LAUFTAKT_KI_KEY` | Schlüssel dafür, falls nötig; oder `LAUFTAKT_KI_KEY_FILE` mit dem Pfad einer Datei |
+| `LAUFTAKT_WETTER`, `LAUFTAKT_ORTE` | `aus` schaltet den Abruf bei Open-Meteo oder Nominatim ab. Beide erfahren nur eine gerundete Position. |
+
+- Auch die Berichte aus der App erstellt der Server. Adresse und Schlüssel verlassen ihn nicht, App 0.36 löscht die früher auf dem
+  Handy eingetragenen.
+- Er schreibt einen Bericht nach dem anderen, je Nutzer ist nur einer gleichzeitig möglich.
+- Der Abgleich nimmt Berichte, Wetter, Orte, Ziel, Zieltempo und Schrittfrequenz mit. Bei Berichten gilt der neuere, bei
+  Einstellungen die spätere Änderung. Während eines Laufs ändert sich auf dem Handy nichts.
 
 **E-Mail** (ab Server 0.3, freiwillig): Mit einem SMTP-Zugang gibt es „Passwort vergessen“ und Einladungen per Mail. Nutzer
 hinterlegen ihre Adresse unter „Konto“ und bestätigen sie über einen Link; vorher geht nichts an sie hinaus.
@@ -340,6 +356,8 @@ stattdessen `OIDC_NEUE_KONTEN`.
   Protokollnummer auf beiden Seiten erhöhen.
 - `SyncPlan.kt` in `handy/kern` enthält alle Regeln des Abgleichs. Gelöscht wird nur nach einer ausdrücklichen Marke
   (`SyncMemory.kt` auf dem Handy, `deleted_at` und die Tabelle `removed` auf dem Server).
+- `Surroundings.kt` holt Wetter und Orte nach, `Reports.kt` erstellt Berichte, `ServiceApi.kt` enthält die Adressen dazu. Beide
+  Seiten der Einstellungen prüft `Training.kt` in `handy/kern`.
 - `RunStore.kt` legt die Läufe als `laeufe/<Nutzer>/<Startzeit>.csv.gz` ab. Die Kennzahlen in der Datenbank sind nur daraus
   berechnet; ändert sich die Auswertung, `RunSummary.VERSION` erhöhen, dann rechnet der Server sie beim Start neu.
 - Umstellungen der Datenbank stehen als Liste in `Database.kt`; vorher legt der Server eine Kopie unter `sicherung/` an.
@@ -409,8 +427,13 @@ der App, nie während eines Laufs, eines Abrufs oder eines KI-Berichts. Das erst
 von Hand; danach verzichtet Android ab Version 12 in der Regel auf die Rückfrage.
 
 **Einrichten:** Auf GitHub unter „Settings“ → „Developer settings“ → „Fine-grained tokens“ einen
-Schlüssel erstellen, nur für dieses Repository und nur mit „Contents: Read-only“. In der App unter
-„Einstellungen“ → „Updates“ eintragen.
+Schlüssel erstellen, nur für dieses Repository und nur mit „Contents: Read-only“. Ab App 0.36 trägt man ihn
+nicht mehr in der App ein, sondern auf dem eigenen Server als `LAUFTAKT_UPDATE_KEY` (oder den Pfad einer Datei
+als `LAUFTAKT_UPDATE_KEY_FILE`). Verbundene Apps bekommen ihn beim nächsten Abgleich, auch einen erneuerten.
+
+- Jeder Nutzer des Servers, der seine App verbindet, bekommt den Schlüssel und könnte damit den Quellcode im privaten Repository lesen.
+- Ein früher in der App eingetragener Schlüssel gilt weiter, bis der Server einen liefert. Nach dem Abmelden vom Server gibt
+  es keine Updates mehr.
 
 **Veröffentlichen:** `versionCode` und `versionName` erhöhen, committen, hochladen, dann
 `handy/veroeffentlichen.sh ["Was ist neu"]`. Das Skript baut, testet und prüft die Signatur gegen

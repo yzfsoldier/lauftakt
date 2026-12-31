@@ -34,9 +34,8 @@ internal class StateReader(private val context: Context, private val settings: S
                 autoStart = settings.autoStart(),
                 batteryRestricted = !context.getSystemService(PowerManager::class.java)
                     .isIgnoringBatteryOptimizations(context.packageName),
-                reportServer = settings.reportServer(),
-                reportKeySet = settings.reportKey().isNotEmpty(),
                 goal = settings.goal(),
+                serverReports = ServerSync.reports(context),
                 watchFetch = settings.watchFetch(),
                 watchFetchStatus = WatchFetcher.status,
                 watchFetchBusy = WatchFetcher.busy,
@@ -46,10 +45,10 @@ internal class StateReader(private val context: Context, private val settings: S
                 places = settings.places(),
                 map = settings.map(),
                 darkMap = settings.darkMap(),
-                mapKeySet = settings.mapKey().isNotEmpty(),
+                carto = ServerSync.mapKey(context).isNotEmpty(),
             ),
             update = UpdateState(
-                keySet = settings.updateKey().isNotEmpty(), automatic = settings.autoUpdate(), status = Updater.status,
+                keySet = ServerSync.hasUpdateKey(context), automatic = settings.autoUpdate(), status = Updater.status,
                 busy = Updater.busy, version = Updater.available?.name, notes = Updater.available?.notes.orEmpty(), ready = Updater.ready,
             ),
             server = ServerSync.state(context),

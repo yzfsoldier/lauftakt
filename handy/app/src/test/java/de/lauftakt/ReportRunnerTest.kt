@@ -4,6 +4,8 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.os.Looper
 import de.lauftakt.history.RunParser
+import de.lauftakt.report.ReportClient
+import de.lauftakt.report.ReportRequest
 import de.lauftakt.report.ReportRunner
 import de.lauftakt.report.ReportService
 import de.lauftakt.ui.emphasized
@@ -20,6 +22,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.time.ZoneId
 
 /** Prüft Ablage, Dienst und Benachrichtigungen der KI-Berichte. */
 @RunWith(RobolectricTestRunner::class)
@@ -32,8 +35,11 @@ class ReportRunnerTest {
 
     @After fun close() = server.close()
 
+    private fun start(client: ReportClient) =
+        ReportRunner.start(app, folder.root, run.id) { client.create(ReportRequest.data(ZoneId.of("UTC"), run, null, "")) to 60_000 }
+
     @Test fun reportIsStoredAndDeletedWithRun() {
-        ReportRunner.start(app, folder.root, run, null, "", server.client(server.answer(FakeReportServer.GOOD)))
+        start(server.client(server.answer(FakeReportServer.GOOD)))
         assertEquals(ReportRunner.Job(run.id, null), ReportRunner.job)
         assertEquals(ReportService::class.java.name, shadowOf(app).nextStartedService.component!!.className)
         val service = Robolectric.buildService(ReportService::class.java).create().startCommand(0, 1)
@@ -57,7 +63,7 @@ class ReportRunnerTest {
     }
 
     @Test fun failureIsNotified() {
-        ReportRunner.start(app, folder.root, run, null, "", server.client(401 to ""))
+        start(server.client(401 to ""))
         val notification = awaitResult()
         assertEquals("Bericht nicht erstellt", notification.extras.getString("android.title"))
         assertTrue(ReportRunner.job!!.error!!.contains("API-Schlüssel"))
@@ -92,13 +98,12 @@ class ReportRunnerTest {
         throw AssertionError("Keine Benachrichtigung")
     }
 
-    @Test fun keyIsKeptOnlyForSameServer() {
-        val settings = Settings(RuntimeEnvironment.getApplication())
-        settings.saveReport("https://a.example/v1", "eins", "")
-        settings.saveReport("https://a.example/v1", "", "Ziel")
-        assertEquals("eins", settings.reportKey())
-        settings.saveReport("https://b.example/v1", "", "Ziel")
-        assertEquals("", settings.reportKey())
+    /** Adresse und Schlüssel gehören seit App 0.36 nur noch auf den Server. */
+    @Test fun oldKeysAreRemoved() {
+        val prefs = app.getSharedPreferences("einstellungen", 0)
+        prefs.edit().putString("bericht_server", "https://a.example/v1").putString("bericht_schluessel", "eins").putString("ziel", "Durchhalten").commit()
+        assertEquals("Durchhalten", Settings(app).goal())
+        assertEquals(setOf("ziel"), prefs.all.keys)
     }
 
     @Test fun markedWordsBecomeBold() {

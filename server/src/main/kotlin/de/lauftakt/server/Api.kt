@@ -11,6 +11,7 @@ import io.ktor.http.defaultForFile
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationCall
+import io.ktor.server.application.ApplicationStopped
 import io.ktor.server.application.createApplicationPlugin
 import io.ktor.server.application.createRouteScopedPlugin
 import io.ktor.server.application.install
@@ -73,12 +74,18 @@ val VERSION: String = Config::class.java.getResource("/version.txt")!!.readText(
 /** [setupCode] schützt die Einrichtung, solange es noch kein Konto gibt. */
 fun Application.lauftakt(
     config: Config, accounts: Accounts, administration: Administration, recovery: Recovery, runs: RunStore, setupCode: String, clock: Clock = Clock.systemUTC(),
+    surroundings: Surroundings = Surroundings.of(config, runs, clock), reports: Reports = Reports.of(config, runs, surroundings),
 ) {
     val cookies = SafeCookie(config, "lauftakt", Accounts.LIFETIME.toSeconds().toInt())
     val flowCookie = SafeCookie(config, "lauftakt-anmeldung", OidcClient.FLOW_LIFETIME_S)
     val letters = config.mail?.let { Letters(Mailer(it, config.origin), config.origin) }
     val oidc = config.oidc?.let { OidcClient(it, config.origin, clock) }
     val codes = AppCodes(clock)
+    surroundings.start()
+    monitor.subscribe(ApplicationStopped) {
+        surroundings.close()
+        reports.close()
+    }
     install(ContentNegotiation) { json() }
     install(AutoHeadResponse)
     install(RequestBodyLimit) {
@@ -116,7 +123,8 @@ fun Application.lauftakt(
             appToken(codes, accounts, clock)
             protected("App") {
                 install(LoginRequired) { this.accounts = accounts }
-                sync(accounts, runs)
+                sync(config, accounts, runs, surroundings, reports)
+                syncServices(runs, reports)
             }
             protected("Browser") {
                 install(LoginRequired) {
@@ -128,7 +136,8 @@ fun Application.lauftakt(
                 if (oidc != null) oidcLink(config, config.oidc, oidc, accounts, administration, flowCookie, clock)
                 if (letters != null) ownEmail(accounts, recovery, letters, clock)
                 administration(config, administration, runs, letters)
-                runs(runs, clock)
+                runs(runs, surroundings, clock)
+                services(runs, reports, clock)
                 // null heißt: Karte ausgeschaltet
                 get("/map") { call.respond(MapAnswer(config.map)) }
             }

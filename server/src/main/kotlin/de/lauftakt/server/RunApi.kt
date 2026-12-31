@@ -25,11 +25,12 @@ import java.nio.file.Files
 import java.time.Clock
 import java.time.ZoneId
 
-@Serializable data class RatingAnswer(val effort: Int?, val effortLabel: String?, val feeling: String?, val symbol: String?, val note: String)
+@Serializable data class RatingAnswer(val effort: Int?, val effortLabel: String?, val feeling: String?, val symbol: String?, /** 1–5 */ val level: Int?, val note: String)
 
 @Serializable
 data class RunRow(
     val id: Long, val name: String, val distanceM: Int, val durationMs: Long, val pace: Int, val symbol: String?, val hasRoute: Boolean,
+    val weather: WeatherBadge?,
 )
 
 @Serializable data class SplitAnswer(val label: String, val pace: Int)
@@ -48,7 +49,7 @@ data class RunAnswer(
     val maxHeartRate: Int?, val ascentM: Int?, val descentM: Int?, val calories: Int?, val powerW: Int?, val trainingEffect: Float?,
     val targetPace: Int?, val onTarget: Float?, val tooFast: Float?, val tolerance: Float, val firstHalfPace: Int, val secondHalfPace: Int,
     val pauses: Int, val pausedMs: Long, val contactMs: Int?, val oscillationCm: Float?, val stepM: Float?,
-    val splits: List<SplitAnswer>, val rating: RatingAnswer?, val course: Course,
+    val splits: List<SplitAnswer>, val rating: RatingAnswer?, val weather: WeatherAnswer?, val course: Course,
 )
 
 @Serializable
@@ -78,11 +79,11 @@ internal suspend fun <T : Any> ApplicationCall.onRun(action: (userId: Long, id: 
         ?: throw ApiError(HttpStatusCode.NotFound, "Diesen Lauf gibt es nicht.")
 
 /** Läufe des angemeldeten Nutzers. */
-internal fun Route.runs(store: RunStore, clock: Clock) {
+internal fun Route.runs(store: RunStore, surroundings: Surroundings, clock: Clock) {
     get("/runs") {
         val user = call.session.user
         val zone = ZoneId.of(user.timezone)
-        call.respond(withContext(Dispatchers.IO) { store.list(user.id) }.map { it.row(zone) })
+        call.respond(withContext(Dispatchers.IO) { store.places(user.id).let { places -> store.list(user.id).map { it.row(places, zone) } } })
     }
     post("/runs/import") {
         val user = call.session.user
@@ -95,18 +96,20 @@ internal fun Route.runs(store: RunStore, clock: Clock) {
                 Files.deleteIfExists(file)
             }
         }
+        surroundings.request()
         call.respond(result)
     }
     get("/runs/{id}") {
         val user = call.session.user
-        val (run, rating) = call.onRun(store::load)
-        call.respond(run.answer(rating, ZoneId.of(user.timezone)))
+        call.respond(call.onRun { userId, id ->
+            store.find(userId, id)?.let { stored -> store.load(userId, id)?.first?.answer(stored, store.places(userId), ZoneId.of(user.timezone)) }
+        })
     }
     delete("/runs/{id}") { call.done(store::delete) }
     get("/trash") {
         val user = call.session.user
         val zone = ZoneId.of(user.timezone)
-        call.respond(withContext(Dispatchers.IO) { store.trash(user.id) }.map { TrashRow(it.row(zone), it.deletedAt!!, it.deletedAt + RunStore.KEEP.toMillis()) })
+        call.respond(withContext(Dispatchers.IO) { store.trash(user.id) }.map { TrashRow(it.row(emptyMap(), zone), it.deletedAt!!, it.deletedAt + RunStore.KEEP.toMillis()) })
     }
     post("/trash/{id}/restore") { call.done(store::restore) }
     delete("/trash/{id}") { call.done(store::purge) }
@@ -125,16 +128,19 @@ private suspend fun ApplicationCall.done(action: (Long, Long) -> Boolean) {
     respond(HttpStatusCode.NoContent)
 }
 
-private fun StoredRun.row(zone: ZoneId): RunRow {
+private fun StoredRun.row(places: Map<String, String>, zone: ZoneId): RunRow {
     val run = summary.toRecord()
-    return RunRow(run.id, RunName.of(run, emptyMap(), zone), run.distanceM, run.durationMs, run.paceSeconds, rating?.feeling?.symbol, summary.hasRoute)
+    return RunRow(
+        run.id, RunName.of(run.id, summary.cell?.let(places::get), zone), run.distanceM, run.durationMs, run.paceSeconds, rating?.feeling?.symbol, summary.hasRoute, badge(),
+    )
 }
 
-private fun RunRecord.answer(rating: RunRating?, zone: ZoneId) = RunAnswer(
-    id, RunName.of(this, emptyMap(), zone), distanceM, durationMs, paceSeconds, cadence, heartRate, maxHeartRate, ascentM, descentM, calories,
+private fun RunRecord.answer(stored: StoredRun, places: Map<String, String>, zone: ZoneId) = RunAnswer(
+    id, RunName.of(this, places, zone), distanceM, durationMs, paceSeconds, cadence, heartRate, maxHeartRate, ascentM, descentM, calories,
     powerW, trainingEffect.finite(), targetPaceSeconds, onTarget, tooFast, RunParser.TOLERANCE, firstHalfPace, secondHalfPace, pauses, pausedMs,
     contactMs, oscillationCm.finite(), stepM.finite(), splits.map { SplitAnswer(it.label, it.paceSeconds) },
-    rating?.let { RatingAnswer(it.effort, it.effort?.let(RunRating::effortLabel), it.feeling?.label, it.feeling?.symbol, it.note) },
+    stored.rating?.let { RatingAnswer(it.effort, it.effort?.let(RunRating::effortLabel), it.feeling?.label, it.feeling?.symbol, it.feeling?.let { f -> f.ordinal + 1 }, it.note) },
+    stored.weatherAnswer(this),
     course(points),
 )
 

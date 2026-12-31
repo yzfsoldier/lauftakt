@@ -20,6 +20,9 @@ import kotlin.math.roundToInt
  * formulieren. GPS-Positionen gehören nicht in die Anfrage.
  */
 object ReportRequest {
+    /** Kürzere Läufe taugen nicht zum Vergleich. */
+    const val MIN_COMPARED_M = 1000
+
     private val DATE = DateTimeFormatter.ofPattern("d. MMMM yyyy", Locale.GERMANY)
 
     // Die Regeln zum Inhalt sind mit Qwen4-35B-A3B an echten Läufen erprobt; Änderungen dort erneut prüfen.
@@ -89,15 +92,6 @@ object ReportRequest {
                 JSONObject().put("name", "laufbericht").put("strict", true).put("schema", JSONObject(SCHEMA)),
             ),
         )
-        .toString()
-
-    /** Kleinste sinnvolle Anfrage, um Zugriff und Modell zu prüfen. */
-    fun ping(model: String): String = JSONObject()
-        .put("model", model)
-        .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", "Antworte nur mit OK.")))
-        .put("max_tokens", 5)
-        .put("reasoning_effort", "none")
-        .put("stream", false)
         .toString()
 
     private fun summary(zone: ZoneId, run: RunRecord, weather: Weather?, rating: RunRating?): JSONObject {

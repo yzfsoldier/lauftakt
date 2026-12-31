@@ -204,7 +204,7 @@ private fun RunDetails(
     }
     val darkApp = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val darkMap = darkApp && state.settings.darkMap
-    val source = MapSource.of(state.settings.mapKeySet, darkMap)
+    val source = MapSource.of(state.settings.carto, darkMap)
     var incomplete by remember(run.id) { mutableStateOf(false) }
     // Beim Drehen des Handys nicht noch einmal abspielen.
     var played by rememberSaveable(run.id) { mutableStateOf(false) }

@@ -6,12 +6,20 @@ import android.os.Looper
 import de.lauftakt.history.RunRepository
 import de.lauftakt.rating.RatingStore
 import de.lauftakt.rating.RunRating
+import de.lauftakt.place.PlaceStore
+import de.lauftakt.report.ReportException
+import de.lauftakt.report.ReportRunner
+import de.lauftakt.report.RunReport
+import de.lauftakt.sync.RemoteReport
 import de.lauftakt.sync.RemoteRun
+import de.lauftakt.sync.SharedSetting
 import de.lauftakt.sync.RemoteState
 import de.lauftakt.sync.ServerClient
 import de.lauftakt.sync.ServerException
 import de.lauftakt.sync.Syncer
 import de.lauftakt.ui.SyncPreview
+import de.lauftakt.weather.Weather
+import de.lauftakt.weather.WeatherStore
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -26,6 +34,8 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = android.app.Application::class)
@@ -42,6 +52,14 @@ class ServerSyncTest {
     private val log = mutableListOf<String>()
     private var failure: ServerException.Problem? = null
     private var user = "anna"
+    private var mapKey: String? = null
+    private var places = emptyMap<String, String>()
+    private var theirSettings: MutableMap<String, SharedSetting>? = mutableMapOf()
+    private var reports = false
+    private var updateKey: String? = null
+    private val theirReports = mutableMapOf<Long, String>()
+    /** Was der Server auf Nachfrage zu einem laufenden Bericht antwortet. */
+    private val progress = ArrayDeque<RemoteReport>()
     /** Geschieht, während der Server antwortet. */
     private var meanwhile = {}
 
@@ -49,7 +67,7 @@ class ServerSyncTest {
         private fun ask() { failure?.let { throw ServerException("Störung", it) } }
         override fun check() = ask()
         override fun login(code: String, verifier: String) = "geheim-$code" to user
-        override fun state(): RemoteState { ask(); assertEquals("geheim-c1", token); return RemoteState(user, remote.toMap(), deleted?.toSet()) }
+        override fun state(): RemoteState { ask(); assertEquals("geheim-c1", token); return RemoteState(user, remote.toMap(), deleted?.toSet(), mapKey, places, theirSettings?.toMap(), reports, updateKey) }
         override fun upload(csv: ByteArray, restore: Boolean): Uploaded {
             ask()
             val id = csv.decodeToString().lines()[1].substringBefore(',').toLong()
@@ -64,6 +82,10 @@ class ServerSyncTest {
         override fun download(id: Long): ByteArray { log += "holen $id"; return files[id]!!.also { meanwhile() } }
         override fun delete(id: Long) { log += "löschen $id"; remote -= id; deleted!! += id }
         override fun rate(id: Long, json: String?, changedAt: Long?) { log += "bewertung $id"; remote[id] = remote[id]!!.copy(rating = json, ratingAt = changedAt ?: 0) }
+        override fun report(id: Long): RemoteReport { ask(); return progress.removeFirstOrNull() ?: RemoteReport(theirReports[id], remote[id]?.reportAt ?: 0, false, null) }
+        override fun sendReport(id: Long, json: String, at: Long) { log += "bericht $id"; putReport(id, json, at) }
+        override fun startReport(id: Long) { ask(); log += "erstellen $id"; progress += RemoteReport(null, 0, true, null) }
+        override fun sendSettings(settings: Map<String, SharedSetting>) { log += "einstellungen ${settings.keys.sorted()}"; theirSettings!! += settings }
         override fun logout() { log += "abmelden"; ask() }
     }
 
@@ -71,6 +93,9 @@ class ServerSyncTest {
         files[id] = csv
         return remote.put(id, RemoteRun(Syncer.sha256(csv), rating, at))
     }
+
+    private fun putReport(id: Long, json: String, at: Long) { theirReports[id] = json; remote[id] = remote[id]!!.copy(reportAt = at) }
+    private fun report(summary: String) = RunReport(summary, listOf(RunReport.Point("Puls", "gleich")), emptyList(), "test", emptyList())
 
     @Before fun setUp() {
         Robolectric.setupContentProvider(RunRepositoryTest.Downloads::class.java, "media")
@@ -242,6 +267,153 @@ class ServerSyncTest {
         act { ServerSync.confirm(context) }
         assertEquals(listOf(3000L, 5500L), ids())
         assertEquals(setOf(3000L, 5500L), remote.keys)
+    }
+
+    @Test fun mapKeyLastsAsLongAsTheConnection() {
+        val old = context.getSharedPreferences("einstellungen", 0)
+        old.edit().putString("karte_schluessel", "eingetippt").commit()
+        Settings(context)
+        assertFalse(old.contains("karte_schluessel"))
+        assertEquals("", ServerSync.mapKey(context))
+        mapKey = "k1"
+        connect()
+        assertEquals("k1", ServerSync.mapKey(context))
+        failure = ServerException.Problem.UNREACHABLE
+        sync()
+        assertEquals("ohne Internet bleibt er", "k1", ServerSync.mapKey(context))
+        failure = null
+        mapKey = null
+        sync()
+        assertEquals("", ServerSync.mapKey(context))
+        mapKey = "k2"
+        sync()
+        failure = ServerException.Problem.LOGGED_OUT
+        sync()
+        assertEquals("", ServerSync.mapKey(context))
+        assertFalse(context.getSharedPreferences("server", 0).contains("karte"))
+    }
+
+    @Test fun reportsWeatherAndPlacesAreShared() {
+        run(1000); run(2000); run(3000)
+        ReportRunner.take(directory, 1000, report("Vom Handy").toJson(), 50_000)
+        connect()
+        assertEquals("Vom Handy", RunReport.fromJson(theirReports.getValue(1000))!!.summary)
+        assertEquals(50_000, remote.getValue(1000).reportAt)
+        val weather = Weather(9.6, 6.0, 72, 0.4, 61, 16.5, 36.4, 230)
+        putReport(2000, report("Vom Server").toJson(), 60_000)
+        remote[2000] = remote.getValue(2000).copy(weather = weather.toJson())
+        PlaceStore.take(directory, mapOf("1,1" to "Hier"))
+        places = mapOf("1,1" to "Anders", "2,2" to "Dort")
+        val changes = ServerSync.changes
+        sync()
+        assertTrue(state.status, state.status.endsWith("1 Bericht abgeglichen"))
+        assertTrue(ServerSync.changes > changes)
+        assertEquals("Vom Server", ReportRunner.reports.getValue(2000).summary)
+        assertEquals(weather, WeatherStore.weather[2000])
+        assertEquals(mapOf("1,1" to "Hier", "2,2" to "Dort"), PlaceStore.places)
+        log.clear()
+        sync()
+        assertTrue(log.toString(), log.isEmpty() && state.status.endsWith("alles auf dem gleichen Stand"))
+        putReport(1000, report("Neuer").toJson(), 70_000)
+        sync()
+        assertEquals("Neuer", ReportRunner.reports.getValue(1000).summary)
+    }
+
+    @Test fun laterSettingWins() {
+        val settings = Settings(context)
+        settings.changePace(-30)
+        settings.saveGoal("Durchhalten")
+        connect()
+        assertEquals(setOf("goal", "pace"), theirSettings!!.keys)
+        assertEquals("330", theirSettings!!["pace"]!!.value)
+        sync()
+        assertTrue(log.toString(), log.isEmpty())
+        val later = System.currentTimeMillis() + 5_000
+        theirSettings!!["pace"] = SharedSetting("300", later)
+        theirSettings!!["cadence"] = SharedSetting("170", later)
+        theirSettings!!["goal"] = SharedSetting("Alt", 5)
+        sync()
+        assertEquals(listOf(300, 170), listOf(settings.paceSeconds(), settings.usualCadence()))
+        assertEquals("Durchhalten", theirSettings!!["goal"]!!.value)
+        theirSettings!!["pace"] = SharedSetting("9999", later + 1)
+        sync()
+        assertEquals("Unsinn bleibt draußen", 300, settings.paceSeconds())
+    }
+
+    @Test fun uploadOnlyTakesNothing() {
+        run(1000)
+        connect()
+        context.getSharedPreferences("server", 0).edit().putBoolean("beide_richtungen", false).commit()
+        putReport(1000, report("Vom Server").toJson(), 60_000)
+        theirSettings!!["pace"] = SharedSetting("300", System.currentTimeMillis())
+        places = mapOf("3,3" to "Dort")
+        sync()
+        assertEquals(0, ReportRunner.createdAt(directory, 1000))
+        assertEquals(360, Settings(context).paceSeconds())
+        assertFalse("3,3" in PlaceStore.places)
+    }
+
+    @Test fun olderServersStillWork() {
+        theirSettings = null
+        run(1000)
+        ReportRunner.take(directory, 1000, report("Vom Handy").toJson(), 50_000)
+        Settings(context).changePace(-30)
+        connect()
+        assertEquals(setOf(1000L), remote.keys)
+        assertTrue(theirReports.isEmpty())
+    }
+
+    @Test fun serverCreatesTheReport() {
+        run(1000)
+        login()
+        reports = true
+        assertFalse("noch nicht bestätigt", ServerSync.reports(context))
+        act { ServerSync.confirm(context) }
+        assertTrue(ServerSync.reports(context) && StateReader(context, Settings(context)).read().settings.serverReports)
+        run(2000)
+        log.clear()
+        val syncer = ServerSync.reporter(context, 2000)
+        progress += RemoteReport(null, 0, false, null)
+        meanwhile = {}
+        val made = CompletableFuture.supplyAsync {
+            try { syncer().first.summary } catch (e: ReportException) { e.message }
+        }
+        // Erst der Lauf, dann der Bericht.
+        val end = System.currentTimeMillis() + 5_000
+        while ("erstellen 2000" !in log.toList() && System.currentTimeMillis() < end) Thread.sleep(10)
+        assertEquals(listOf("lauf 2000", "erstellen 2000"), log.toList())
+        putReport(2000, report("Fertig").toJson(), 90_000)
+        assertEquals("Fertig", made.get(20, TimeUnit.SECONDS))
+        progress += RemoteReport(null, 0, false, null)
+        val failing = CompletableFuture.supplyAsync { try { syncer().first.summary } catch (e: ReportException) { e.message } }
+        while (log.count { it == "erstellen 2000" } < 2 && System.currentTimeMillis() < end + 10_000) Thread.sleep(10)
+        progress += RemoteReport(null, 0, false, "Das Modell schläft.")
+        assertEquals("Das Modell schläft.", failing.get(20, TimeUnit.SECONDS))
+        act { ServerSync.logout(context) }
+        assertFalse(ServerSync.reports(context))
+    }
+
+    @Test fun updateKeyComesFromTheServer() {
+        val old = context.getSharedPreferences("einstellungen", 0)
+        old.edit().putString("update_schluessel", "eingetippt").commit()
+        connect()
+        assertEquals("gilt weiter, solange der Server keinen hat", "eingetippt", ServerSync.updateKey(context))
+        updateKey = "vom-server"
+        sync()
+        assertEquals("vom-server", ServerSync.updateKey(context))
+        assertFalse(old.contains("update_schluessel"))
+        assertFalse("nicht im Klartext", "vom-server" in context.getSharedPreferences("server", 0).all.values)
+        updateKey = "erneuert"
+        sync()
+        assertEquals("erneuert", ServerSync.updateKey(context))
+        updateKey = null
+        sync()
+        assertFalse(ServerSync.hasUpdateKey(context))
+        updateKey = "vom-server"
+        sync()
+        act { ServerSync.logout(context) }
+        assertEquals("", ServerSync.updateKey(context))
+        assertFalse(ServerSync.hasUpdateKey(context))
     }
 
     @Test fun oldServerIsNamed() {

@@ -86,7 +86,7 @@ object Updater {
         }
     }
 
-    /** Nach dem Entfernen des Schlüssels. */
+    /** Nach dem Abmelden vom Server, der den Schlüssel geliefert hat. */
     fun reset() {
         available = null
         ready = false

@@ -25,7 +25,7 @@ data class MapSource(val url: String, val attribution: String, val attributionUr
             "https://tile.openstreetmap.org/{z}/{x}/{y}.png", "© OpenStreetMap-Mitwirkende", "https://www.openstreetmap.org/copyright",
         )
 
-        /** [key] ist im Browser sichtbar und sollte bei CARTO auf die eigene Adresse beschränkt sein. */
+        /** [key] ist im Browser sichtbar. Auf eine Adresse beschränkt gälte er in der App nicht. */
         fun carto(key: String) = MapSource(
             "https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png?key=${URLEncoder.encode(key, Charsets.UTF_8)}",
             "© OpenStreetMap-Mitwirkende © CARTO", "https://carto.com/attribution/",
@@ -104,6 +104,21 @@ private fun Map<String, String>.secret(name: String) = value(name) ?: value("${n
     try { Files.readString(Path.of(file)).trim().ifEmpty { null } } catch (e: IOException) { throw ConfigException("${name}_FILE lässt sich nicht lesen: $file") }
 }
 
+/** Sprachmodell mit einer Schnittstelle wie bei OpenAI. */
+class AiConfig(val url: String, val key: String) {
+    companion object {
+        fun fromEnvironment(env: Map<String, String>): AiConfig? {
+            val url = env.value("LAUFTAKT_KI_URL") ?: return null
+            val uri = try { URI(url) } catch (e: URISyntaxException) { null }
+            // Auch ohne HTTPS, denn das Modell läuft oft im selben Netz wie dieser Server.
+            if (uri?.scheme?.lowercase() !in setOf("http", "https") || uri?.host == null || uri.userInfo != null || uri.query != null || uri.fragment != null) {
+                throw ConfigException("LAUFTAKT_KI_URL ist keine gültige Adresse. Richtig ist etwa https://ki.example.de/v1.")
+            }
+            return AiConfig("${uri.scheme}://${uri.authority}${uri.path.trimEnd('/').ifEmpty { "/v1" }}", env.secret("LAUFTAKT_KI_KEY").orEmpty())
+        }
+    }
+}
+
 /** Einstellungen aus Umgebungsvariablen. */
 data class Config(
     /** Adresse, unter der Browser den Server erreichen, ohne Pfad. */
@@ -120,6 +135,15 @@ data class Config(
     val mail: MailConfig? = null,
     /** Jeder, der die Seite erreicht, darf ein Konto anlegen. */
     val registration: Boolean = false,
+    /** CARTO-Schlüssel für die App; sie bekommt ihn beim Abgleich. */
+    val appMapKey: String? = null,
+    /** Wetter bei Open-Meteo und Orte bei Nominatim abrufen. */
+    val weather: Boolean = false,
+    val places: Boolean = false,
+    /** Null, wenn der Server keine Berichte erstellen kann. */
+    val ai: AiConfig? = null,
+    /** Schlüssel für GitHub, mit dem sich die App aktualisiert. Jede verbundene App bekommt ihn. */
+    val updateKey: String? = null,
 ) {
     /** Ohne HTTPS nur auf dem eigenen Rechner, siehe [parseOrigin]. */
     val secure: Boolean get() = origin.startsWith("https://")
@@ -133,10 +157,15 @@ data class Config(
             env["LAUFTAKT_WEB"]?.let(Path::of),
             (env["LAUFTAKT_PORT"] ?: "8080").toIntOrNull() ?: throw ConfigException("LAUFTAKT_PORT ist keine Zahl."),
             if (!switch(env, "LAUFTAKT_KARTE", default = true)) null
-            else env["LAUFTAKT_CARTO_KEY"]?.trim()?.ifEmpty { null }?.let(MapSource::carto) ?: MapSource.openStreetMap(),
+            else env.value("LAUFTAKT_CARTO_KEY")?.let(MapSource::carto) ?: MapSource.openStreetMap(),
             OidcConfig.fromEnvironment(env),
             MailConfig.fromEnvironment(env),
             switch(env, "LAUFTAKT_REGISTRIERUNG", default = false),
+            env.value("LAUFTAKT_CARTO_KEY"),
+            switch(env, "LAUFTAKT_WETTER", default = true),
+            switch(env, "LAUFTAKT_ORTE", default = true),
+            AiConfig.fromEnvironment(env),
+            env.secret("LAUFTAKT_UPDATE_KEY"),
         )
 
         internal fun switch(env: Map<String, String>, name: String, default: Boolean) = when (env[name].orEmpty().trim().lowercase()) {

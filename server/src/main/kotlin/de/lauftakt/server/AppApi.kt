@@ -29,9 +29,16 @@ internal const val UPLOAD_PATH = "$SYNC_PATH/runs"
 @Serializable data class AppCodeAnswer(val code: String)
 @Serializable data class AppTokenRequest(val code: String, val verifier: String)
 @Serializable data class AppTokenAnswer(val token: String, val user: String)
-@Serializable data class SyncRun(val id: Long, /** SHA-256 der CSV-Datei. */ val hash: String?, val rating: String?, /** 0 bei unbekannt. */ val ratingAt: Long)
+@Serializable data class SyncRun(
+    val id: Long, /** SHA-256 der CSV-Datei. */ val hash: String?, val rating: String?, /** 0 bei unbekannt. */ val ratingAt: Long,
+    /** JSON wie in der App. */ val weather: String? = null, /** 0 ohne Bericht. */ val reportAt: Long = 0,
+)
 /** An [deleted] erkennt die App, dass der Server beide Richtungen kann (ab 0.5). */
-@Serializable data class SyncAnswer(val user: String, val runs: List<SyncRun>, val deleted: List<Long>)
+@Serializable data class SyncAnswer(
+    val user: String, val runs: List<SyncRun>, val deleted: List<Long>, /** Für die Karte von CARTO, null ohne. */ val mapKey: String?,
+    /** Ortsnamen nach Gegend. */ val places: Map<String, String>, val settings: Map<String, SettingValue>, /** Der Server kann Berichte erstellen. */ val reports: Boolean,
+    /** Damit sucht die App auf GitHub nach Updates, null ohne. */ val updateKey: String?,
+)
 @Serializable data class RatingRequest(/** JSON wie in der App; null entfernt die Bewertung. */ val rating: String?, val changedAt: Long? = null)
 @Serializable data class UploadAnswer(/** added, completed, known oder deleted */ val result: String)
 
@@ -91,15 +98,23 @@ internal fun Route.appToken(codes: AppCodes, accounts: Accounts, clock: Clock) {
 }
 
 /** Nur mit dem Schlüssel der App erreichbar. Alles hier ist an ihren Nutzer gebunden. */
-internal fun Route.sync(accounts: Accounts, store: RunStore) {
+internal fun Route.sync(config: Config, accounts: Accounts, store: RunStore, surroundings: Surroundings, reports: Reports) {
     get("/sync") {
         val user = call.session.user
-        call.respond(withContext(Dispatchers.IO) { SyncAnswer(user.name, store.states(user.id), store.deleted(user.id)) })
+        call.respond(
+            withContext(Dispatchers.IO) {
+                SyncAnswer(
+                    user.name, store.states(user.id), store.deleted(user.id), config.appMapKey, store.places(user.id),
+                    store.training(user.id).mapValues { SettingValue(it.value.value, it.value.at) }, reports.available, config.updateKey,
+                )
+            },
+        )
     }
     post("/sync/runs") {
         val user = call.session.user
         val restore = call.request.queryParameters["restore"] == "1"
         val result = withContext(Dispatchers.IO) { call.receiveStream().use { store.upload(user.id, it, restore) } }
+        surroundings.request()
         when {
             result.added > 0 -> call.respond(UploadAnswer("added"))
             result.completed > 0 -> call.respond(UploadAnswer("completed"))

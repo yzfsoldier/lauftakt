@@ -11,16 +11,20 @@ import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import de.lauftakt.history.RunRepository
+import de.lauftakt.map.TileClient
 import de.lauftakt.sync.ServerClient
 import de.lauftakt.sync.ServerException
 import de.lauftakt.sync.ServerException.Problem
 import de.lauftakt.rating.RatingStore
+import de.lauftakt.report.ReportException
 import de.lauftakt.report.ReportRunner
+import de.lauftakt.report.RunReport
 import de.lauftakt.sync.Step
 import de.lauftakt.sync.SyncMemory
 import de.lauftakt.sync.Syncer
 import de.lauftakt.weather.WeatherStore
 import de.lauftakt.ui.ServerState
+import de.lauftakt.update.Updater
 import de.lauftakt.ui.SyncPreview
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -173,9 +177,9 @@ object ServerSync {
     }
 
     /** Es gibt etwas Neues. Gleicht ab, sobald Internet da ist, auch wenn die App dann nicht offen ist. */
-    @JvmStatic fun request(context: Context) {
+    @JvmStatic @JvmOverloads fun request(context: Context, /** Wartet, falls gleich noch mehr folgt. */ delayMs: Long = 0) {
         if (!account(context).confirmed) return
-        if (busy) again = true else schedule(context)
+        if (busy) again = true else schedule(context, delayMs)
     }
 
     /** Vor dem Löschen in der App aufrufen, nicht auf dem Main-Thread. Ohne diese Marke käme der Lauf vom Server zurück. */
@@ -214,8 +218,43 @@ object ServerSync {
 
     internal fun backup(context: Context) = File(context.filesDir, "sicherung/vor-abgleich.zip")
 
+    /** Leer für OpenStreetMap. */
+    internal fun mapKey(context: Context): String = account(context).mapKey
+
+    /** Der Server erstellt KI-Berichte, das Handy braucht dafür kein eigenes Sprachmodell. */
+    internal fun reports(context: Context): Boolean = account(context).reports
+
+    /** Womit [ReportRunner] den Server nach einem Bericht fragt. Vorher gleicht er ab, damit Lauf, Bewertung und Ziel dort sind. */
+    internal fun reporter(context: Context, id: Long): () -> Pair<RunReport, Long> {
+        val app = context.applicationContext
+        val recording = recording()
+        val twoWay = account(app).twoWay
+        val syncer = try { syncer(app) } catch (e: ServerException) { return { throw ReportException(e.message.orEmpty()) } }
+        return {
+            try {
+                if (syncer.sync(recording, rejected, twoWay) { _, _ -> }.changedPhone) scope.launch { changes++ }
+                syncer.report(id)
+            } catch (e: ServerException) {
+                throw ReportException(e.message.orEmpty())
+            }
+        }
+    }
+
+    /** Womit die App auf GitHub nach Updates sucht; leer, wenn sie keinen Schlüssel hat. */
+    internal fun updateKey(context: Context): String = account(context).updateKey.ifEmpty { Settings(context).oldUpdateKey() }
+
+    internal fun hasUpdateKey(context: Context): Boolean = account(context).hasUpdateKey || Settings(context).oldUpdateKey().isNotEmpty()
+
+    private fun setMapKey(context: Context, key: String) {
+        val account = account(context)
+        if (account.mapKey == key) return
+        account.mapKey = key
+        TileClient.clearCache(context.cacheDir)
+    }
+
     private fun forget(context: Context) {
         account(context).disconnect()
+        if (!hasUpdateKey(context)) Updater.reset()
         preview = null
         lastSuccess = 0
         rejected.clear()
@@ -253,14 +292,22 @@ object ServerSync {
         val recording = recording()
         return Syncer(
             client(account.address, token), RunRepository.shared(app), RunRepository.directory(app), memory(app),
-            remove = { remove(app, it, recording) }, loggedOut = { scope.launch { forget(app) } },
+            remove = { remove(app, it, recording) }, settings = TrainingStore(app),
+            seen = {
+                setMapKey(app, it.mapKey.orEmpty())
+                account.reports = it.reports
+                account.updateKey = it.updateKey.orEmpty()
+                if (it.updateKey != null) Settings(app).forgetOldUpdateKey()
+            },
+            loggedOut = { scope.launch { forget(app) } },
         )
     }
 
-    private fun schedule(context: Context) {
+    private fun schedule(context: Context, delayMs: Long = 0) {
         val job = JobInfo.Builder(JOB_ID, ComponentName(context, SyncJob::class.java))
             .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
             .setBackoffCriteria(10 * 60_000L, JobInfo.BACKOFF_POLICY_EXPONENTIAL)
+            .apply { if (delayMs > 0) setMinimumLatency(delayMs) }
             .build()
         context.getSystemService(JobScheduler::class.java).schedule(job)
     }
@@ -270,6 +317,7 @@ object ServerSync {
         "${count(result.fetched)} geholt".takeIf { result.fetched > 0 },
         "${count(result.updated + result.updatedHere)} aktualisiert".takeIf { result.updated + result.updatedHere > 0 },
         "${count(result.deletedThere + result.deletedHere)} gelöscht".takeIf { result.deletedThere + result.deletedHere > 0 },
+        (if (result.reports == 1) "1 Bericht abgeglichen" else "${result.reports} Berichte abgeglichen").takeIf { result.reports > 0 },
         "${count(result.rejected)} nicht angenommen (${result.reason})".takeIf { result.rejected > 0 },
     ).joinToString(", ").ifEmpty { "alles auf dem gleichen Stand" }
 
