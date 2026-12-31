@@ -30,6 +30,7 @@ import de.lauftakt.test.rating.Feeling
 import de.lauftakt.test.rating.RunRating
 import de.lauftakt.test.report.ReportRunner
 import de.lauftakt.test.report.RunReport
+import de.lauftakt.test.ui.UpdateState
 import de.lauftakt.test.ui.AppActions
 import de.lauftakt.test.ui.AppState
 import de.lauftakt.test.ui.ConnectionTest
@@ -71,6 +72,10 @@ class ScreenTest {
         override fun fetchFromWatch() { calls += "fetch" }
         override fun setLiveDirect(on: Boolean) { calls += "liveDirect $on" }
         override fun shareLiveProtocol() { calls += "protocol" }
+        override fun setAutoUpdate(on: Boolean) { calls += "autoUpdate $on" }
+        override fun saveUpdateKey(key: String) { calls += "updateKey $key" }
+        override fun checkForUpdate() { calls += "check" }
+        override fun installUpdate() { calls += "install" }
         override fun watchValues(on: Boolean) { calls += "values $on" }
         override fun loadHistory() { calls += "history" }
         override fun importRuns() { calls += "import" }
@@ -342,6 +347,26 @@ class ScreenTest {
         compose.onNodeWithText("Messwerte ausblenden").performClick()
         compose.waitForIdle()
         assertEquals(listOf("values true", "values false"), calls)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h3600dp-xhdpi")
+    fun updatesCanBeSetUpAndInstalled() {
+        var state by mutableStateOf(idle)
+        compose.setContent { LauftaktTheme(false) { LauftaktApp(state, actions) } }
+        compose.onNodeWithText("Einstellungen").performClick()
+        compose.onNodeWithText("Nach Updates suchen").assertDoesNotExist()
+        compose.onNodeWithText("Speichern").assertIsNotEnabled()
+        compose.onNodeWithText("GitHub-Schlüssel").performTextReplacement(" test ")
+        compose.onNodeWithText("Speichern").performClick()
+        state = idle.copy(update = UpdateState(keySet = true, status = "Die App ist aktuell."))
+        compose.onNodeWithText("Nach Updates suchen").performClick()
+        compose.onNodeWithText("Automatisch aktualisieren").performClick()
+        state = idle.copy(update = UpdateState(keySet = true, status = "Version 0.27 ist bereit.", version = "0.27", notes = "- Neues", ready = true))
+        compose.onNodeWithText("Version 0.27 installieren").performClick()
+        save("updates")
+        assertEquals(listOf("updateKey test", "check", "autoUpdate false", "install"), calls)
+        compose.onNodeWithText("Nach Updates suchen").assertDoesNotExist()
     }
 
     @Test

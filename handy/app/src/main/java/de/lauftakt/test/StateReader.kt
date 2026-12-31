@@ -9,6 +9,8 @@ import de.lauftakt.test.ui.AppState
 import de.lauftakt.test.ui.Phase
 import de.lauftakt.test.ui.RunState
 import de.lauftakt.test.ui.SettingsState
+import de.lauftakt.test.ui.UpdateState
+import de.lauftakt.test.update.Updater
 import de.lauftakt.test.weather.WeatherStore
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -42,6 +44,10 @@ internal class StateReader(private val context: Context, private val settings: S
                 weather = settings.weather(),
                 map = settings.map(),
                 mapKeySet = settings.mapKey().isNotEmpty(),
+            ),
+            update = UpdateState(
+                keySet = settings.updateKey().isNotEmpty(), automatic = settings.autoUpdate(), status = Updater.status,
+                busy = Updater.busy, version = Updater.available?.name, notes = Updater.available?.notes.orEmpty(), ready = Updater.ready,
             ),
             storageError = WatchService.storageError,
             reports = ReportRunner.reports,

@@ -254,3 +254,18 @@ schickt sie unverschlüsselt. Deshalb (am 30.12.2026 auf der Uhr bestätigt):
 - Dass sich das Datenfeld selbst mit dem Handy verbindet, scheidet aus: Laut
   [Garmin-Forum](https://forums.garmin.com/developer/connect-iq/f/discussion/447091/) kommt diese
   Verbindung nicht zustande, solange Garmin Connect mit der Uhr verbunden ist.
+
+## Updates ohne Store (ab 0.26)
+
+Neue Versionen liegen als Release im privaten Repository. Die App sucht beim Öffnen danach (höchstens
+alle 6 Stunden), lädt sie im WLAN, prüft die Prüfsumme und installiert sie 3 Minuten nach dem Verlassen
+der App, nie während eines Laufs, eines Abrufs oder eines KI-Berichts. Das erste Update bestätigt man
+von Hand; danach verzichtet Android ab Version 12 in der Regel auf die Rückfrage.
+
+**Einrichten:** Auf GitHub unter „Settings“ → „Developer settings“ → „Fine-grained tokens“ einen
+Schlüssel erstellen, nur für dieses Repository und nur mit „Contents: Read-only“. In der App unter
+„Einstellungen“ → „Updates“ eintragen.
+
+**Veröffentlichen:** `versionCode` und `versionName` erhöhen, committen, hochladen, dann
+`handy/veroeffentlichen.sh ["Was ist neu"]`. Das Skript baut, testet und prüft die Signatur gegen
+`handy/signatur.sha256`. Geht `~/.android/debug.keystore` verloren, sind keine Updates mehr möglich.

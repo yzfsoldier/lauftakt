@@ -35,6 +35,7 @@ data class AppState(
     val diagnostics: List<Pair<String, String>> = emptyList(),
     /** Das Datenfeld sendet gerade, auch ohne laufenden Lauf. */
     val receiving: Boolean = false,
+    val update: UpdateState = UpdateState(),
     /** Echtzeit-Werte der Uhr selbst; leer = noch keine, null = keine direkte Verbindung. */
     val realtime: List<Pair<String, String>>? = null,
     val lastCrash: String = "",
@@ -109,6 +110,10 @@ interface AppActions {
     fun fetchFromWatch()
     fun setLiveDirect(on: Boolean)
     fun shareLiveProtocol()
+    fun setAutoUpdate(on: Boolean)
+    fun saveUpdateKey(key: String)
+    fun checkForUpdate()
+    fun installUpdate()
     /** Die Messwerte sind gerade zu sehen; nur dann sendet die Uhr Echtzeit-Werte. */
     fun watchValues(on: Boolean)
     fun setWeather(on: Boolean)

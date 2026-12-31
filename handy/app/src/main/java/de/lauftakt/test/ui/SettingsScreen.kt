@@ -111,6 +111,7 @@ fun SettingsScreen(state: AppState, actions: AppActions, modifier: Modifier = Mo
             }
         }
         Connection(state, actions)
+        UpdateSettings(state.update, state.run != null, actions)
         Label("Version ${state.version}", Modifier.padding(horizontal = 4.dp))
     }
 }

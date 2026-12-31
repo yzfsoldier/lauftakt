@@ -115,6 +115,23 @@ final class Settings {
         prefs.edit().putString("karte_schluessel", key).apply();
     }
 
+    /** Schlüssel zum Lesen der Veröffentlichungen auf GitHub. */
+    String updateKey() {
+        return prefs.getString("update_schluessel", "");
+    }
+
+    void setUpdateKey(String key) {
+        prefs.edit().putString("update_schluessel", key).apply();
+    }
+
+    boolean autoUpdate() {
+        return prefs.getBoolean("update_automatisch", true);
+    }
+
+    void setAutoUpdate(boolean on) {
+        prefs.edit().putBoolean("update_automatisch", on).apply();
+    }
+
     /** Adresse des Servers für KI-Berichte, leer wenn nicht eingerichtet. */
     String reportServer() {
         return prefs.getString("bericht_server", "");

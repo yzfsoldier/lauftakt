@@ -5,6 +5,8 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -35,6 +37,7 @@ import de.lauftakt.test.ui.AppState
 import de.lauftakt.test.ui.ConnectionTest
 import de.lauftakt.test.ui.LauftaktApp
 import de.lauftakt.test.ui.LauftaktTheme
+import de.lauftakt.test.update.Updater
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -74,6 +77,7 @@ class MainActivity : ComponentActivity(), AppActions {
     private var openRun: Long? = null
     private var connectionTest: ConnectionTest? = null
     private var testJob: Job? = null
+    private val idle = Handler(Looper.getMainLooper())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -120,6 +124,55 @@ class MainActivity : ComponentActivity(), AppActions {
             startService(WatchService.ACTION_STANDBY)
         }
         if (settings.watchFetch() && !WatchService.running && !WatchService.receiving() && WatchFetcher.due()) fetchFromWatch()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        idle.removeCallbacks(installWhenIdle)
+        if (settings.autoUpdate()) Updater.checkIfDue(this, settings.updateKey(), System.currentTimeMillis())
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Etwas warten: Auch eine Dateiauswahl verdeckt die App, und ein Update würde sie beenden.
+        if (!isChangingConfigurations) idle.postDelayed(installWhenIdle, INSTALL_AFTER_MS)
+    }
+
+    private val installWhenIdle: Runnable = Runnable {
+        if (!settings.autoUpdate() || !Updater.canInstallSilently(this)) return@Runnable
+        if (updateAllowed()) Updater.install(this) else idle.postDelayed(installWhenIdle, INSTALL_AFTER_MS)
+    }
+
+    /** Ein Update beendet die App, also nicht mitten in einer Aufgabe. */
+    private fun updateAllowed() =
+        !WatchService.running && !WatchService.receiving() && !WatchFetcher.busy && !ReportRunner.busy
+
+    override fun setAutoUpdate(on: Boolean) {
+        settings.setAutoUpdate(on)
+        refresh()
+    }
+
+    override fun saveUpdateKey(key: String) {
+        settings.setUpdateKey(key)
+        if (key.isEmpty()) Updater.reset() else checkForUpdate()
+        refresh()
+    }
+
+    override fun checkForUpdate() {
+        Updater.check(this, settings.updateKey(), System.currentTimeMillis(), manual = true)
+        refresh()
+    }
+
+    override fun installUpdate() {
+        when {
+            !updateAllowed() -> Toast.makeText(this, "Gerade läuft noch etwas. Bitte gleich noch einmal versuchen.", Toast.LENGTH_LONG).show()
+            !packageManager.canRequestPackageInstalls() -> {
+                Toast.makeText(this, "Bitte Lauftakt erlauben, Apps zu installieren, und danach erneut tippen.", Toast.LENGTH_LONG).show()
+                startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.fromParts("package", packageName, null)))
+            }
+            else -> Updater.install(this)
+        }
+        refresh()
     }
 
     override fun startOrStop() {
@@ -350,6 +403,7 @@ class MainActivity : ComponentActivity(), AppActions {
 
     private companion object {
         const val EXPORT_ID = "exportId"
+        const val INSTALL_AFTER_MS = 3 * 60_000L
         /** Kürzere Läufe taugen nicht zum Vergleich. */
         const val MIN_COMPARED_M = 1000
     }
