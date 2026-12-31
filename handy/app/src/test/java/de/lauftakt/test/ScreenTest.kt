@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.onRoot
@@ -223,6 +224,11 @@ class ScreenTest {
         compose.onNodeWithText("Gestrichelt: Ø ${formatPace(run.paceSeconds)} min/km").assertExists()
         compose.onNodeWithText("Gestrichelt: Ø ${run.heartRate} Schläge/min").assertExists()
         compose.onNodeWithText("Gestrichelt: Ø 69 m").assertExists()
+        // Tempo und Puls, nicht aber das Höhendiagramm selbst.
+        assertEquals(2, compose.onAllNodesWithText("Grau: Höhenprofil, 5", substring = true).fetchSemanticsNodes().size)
+        compose.onNodeWithContentDescription("Diagramm Puls über 1,80 km").performScrollTo().performTouchInput { click(centerLeft + androidx.compose.ui.geometry.Offset(width * 0.3f, 0f)) }
+        compose.onNodeWithText("Grau: Höhenprofil, hier +4 % Steigung").assertExists()
+        save("puls-mit-steigung")
         compose.onNodeWithContentDescription("Karte der Strecke").assertExists()
         compose.onNodeWithText("© OpenStreetMap-Mitwirkende").assertExists()
         compose.onNodeWithText("Die Karte ist unvollständig", substring = true).assertExists()

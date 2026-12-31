@@ -76,6 +76,7 @@ startet. Danach geht sie zurück in Bereitschaft.
 
 Der Verlauf zeigt alle Aufzeichnungen ab 200 m (kürzere über „Anzeigen“ am Ende der Liste) mit Distanz, Laufzeit ohne Pausen, Tempo,
 Diagramm, Zieltreue und Kilometerzeiten. Ab 0.30 zeigen die Diagramme eines Laufs den Durchschnitt gestrichelt.
+Ab 0.31 liegt hinter Puls, Tempo und Laufwerten das Höhenprofil; Antippen zeigt auch die Steigung (über etwa 100 m gemittelt, `history/Slope.kt`).
 
 Ab 0.10 liegen die Läufe nur noch im privaten Speicher der App (`files/laeufe`, eine CSV je
 Lauf). Aufzeichnungen älterer Versionen unter `Download/Lauftakt` werden einmal übernommen,

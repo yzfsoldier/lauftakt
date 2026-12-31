@@ -28,6 +28,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import de.lauftakt.test.history.RunPoint
 import de.lauftakt.test.history.RunParser
+import de.lauftakt.test.history.Slope
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -63,7 +64,7 @@ fun PaceChart(points: List<RunPoint>, average: Float?) {
     RunChart(
         "Tempo", remember(points) { points.map { Sample(it.distanceM, it.pace) } }, zone,
         steps = listOf(15, 30, 60, 120, 300), lowOnTop = true, unit = "min/km",
-        hint = if (zone.isEmpty()) "min/km" else "min/km, grün: Zielbereich ±3 %", missing = "Stand", format = ::formatPace, average = average,
+        hint = if (zone.isEmpty()) "min/km" else "min/km, grün: Zielbereich ±3 %", missing = "Stand", format = ::formatPace, average = average, relief = points,
     )
 }
 
@@ -72,6 +73,7 @@ fun HeartRateChart(points: List<RunPoint>, average: Float?) = RunChart(
     "Puls", remember(points) { points.map { Sample(it.distanceM, it.heartRate) } }, emptyList(),
     steps = listOf(5, 10, 20, 50), lowOnTop = false, unit = "Schläge/min",
     hint = "Schläge/min", missing = "kein Messwert", format = Int::toString, average = average,
+    relief = points,
 )
 
 @Composable
@@ -86,7 +88,7 @@ fun AltitudeChart(points: List<RunPoint>) = RunChart(
 fun ContactChart(points: List<RunPoint>, average: Float?) = RunChart(
     "Bodenkontaktzeit", remember(points) { points.map { Sample(it.distanceM, it.contactMs) } }, emptyList(),
     steps = listOf(5, 10, 20, 50), lowOnTop = false, unit = "ms",
-    hint = "Millisekunden je Schritt", missing = "kein Messwert", format = Int::toString, average = average,
+    hint = "Millisekunden je Schritt", missing = "kein Messwert", format = Int::toString, average = average, relief = points,
 )
 
 /** Das Diagramm rechnet mit ganzen Zahlen, deshalb hier in Millimetern. */
@@ -95,7 +97,7 @@ fun OscillationChart(points: List<RunPoint>, average: Float?) = RunChart(
     "Vertikale Bewegung", remember(points) { points.map { p -> Sample(p.distanceM, p.oscillationCm?.let { it * 10 }) } }, emptyList(),
     steps = listOf(5, 10, 20, 50), lowOnTop = false, unit = "cm",
     hint = "Auf und Ab in cm", missing = "kein Messwert", format = { String.format(Locale.GERMANY, "%.1f", it / 10.0) },
-    average = average?.let { it * 10 },
+    average = average?.let { it * 10 }, relief = points,
 )
 
 @Composable
@@ -103,16 +105,27 @@ fun StepChart(points: List<RunPoint>, average: Float?) = RunChart(
     "Schrittlänge", remember(points) { points.map { p -> Sample(p.distanceM, p.stepM?.let { it * 100 }) } }, emptyList(),
     steps = listOf(5, 10, 20, 50), lowOnTop = false, unit = "m",
     hint = "Meter je Schritt", missing = "kein Messwert", format = { String.format(Locale.GERMANY, "%.2f", it / 100.0) },
-    average = average?.let { it * 100 },
+    average = average?.let { it * 100 }, relief = points,
 )
 
-/** Linie über die Strecke, der Durchschnitt [average] ist gestrichelt. Tippen oder Ziehen zeigt den Wert an einer Stelle. */
+internal fun formatSlope(percent: Float): String {
+    val rounded = percent.roundToInt()
+    return if (rounded > 0) "+$rounded %" else if (rounded < 0) "−${-rounded} %" else "0 %"
+}
+
+/** Flache Strecken sollen flach aussehen, deshalb füllen erst so viele Meter Unterschied das Profil. */
+private const val MIN_RELIEF_M = 30f
+/** Anteil des Diagramms, den das Profil höchstens einnimmt. */
+private const val RELIEF_PART = 0.5f
+
+/** Linie über die Strecke, der Durchschnitt [average] ist gestrichelt. Die Höhe aus [relief] erscheint als Profil dahinter. Tippen oder Ziehen zeigt den Wert an einer Stelle. */
 @Composable
 private fun RunChart(
     name: String, points: List<Sample>, zone: List<Zone>, steps: List<Int>, lowOnTop: Boolean,
     unit: String, hint: String, missing: String, format: (Int) -> String,
-    average: Float?,
+    average: Float?, relief: List<RunPoint> = emptyList(),
 ) {
+    val heights = remember(relief) { relief.filter { it.altitudeM != null }.map { Sample(it.distanceM, it.altitudeM) } }
     if (points.count { it.value != null } < 2) {
         Label("Zu wenige Messwerte für ein Diagramm")
         return
@@ -125,6 +138,13 @@ private fun RunChart(
             } ?: hint,
         )
         if (average != null) Label("Gestrichelt: Ø ${format(average.roundToInt())} $unit")
+        if (heights.size > 1) {
+            // Eine eigene Zeile gleicher Höhe, damit das Diagramm beim Antippen nicht verrutscht.
+            Label(
+                "Grau: Höhenprofil, " + (picked?.let { Slope.at(relief, it.distanceM) }?.let { "hier ${formatSlope(it)} Steigung" }
+                    ?: "${heights.minOf { it.value!! }.roundToInt()} bis ${heights.maxOf { it.value!! }.roundToInt()} m"),
+            )
+        }
     }
     val axis = remember(points, average) {
         chartAxis(points.mapNotNull { it.value }, zone.flatMap { listOf(it.from, it.to) } + listOfNotNull(average), steps)
@@ -133,6 +153,7 @@ private fun RunChart(
     val line = MaterialTheme.colorScheme.primary
     val grid = MaterialTheme.colorScheme.outlineVariant
     val ink = MaterialTheme.colorScheme.onSurface
+    val reliefColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)
     val averageColor = MaterialTheme.colorScheme.onSurfaceVariant
     val zoneColor = LocalPaceColors.current.onTarget
     val surface = MaterialTheme.colorScheme.surfaceContainer
@@ -173,6 +194,21 @@ private fun RunChart(
             return if (lowOnTop) top + part * (bottom - top) else bottom - part * (bottom - top)
         }
 
+        if (heights.size > 1) {
+            // Ohne eigene Achse: Das Profil ordnet die Werte nur ein, die genauen Höhen zeigt das Höhenprofil darunter.
+            val low = heights.minOf { it.value!! }
+            val range = maxOf(heights.maxOf { it.value!! } - low, MIN_RELIEF_M)
+            val base = 0.06f
+            val profile = Path()
+            profile.moveTo(x(heights.first().distanceM), bottom)
+            heights.forEach {
+                val part = base + (it.value!! - low) / range * (RELIEF_PART - base)
+                profile.lineTo(x(it.distanceM), bottom - part * (bottom - top))
+            }
+            profile.lineTo(x(heights.last().distanceM), bottom)
+            profile.close()
+            drawPath(profile, reliefColor)
+        }
         yLabels.forEach { (tick, label) ->
             drawLine(grid, Offset(start, y(tick.toFloat())), Offset(size.width, y(tick.toFloat())), 1.dp.toPx())
             drawText(label, topLeft = Offset(left - label.size.width, y(tick.toFloat()) - textHeight / 2f))
