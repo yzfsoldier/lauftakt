@@ -5,15 +5,16 @@ plugins {
 }
 
 android {
-    namespace = "de.lauftakt.test"
+    namespace = "de.lauftakt"
     compileSdk = 35
 
     defaultConfig {
+        // Nie ändern: Mit einer anderen Kennung wäre es für Android eine neue App, ohne Läufe und Updates.
         applicationId = "de.lauftakt.test"
         minSdk = 29
         targetSdk = 34
-        versionCode = 38
-        versionName = "0.32"
+        versionCode = 39
+        versionName = "0.33"
     }
 
     compileOptions {

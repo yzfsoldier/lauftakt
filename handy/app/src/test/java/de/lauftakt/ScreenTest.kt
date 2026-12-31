@@ -1,0 +1,751 @@
+package de.lauftakt
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import androidx.activity.ComponentActivity
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.dp
+import de.lauftakt.history.GarminRun
+import de.lauftakt.history.RunParser
+import de.lauftakt.history.RunRecord
+import de.lauftakt.map.MapSource
+import de.lauftakt.map.MapTile
+import de.lauftakt.place.PlaceClient
+import de.lauftakt.rating.Feeling
+import de.lauftakt.rating.RunRating
+import de.lauftakt.report.ReportRunner
+import de.lauftakt.report.RunReport
+import de.lauftakt.ui.AppActions
+import de.lauftakt.ui.AppState
+import de.lauftakt.ui.ConnectionTest
+import de.lauftakt.ui.LauftaktApp
+import de.lauftakt.ui.LauftaktTheme
+import de.lauftakt.ui.Phase
+import de.lauftakt.ui.RunState
+import de.lauftakt.ui.SettingsState
+import de.lauftakt.ui.Sky
+import de.lauftakt.ui.StatsScreen
+import de.lauftakt.ui.UpdateState
+import de.lauftakt.ui.WeatherIcon
+import de.lauftakt.ui.formatPace
+import de.lauftakt.weather.Weather
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.time.LocalDate
+
+/** Bedient die Bildschirme und legt Bilder davon unter build/screens ab. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w360dp-h780dp-xhdpi", application = android.app.Application::class)
+class ScreenTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+    private val calls = mutableListOf<String>()
+    private val actions = object : AppActions {
+        override fun startOrStop() { calls += "startOrStop" }
+        override fun toggleMute() { calls += "toggleMute" }
+        override fun changePace(steps: Int) { calls += "pace $steps" }
+        override fun changeCadence(steps: Int) { calls += "cadence $steps" }
+        override fun setVolume(value: Int) { calls += "volume" }
+        override fun setSpeech(on: Boolean) { calls += "speech $on" }
+        override fun setAutoStart(on: Boolean) { calls += "autoStart $on" }
+        override fun openBatterySettings() { calls += "battery" }
+        override fun setWatchFetch(on: Boolean) { calls += "watchFetch $on" }
+        override fun fetchFromWatch() { calls += "fetch" }
+        override fun setLiveDirect(on: Boolean) { calls += "liveDirect $on" }
+        override fun shareLiveProtocol() { calls += "protocol" }
+        override fun setAutoUpdate(on: Boolean) { calls += "autoUpdate $on" }
+        override fun saveUpdateKey(key: String) { calls += "updateKey $key" }
+        override fun checkForUpdate() { calls += "check" }
+        override fun installUpdate() { calls += "install" }
+        override fun watchValues(on: Boolean) { calls += "values $on" }
+        override fun loadHistory() { calls += "history" }
+        override fun importRuns() { calls += "import" }
+        override fun exportRun(run: RunRecord) { calls += "export ${run.id}" }
+        override fun exportAll() { calls += "exportAll" }
+        override fun deleteRun(id: Long) { calls += "delete $id" }
+        override fun createReport(run: RunRecord) { calls += "report ${run.id}" }
+        override fun testReportServer(server: String, key: String) { calls += "test $server|$key" }
+        override fun setPlaces(on: Boolean) { calls += "places $on" }
+        override fun setWeather(on: Boolean) { calls += "weather $on" }
+        override fun setDarkMap(on: Boolean) { calls += "darkMap $on" }
+        override fun setMap(on: Boolean) { calls += "map $on" }
+        override suspend fun mapTile(source: MapSource, tile: MapTile): ImageBitmap? {
+            sources += source
+            return tileImage(tile)
+        }
+        override fun saveMapKey(key: String) { calls += "mapKey $key" }
+        override fun saveRating(id: Long, rating: RunRating) { calls += "rate $rating" }
+        override fun openRun(id: Long) { calls += "open $id" }
+        override fun runOpened() { calls += "opened" }
+        override fun saveReportSettings(server: String, key: String, goal: String) { calls += "server $server|$key|$goal" }
+    }
+    /** Ersetzt den Abruf aus dem Internet. */
+    private val sources = mutableSetOf<MapSource>()
+    private var tileImage: (MapTile) -> ImageBitmap? = { null }
+    private val idle = AppState(
+        Phase.STANDBY, "Bereit, wartet auf Lauf mit Forerunner 570 (verbunden)", 330,
+        settings = SettingsState(autoStart = true, batteryRestricted = true), version = "Test",
+    )
+    private val running = idle.copy(
+        phase = Phase.RUNNING, status = "Empfange Daten",
+        run = RunState(
+            318, 330f / 318 - 1, 160, cadence = 165, heartRate = 152, distanceM = 4210,
+            lastCue = "Etwas langsamer. Folge dem Takt.",
+        ),
+        diagnostics = listOf("Empfangen" to "1840", "Verloren" to "0"),
+    )
+
+    private fun show(state: AppState, dark: Boolean = true) =
+        compose.setContent { LauftaktTheme(dark) { LauftaktApp(state, actions) } }
+
+    private fun save(name: String) {
+        compose.waitForIdle()
+        compose.runOnUiThread {
+            val view = compose.activity.window.decorView
+            val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(bitmap))
+            File("build/screens").mkdirs()
+            File("build/screens/$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+    }
+
+    @Test fun idleScreenStartsAndChangesPace() {
+        show(idle)
+        save("bereit-dunkel")
+        compose.onNodeWithText("5:30").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Zieltempo erhöhen").performClick()
+        compose.onNodeWithContentDescription("Zieltempo verringern").performClick()
+        compose.onNodeWithText("Jetzt starten").performClick()
+        assertEquals(listOf("pace 1", "pace -1", "startOrStop"), calls)
+    }
+
+    @Test fun runningScreenShowsDeviationAndStops() {
+        show(running)
+        save("lauf-dunkel")
+        compose.onNodeWithText("5:18").assertIsDisplayed()
+        compose.onNodeWithText("12 s pro km zu schnell").assertIsDisplayed()
+        compose.onNodeWithText("4,21").assertExists()
+        compose.onNodeWithText("152").assertIsDisplayed()
+        compose.onNodeWithText("Ton aus").performClick()
+        compose.onNodeWithText("Stopp").performClick()
+        assertEquals(listOf("toggleMute", "startOrStop"), calls)
+    }
+
+    @Test fun waitingForWatchShowsStatus() {
+        show(idle.copy(phase = Phase.WAITING, status = "Keine Uhr in Garmin Connect gefunden", run = RunState(beat = 163, watchOutdated = true)))
+        save("warten-dunkel")
+        compose.onNodeWithText("Keine Uhr in Garmin Connect gefunden").assertIsDisplayed()
+        compose.onNodeWithText("Für alle Messwerte braucht", substring = true).assertExists()
+    }
+
+    @Test fun onTargetInLightTheme() {
+        show(running.copy(run = running.run!!.copy(paceSeconds = 334, deviation = 330f / 334 - 1)), dark = false)
+        save("lauf-hell")
+        compose.onNodeWithText("Tempo passt").assertIsDisplayed()
+    }
+
+    @Test fun settingsCanBeChanged() {
+        show(running, dark = false)
+        compose.onNodeWithText("Einstellungen").performClick()
+        save("einstellungen-hell")
+        compose.onNodeWithText("Mit dem Lauf starten").performClick()
+        compose.onNodeWithText("App-Einstellungen öffnen").performClick()
+        compose.onNodeWithText("Ansagen").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Schrittfrequenz erhöhen").performScrollTo().performClick()
+        compose.onNodeWithText("Sichern").performScrollTo().performClick()
+        compose.onNodeWithText("Importieren").performClick()
+        save("einstellungen-unten")
+        compose.onNodeWithText("Messwerte anzeigen").performScrollTo().performClick()
+        compose.onNodeWithText("1840").performScrollTo().assertIsDisplayed()
+        assertEquals(listOf("autoStart false", "battery", "speech false", "cadence 1", "exportAll", "import", "values true"), calls)
+    }
+
+    @Test fun historyOpensRunAndReturns() {
+        // Drei Kilometer mit Ziel 5:30, der zweite schneller.
+        val lines = sequenceOf(RunSamples.HEADER) + RunSamples.run(3000) { if (it in 1000..2000) 3.3 else 3.0 }
+        val runs = listOf(RunParser.parse(lines)!!, RunParser.parse(RunSamples.file(100, 1_000_000).lineSequence())!!)
+        show(idle.copy(history = runs))
+        compose.onNodeWithText("Verlauf").performClick()
+        save("verlauf-dunkel")
+        compose.onNodeWithText("1 Aufzeichnung unter 200 m ausgeblendet").assertIsDisplayed()
+        compose.onNodeWithText("3,00 km").performClick()
+        compose.onNodeWithContentDescription("Diagramm Tempo über 3,00 km").performScrollTo().performTouchInput { click(center) }
+        compose.onNodeWithText("Bei 1,", substring = true).assertExists()
+        save("lauf-details-dunkel")
+        compose.onNodeWithContentDescription("Diagramm Puls über 3,00 km").performScrollTo().performTouchInput { click(center) }
+        compose.onNodeWithText("km: 150 Schläge/min", substring = true).assertExists()
+        save("lauf-details-puls")
+        compose.onNodeWithText("5:03 min/km").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Zurück zum Verlauf").performScrollTo().performClick()
+        compose.onNodeWithText("3,00 km").assertIsDisplayed()
+        assertEquals(listOf("history"), calls)
+    }
+
+    @Test @Config(qualifiers = "w360dp-h2600dp-xhdpi")
+    fun sensorsAppearInDetails() {
+        val run = RunParser.parse(RunSamples.sensorRun().lineSequence())!!
+        val weather = Weather(9.6, 6.0, 72, 0.4, 61, 16.5, 36.4, 230)
+        show(idle.copy(history = listOf(run), weather = mapOf(run.id to weather)), dark = false)
+        compose.onNodeWithText("Verlauf").performClick()
+        compose.onNodeWithText("10 °C").assertExists()
+        compose.onNodeWithContentDescription("Leichter Regen").assertIsDisplayed()
+        save("verlauf-wetter")
+        compose.onNodeWithText("1,80 km").performClick()
+        compose.onNodeWithContentDescription("Leichter Regen").assertExists()
+        save("lauf-details-sensoren")
+        compose.onNodeWithContentDescription("Diagramm Höhe über 1,80 km").assertExists()
+        compose.onNodeWithText("Gestrichelt: Ø ${formatPace(run.paceSeconds)} min/km").assertExists()
+        compose.onNodeWithText("Gestrichelt: Ø ${run.heartRate} Schläge/min").assertExists()
+        compose.onNodeWithText("Gestrichelt: Ø 69 m").assertExists()
+        // Tempo und Puls, nicht aber das Höhendiagramm selbst.
+        assertEquals(2, compose.onAllNodesWithText("Grau: Höhenprofil, 5", substring = true).fetchSemanticsNodes().size)
+        compose.onNodeWithContentDescription("Diagramm Puls über 1,80 km").performScrollTo().performTouchInput { click(centerLeft + androidx.compose.ui.geometry.Offset(width * 0.3f, 0f)) }
+        compose.onNodeWithText("Grau: Höhenprofil, hier +4 % Steigung").assertExists()
+        save("puls-mit-steigung")
+        compose.onNodeWithContentDescription("Karte der Strecke").assertExists()
+        compose.onNodeWithText("© OpenStreetMap-Mitwirkende").assertExists()
+        compose.onNodeWithText("Die Karte ist unvollständig", substring = true).assertExists()
+        compose.onNodeWithText("250 W").assertExists()
+        compose.onNodeWithText("Leichter Regen").assertExists()
+        compose.onNodeWithText("0,4 mm/h").assertExists()
+        compose.onNodeWithText("aus Südwest").assertExists()
+        compose.onNodeWithText("Gegenwind").assertExists()
+        compose.onNodeWithText("Open-Meteo.com", substring = true).assertExists()
+        compose.onNodeWithText("100 kcal").assertExists()
+    }
+
+    @Test @Config(qualifiers = "w360dp-h2600dp-xhdpi")
+    fun mapLoadsVisibleTilesOnce() {
+        val run = RunParser.parse(RunSamples.sensorRun().lineSequence())!!
+        val loaded = mutableListOf<MapTile>()
+        tileImage = { loaded += it; ImageBitmap(256, 256) }
+        show(idle.copy(history = listOf(run)))
+        compose.onNodeWithText("Verlauf").performClick()
+        compose.onNodeWithText("1,80 km").performClick()
+        compose.waitForIdle()
+        assertTrue("${loaded.size} Kacheln", loaded.size in 1..25)
+        assertEquals(loaded.distinct(), loaded)
+        assertEquals(setOf(MapSource.OPENSTREETMAP), sources)
+        compose.onNodeWithText("Die Karte ist unvollständig", substring = true).assertDoesNotExist()
+    }
+
+    @Test @Config(qualifiers = "w360dp-h2600dp-xhdpi")
+    fun outlineNeedsNoTilesWhenMapIsOff() {
+        val run = RunParser.parse(RunSamples.sensorRun().lineSequence())!!
+        tileImage = { throw AssertionError("Kachel trotz abgeschalteter Karte") }
+        show(idle.copy(history = listOf(run), settings = SettingsState(map = false)), dark = false)
+        compose.onNodeWithText("Verlauf").performClick()
+        compose.onNodeWithText("1,80 km").performClick()
+        compose.onNodeWithContentDescription("Umriss der Strecke").assertExists()
+        compose.onNodeWithText("Ziel 5:30").assertExists()
+        compose.onNodeWithText("5:00 schneller").assertExists()
+        compose.onNodeWithText("© OpenStreetMap-Mitwirkende").assertDoesNotExist()
+        save("strecke-ohne-karte")
+        compose.onNodeWithText("Einstellungen").performClick()
+        compose.onNodeWithText("Strecken auf einer Karte zeigen").performScrollTo().performClick()
+        assertEquals("map true", calls.last())
+    }
+
+    /** Kachel mit Rand, damit die Karte auf den Bildern zu erkennen ist. */
+    private fun gridTile() = ImageBitmap(256, 256).also { image ->
+        val canvas = androidx.compose.ui.graphics.Canvas(image)
+        val paint = androidx.compose.ui.graphics.Paint()
+        paint.color = androidx.compose.ui.graphics.Color(0xFFD9E3D2)
+        canvas.drawRect(0f, 0f, 256f, 256f, paint)
+        paint.color = androidx.compose.ui.graphics.Color.White
+        for (i in 0..3) {
+            canvas.drawRect(i * 64f, 0f, i * 64f + 6, 256f, paint)
+            canvas.drawRect(0f, i * 64f, 256f, i * 64f + 6, paint)
+        }
+    }
+
+    @Test @Config(qualifiers = "w360dp-h2600dp-xhdpi")
+    fun chartsInDarkTheme() {
+        show(idle.copy(history = listOf(RunParser.parse(RunSamples.sensorRun().lineSequence())!!)))
+        compose.onNodeWithText("Verlauf").performClick()
+        compose.onNodeWithText("1,80 km").performClick()
+        compose.onNodeWithText("Grau: Höhenprofil, hier", substring = true).assertDoesNotExist()
+        save("diagramme-dunkel")
+    }
+
+    @Test fun everySkyHasItsIcon() {
+        compose.setContent {
+            androidx.compose.foundation.layout.Column {
+                for (dark in listOf(false, true)) LauftaktTheme(dark) {
+                    androidx.compose.material3.Surface {
+                        androidx.compose.foundation.layout.Column {
+                            for (day in listOf(true, false)) androidx.compose.foundation.layout.Row {
+                                Sky.entries.forEach { WeatherIcon(it, day, "$it $day $dark", 45.dp) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        save("wetter-symbole")
+        compose.onNodeWithContentDescription("THUNDER true false").assertIsDisplayed()
+    }
+
+    private fun mapStaysBehind(dark: Boolean) {
+        val run = RunParser.parse(RunSamples.sensorRun().lineSequence())!!
+        tileImage = { gridTile() }
+        show(
+            idle.copy(
+                history = listOf(run), places = mapOf(PlaceClient.cell(run)!! to "Bottrop"),
+                weather = mapOf(run.id to Weather(9.6, 6.0, 72, 0.0, 2, 16.5, 36.4, 230)),
+            ),
+            dark,
+        )
+        compose.onNodeWithText("Verlauf").performClick()
+        compose.onNodeWithText("lauf in Bottrop", substring = true).assertIsDisplayed()
+        save("verlauf-namen")
+        compose.onNodeWithText("1,80 km").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("lauf in Bottrop", substring = true).assertIsDisplayed()
+        val name = if (dark) "dunkel" else "hell"
+        save("karte-hinten-$name")
+        val map = compose.onNodeWithContentDescription("Karte der Strecke")
+        val before = map.fetchSemanticsNode().boundsInRoot
+        val label = compose.onNodeWithText("Distanz").fetchSemanticsNode().boundsInRoot.top
+        assertTrue("Karte füllt die Breite bis oben: $before", before.top == 0f && before.left == 0f)
+        compose.onRoot().performTouchInput { swipeUp(startY = height * 0.7f, endY = height * 0.45f) }
+        compose.waitForIdle()
+        save("karte-halb-$name")
+        assertEquals("Karte bleibt stehen", before, map.fetchSemanticsNode().boundsInRoot)
+        assertTrue(compose.onNodeWithText("Distanz").fetchSemanticsNode().boundsInRoot.top < label)
+        compose.onNodeWithText("Kilometer").performScrollTo()
+        compose.waitForIdle()
+        save("karte-verdeckt-$name")
+        compose.onNodeWithContentDescription("Weitere Optionen").performClick()
+        compose.onNodeWithText("Als CSV exportieren").performClick()
+        compose.onNodeWithContentDescription("Zurück zum Verlauf").performClick()
+        compose.onNodeWithText("1,80 km").assertIsDisplayed()
+    }
+
+    @Test fun routeIsDrawnLikeTheRun() {
+        val run = RunParser.parse(RunSamples.sensorRun().lineSequence())!!
+        tileImage = { gridTile() }
+        show(idle.copy(history = listOf(run)), dark = false)
+        compose.onNodeWithText("Verlauf").performClick()
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithText("1,80 km").performClick()
+        val drawn = ArrayList<Int>()
+        fun step(name: String, ms: Long) {
+            compose.mainClock.advanceTimeBy(ms)
+            save("ablauf-$name")
+            val image = android.graphics.BitmapFactory.decodeFile("build/screens/ablauf-$name.png")
+            // Nur die Linie ist auf der Testkarte kräftig gefärbt.
+            drawn += (0 until image.height / 2).sumOf { y ->
+                (0 until image.width).count { x ->
+                    val c = image.getPixel(x, y)
+                    val parts = listOf(c shr 16 and 255, c shr 8 and 255, c and 255)
+                    parts.max() - parts.min() > 80
+                }
+            }
+        }
+        step("1", 300)
+        step("2", 600)
+        step("3", 600)
+        step("4", 3000)
+        step("5", 3000)
+        assertTrue("Linie wächst: $drawn", drawn.take(4).zipWithNext().all { (a, b) -> b > a })
+        assertEquals("danach bleibt sie stehen", drawn[3], drawn[4])
+        compose.mainClock.autoAdvance = true
+    }
+
+    @Test fun mapStaysBehindContentLight() = mapStaysBehind(dark = false)
+    @Test fun mapStaysBehindContentDark() = mapStaysBehind(dark = true)
+
+    private fun cartoSource(dark: Boolean, darkMap: Boolean = false) {
+        val run = RunParser.parse(RunSamples.sensorRun().lineSequence())!!
+        tileImage = { ImageBitmap(512, 512) }
+        show(idle.copy(history = listOf(run), settings = SettingsState(mapKeySet = true, darkMap = darkMap)), dark)
+        compose.onNodeWithText("Verlauf").performClick()
+        compose.onNodeWithText("1,80 km").performClick()
+        compose.onNodeWithText("© OpenStreetMap-Mitwirkende © CARTO").assertExists()
+    }
+
+    @Test fun cartoIsUsedWithKey() {
+        cartoSource(dark = false)
+        assertEquals(setOf(MapSource.CARTO_LIGHT), sources)
+    }
+
+    @Test fun mapStaysLightInDarkThemeByDefault() {
+        cartoSource(dark = true)
+        assertEquals(setOf(MapSource.CARTO_LIGHT), sources)
+        fun lightBar() = androidx.core.view.WindowCompat
+            .getInsetsController(compose.activity.window, compose.activity.window.decorView).isAppearanceLightStatusBars
+        assertTrue("dunkle Symbole auf heller Karte", lightBar())
+        compose.onNodeWithText("Kilometer").performScrollTo()
+        compose.waitForIdle()
+        assertEquals("helle Symbole auf dunkler Kopfzeile", false, lightBar())
+        compose.onNodeWithContentDescription("Zurück zum Verlauf").performClick()
+        compose.waitForIdle()
+        assertEquals(false, lightBar())
+    }
+
+    @Test fun cartoFollowsDarkThemeIfWanted() {
+        cartoSource(dark = true, darkMap = true)
+        assertEquals(setOf(MapSource.CARTO_DARK), sources)
+    }
+
+    @Test @Config(qualifiers = "w360dp-h2600dp-xhdpi")
+    fun mapKeyCanBeSavedAndRemoved() {
+        show(idle.copy(settings = SettingsState(mapKeySet = true)), dark = false)
+        compose.onNodeWithText("Einstellungen").performClick()
+        compose.onNodeWithText("Schlüssel speichern").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithText("Dunkle Karte im dunklen Design").performClick()
+        assertEquals("darkMap true", calls.last())
+        compose.onNodeWithText("CARTO-Schlüssel").performTextReplacement(" test ")
+        save("einstellungen-karte")
+        compose.onNodeWithText("Schlüssel speichern").performClick()
+        assertEquals("mapKey test", calls.last())
+        compose.onNodeWithText("Entfernen").performClick()
+        assertEquals("mapKey ", calls.last())
+    }
+
+    private val reportRun = RunParser.parse(RunSamples.file(3000, RunSamples.START).lineSequence())!!
+    private val withServer = idle.copy(
+        history = listOf(reportRun), settings = SettingsState(reportServer = "https://llm.example/v1", reportKeySet = true),
+    )
+
+    private fun openRun(state: AppState, distance: String = "3,00 km") {
+        show(state, dark = false)
+        compose.onNodeWithText("Verlauf").performClick()
+        compose.onNodeWithText(distance).performClick()
+    }
+
+    @Test fun reportIsHiddenWithoutServer() {
+        openRun(withServer.copy(settings = SettingsState()))
+        compose.onNodeWithText("KI-Bericht").assertDoesNotExist()
+    }
+
+    @Test fun reportCanBeRequestedAndShowsError() {
+        openRun(withServer.copy(reportJob = ReportRunner.Job(reportRun.id, "Server nicht erreichbar.")))
+        compose.onNodeWithText("Server nicht erreichbar.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Bericht erstellen").performScrollTo().performClick()
+        assertEquals("report ${reportRun.id}", calls.last())
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h900dp-xhdpi")
+    fun watchFetchCanBeTurnedOnAndTriggered() {
+        var state by mutableStateOf(idle)
+        compose.setContent { LauftaktTheme(false) { LauftaktApp(state, actions) } }
+        compose.onNodeWithText("Einstellungen").performClick()
+        compose.onNodeWithText("Automatisch abrufen").performScrollTo().performClick()
+        compose.onNodeWithText("Jetzt abrufen").assertDoesNotExist()
+        state = idle.copy(settings = idle.settings.copy(watchFetch = true, watchFetchStatus = "Zuletzt um 14:58: 1 Lauf ergänzt"))
+        compose.onNodeWithText("Jetzt abrufen").performScrollTo().performClick()
+        save("uhr-abruf")
+        state = idle.copy(settings = state.settings.copy(watchFetchBusy = true))
+        compose.onNodeWithText("Jetzt abrufen").assertIsNotEnabled()
+        assertEquals(listOf("watchFetch true", "fetch"), calls)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h3200dp-xhdpi")
+    fun measurementsAreShownWithoutRun() {
+        var state by mutableStateOf(idle.copy(diagnostics = emptyList(), receiving = false))
+        compose.setContent { LauftaktTheme(false) { LauftaktApp(state, actions) } }
+        compose.onNodeWithText("Einstellungen").performClick()
+        compose.onNodeWithText("Messwerte anzeigen").performScrollTo().performClick()
+        compose.onNodeWithText("Öffne auf der Uhr", substring = true).assertExists()
+        state = state.copy(settings = state.settings.copy(autoStart = false))
+        compose.onNodeWithText("Vor einem Lauf kommen", substring = true).assertExists()
+        compose.onNodeWithText("Schalte dafür oben", substring = true).assertExists()
+        assertEquals(listOf("values true"), calls)
+        state = idle.copy(realtime = emptyList())
+        compose.onNodeWithText("Warte auf die ersten Werte …").assertExists()
+        state = idle.copy(
+            diagnostics = listOf("Letzte Nachricht vor" to "0,4 s", "GPS-Empfang" to "4 von 4"), receiving = true,
+            realtime = listOf("Letzter Wert vor" to "0,8 s", "Puls" to "64/min", "Ruhepuls" to "48/min", "Schritte heute" to "8.421 von 10.000", "Atemfrequenz" to "14/min"),
+        )
+        compose.onNodeWithText("64/min").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Öffne auf der Uhr", substring = true).assertDoesNotExist()
+        save("messwerte-ohne-lauf")
+        compose.onNodeWithText("Messwerte ausblenden").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("values true", "values false"), calls)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h3600dp-xhdpi")
+    fun updatesCanBeSetUpAndInstalled() {
+        var state by mutableStateOf(idle)
+        compose.setContent { LauftaktTheme(false) { LauftaktApp(state, actions) } }
+        compose.onNodeWithText("Einstellungen").performClick()
+        compose.onNodeWithText("Nach Updates suchen").assertDoesNotExist()
+        compose.onNodeWithText("Speichern").assertIsNotEnabled()
+        compose.onNodeWithText("GitHub-Schlüssel").performTextReplacement(" test ")
+        compose.onNodeWithText("Speichern").performClick()
+        state = idle.copy(update = UpdateState(keySet = true, status = "Die App ist aktuell."))
+        compose.onNodeWithText("Nach Updates suchen").performClick()
+        compose.onNodeWithText("Automatisch aktualisieren").performClick()
+        state = idle.copy(update = UpdateState(keySet = true, status = "Version 0.27 ist bereit.", version = "0.27", notes = "- Neues", ready = true))
+        compose.onNodeWithText("Version 0.27 installieren").performScrollTo().performClick()
+        save("updates")
+        assertEquals(listOf("updateKey test", "check", "autoUpdate false", "install"), calls)
+        compose.onNodeWithText("Nach Updates suchen").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h1400dp-xhdpi")
+    fun directLiveDataCanBeTurnedOn() {
+        var state by mutableStateOf(idle)
+        compose.setContent { LauftaktTheme(false) { LauftaktApp(state, actions) } }
+        compose.onNodeWithText("Einstellungen").performClick()
+        compose.onNodeWithText("Protokoll teilen").assertDoesNotExist()
+        compose.onNodeWithText("Ohne Garmin Connect empfangen").performScrollTo().performClick()
+        state = idle.copy(settings = idle.settings.copy(liveDirect = true, liveProblem = "Garmin Connect antwortet der Uhr ebenfalls"))
+        compose.onNodeWithText("Bis zum nächsten Start", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Protokoll teilen").performScrollTo().performClick()
+        save("live-direkt")
+        assertEquals(listOf("liveDirect true", "protocol"), calls)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h2600dp-xhdpi")
+    fun runningFormIsShownWithCharts() {
+        val run = RunParser.parse(GarminRun.read(FitSamples.fit(form = true)).toCsv().lineSequence())!!
+        openRun(idle.copy(history = listOf(run)), "1,80 km")
+        compose.onNodeWithText("Bodenkontaktzeit").performScrollTo().assertIsDisplayed()
+        save("laufwerte")
+        compose.onNodeWithText("Vertikal").performClick()
+        compose.onNodeWithText("Auf und Ab in cm").assertExists()
+        save("laufwerte-vertikal")
+        compose.onNodeWithText("Schritt").performClick()
+        compose.onNodeWithText("Meter je Schritt").assertExists()
+    }
+
+    @Test fun missingWeatherIsExplainedOnlyWithPosition() {
+        val run = RunParser.parse(RunSamples.sensorRun().lineSequence())!!
+        show(idle.copy(history = listOf(run)))
+        compose.onNodeWithText("Einstellungen").performClick()
+        compose.onNodeWithText("Wetter zu Läufen abrufen").performScrollTo().performClick()
+        assertEquals("weather false", calls.last())
+        compose.onNodeWithText("Verlauf").performClick()
+        compose.onNodeWithText("1,80 km").performClick()
+        compose.onNodeWithText("Noch nicht abgerufen.", substring = true).assertExists()
+    }
+
+    @Test fun runsWithoutPositionShowNoWeather() {
+        openRun(withServer)
+        compose.onNodeWithText("Wetter").assertDoesNotExist()
+    }
+
+    @Test fun shortRunsCanBeShownTemporarily() {
+        val short = RunParser.parse(RunSamples.file(100, 1_000_000).lineSequence())!!
+        show(idle.copy(history = listOf(reportRun, short)), dark = false)
+        compose.onNodeWithText("Verlauf").performClick()
+        compose.onNodeWithText("0,10 km").assertDoesNotExist()
+        compose.onNodeWithText("Anzeigen").performClick()
+        save("verlauf-kurze")
+        // Bleibt nach dem Ansehen eines Laufs eingeblendet, aber nicht nach dem Verlassen des Verlaufs.
+        compose.onNodeWithText("0,10 km").performClick()
+        compose.onNodeWithContentDescription("Zurück zum Verlauf").performClick()
+        compose.onNodeWithText("0,10 km").assertIsDisplayed()
+        compose.onNodeWithText("Ausblenden").performClick()
+        compose.onNodeWithText("0,10 km").assertDoesNotExist()
+        compose.onNodeWithText("Anzeigen").performClick()
+        compose.onNodeWithText("Lauf").performClick()
+        compose.onNodeWithText("Verlauf").performClick()
+        compose.onNodeWithText("0,10 km").assertDoesNotExist()
+    }
+
+    private fun showStats(dark: Boolean) = compose.setContent {
+        LauftaktTheme(dark) {
+            Surface(color = MaterialTheme.colorScheme.background) {
+                StatsScreen(idle.copy(history = RunSamples.runs()), actions, today = LocalDate.of(2026, 12, 30))
+            }
+        }
+    }
+
+    @Test @Config(qualifiers = "w360dp-h1500dp-xhdpi")
+    fun statisticsSwitchPeriodsAndOpenRecords() {
+        showStats(dark = false)
+        save("statistik-woche")
+        compose.onNodeWithText("28. Dez. – 3. Jan.").assertExists()
+        compose.onNodeWithText("Woche davor: 5,00 km").assertExists()
+        compose.onNodeWithContentDescription("Späterer Zeitraum").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Diagramm Distanz").performTouchInput { click(center) }
+        compose.onNodeWithText("Do., 31. Dez.: kein Lauf").assertExists()
+        compose.onNodeWithContentDescription("Früherer Zeitraum").performClick()
+        compose.onNodeWithText("21. Dez. – 27. Dez.").assertExists()
+        compose.onNodeWithText("Monat").performClick()
+        compose.onNodeWithText("Dezember 2026").assertExists()
+        save("statistik-monat")
+        compose.onNodeWithText("Jahr").performClick()
+        save("statistik-jahr")
+        compose.onNodeWithText("Gesamt").performClick()
+        compose.onNodeWithText("Pro Woche").assertExists()
+        compose.onNodeWithText("Schnellste 5 km").performScrollTo().performClick()
+        assertTrue(calls.last().startsWith("open "))
+    }
+
+    @Test fun statisticsInDarkTheme() {
+        showStats(dark = true)
+        save("statistik-dunkel")
+        compose.onNodeWithText("Rekorde").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun statisticsWithoutRuns() {
+        show(idle.copy(history = emptyList()))
+        compose.onNodeWithText("Statistik").performClick()
+        save("statistik-leer")
+        compose.onNodeWithText("Noch keine Läufe").assertIsDisplayed()
+        compose.onNodeWithText("Rekorde").assertDoesNotExist()
+    }
+
+    @Test fun runCanBeRated() {
+        openRun(withServer)
+        compose.onNodeWithText("Lauf bewerten").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Anstrengung").performSemanticsAction(SemanticsActions.SetProgress) { it(7f) }
+        compose.onNodeWithText("7 von 10, anstrengend").assertExists()
+        compose.onNodeWithContentDescription("Gut").performScrollTo().performClick()
+        compose.onNodeWithText("Notizen").performTextReplacement(" Beine waren schwer. ")
+        compose.onNodeWithText("Speichern").performScrollTo().performClick()
+        assertEquals("rate ${RunRating(7, Feeling.GOOD, "Beine waren schwer.")}", calls.last())
+        compose.onNodeWithText("Speichern").assertDoesNotExist()
+    }
+
+    @Test @Config(qualifiers = "w360dp-h1100dp-xhdpi")
+    fun savedRatingIsShownAndCanBeCleared() {
+        val rating = RunRating(7, Feeling.GOOD, "Beine waren anfangs schwer, nach zwei Kilometern lief es rund.")
+        show(withServer.copy(ratings = mapOf(reportRun.id to rating)), dark = false)
+        compose.onNodeWithText("Verlauf").performClick()
+        compose.onNodeWithText("· 🙂", substring = true).assertExists()
+        compose.onNodeWithText("3,00 km").performClick()
+        save("bewertung")
+        compose.onNodeWithText("7 von 10, anstrengend").assertIsDisplayed()
+        compose.onNodeWithText("Bearbeiten").performClick()
+        save("bewertung-formular")
+        compose.onNodeWithContentDescription("Anstrengung").performSemanticsAction(SemanticsActions.SetProgress) { it(0f) }
+        compose.onNodeWithContentDescription("Gut").performScrollTo().performClick()
+        compose.onNodeWithText("Notizen").performTextReplacement("")
+        compose.onNodeWithText("Speichern").performScrollTo().performClick()
+        assertEquals("rate ${RunRating()}", calls.last())
+    }
+
+    @Test fun notificationOpensRun() {
+        show(withServer.copy(openRun = reportRun.id))
+        compose.waitForIdle()
+        compose.onNodeWithText("KI-Bericht").assertExists()
+        assertTrue("opened" in calls)
+    }
+
+    @Test fun reportShowsProgress() {
+        openRun(withServer.copy(reportJob = ReportRunner.Job(reportRun.id, null)))
+        compose.onNodeWithText("Der Bericht wird erstellt.", substring = true).assertExists()
+        compose.onNodeWithText("Bericht erstellen").assertDoesNotExist()
+    }
+
+    @Test @Config(qualifiers = "w360dp-h1100dp-xhdpi")
+    fun savedReportIsShown() {
+        val report = RunReport(
+            "Sehr gleichmäßiger Lauf, nur am Ende etwas zu langsam.",
+            listOf(
+                RunReport.Point("Schlussphase", "Zwischen 4500 und 5000 m wurdest du mit bis zu **5:50 min/km** spürbar langsamer."),
+                RunReport.Point("Vergleich", "Am 28. Dezember warst du noch 16 % der Zeit zu schnell, diesmal nur **1 %**."),
+            ),
+            listOf(
+                RunReport.Suggestion("Bleib auf dem **letzten Kilometer** bewusst am Zieltempo.", "Kilometer 5 war mit 5:39 min/km dein langsamster."),
+                RunReport.Suggestion("Starte wieder **so ruhig** wie diesmal.", "Kilometer 1 lag bei 5:38 min/km."),
+            ),
+            "qwen4-35b-a3b-balanced", listOf("39"),
+        )
+        openRun(withServer.copy(reports = mapOf(reportRun.id to report)))
+        save("ki-bericht")
+        compose.onNodeWithText("Für den nächsten Lauf").assertIsDisplayed()
+        compose.onNodeWithText("Bleib auf dem letzten Kilometer bewusst am Zieltempo.").assertIsDisplayed()
+        compose.onNodeWithText("Nicht in deinen Messwerten gefunden: 39").assertExists()
+        compose.onNodeWithText("Kann Fehler enthalten.", substring = true).assertExists()
+        compose.onNodeWithText("Neu erstellen").assertExists()
+    }
+
+    @Test @Config(qualifiers = "w360dp-h2900dp-xhdpi")
+    fun reportSettingsAcceptOnlyHttps() {
+        show(withServer, dark = false)
+        compose.onNodeWithText("Einstellungen").performClick()
+        save("ki-einstellungen")
+        compose.onNodeWithText("Übernehmen").assertIsNotEnabled()
+        compose.onNodeWithText("Serveradresse").performTextReplacement("http://llm.example")
+        compose.onNodeWithText("Bitte eine gültige https-Adresse eingeben").assertExists()
+        compose.onNodeWithText("Übernehmen").assertIsNotEnabled()
+        compose.onNodeWithText("Serveradresse").performTextReplacement("neu.example/")
+        compose.onNodeWithText("Für die neue Adresse bitte erneut eingeben").assertExists()
+        compose.onNodeWithText("API-Schlüssel").performTextReplacement("test-schluessel")
+        compose.onNodeWithText("Verbindung testen").performClick()
+        assertEquals("test https://neu.example/v1|test-schluessel", calls.last())
+        compose.onNodeWithText("Dein Ziel").performTextReplacement("Gleichmäßig laufen")
+        compose.onNodeWithText("Übernehmen").performScrollTo().performClick()
+        assertEquals("server https://neu.example/v1|test-schluessel|Gleichmäßig laufen", calls.last())
+    }
+
+    @Test @Config(qualifiers = "w360dp-h2900dp-xhdpi")
+    fun connectionResultDisappearsAfterEditing() {
+        show(withServer.copy(connectionTest = ConnectionTest(true, "Verbindung klappt. Modell: qwen4-35b-a3b-balanced")), dark = false)
+        compose.onNodeWithText("Einstellungen").performClick()
+        compose.onNodeWithText("Verbindung klappt.", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Verbindung testen").performClick()
+        assertEquals("test https://llm.example/v1|", calls.last())
+        compose.onNodeWithText("Verbindung klappt.", substring = true).assertExists()
+        save("ki-verbindungstest")
+        compose.onNodeWithText("Serveradresse").performTextReplacement("neu.example")
+        compose.onNodeWithText("Verbindung klappt.", substring = true).assertDoesNotExist()
+    }
+
+    @Test fun runIsDeletedOnlyAfterConfirmation() {
+        val run = RunParser.parse(RunSamples.file(3000, RunSamples.START).lineSequence())!!
+        show(idle.copy(history = listOf(run)))
+        compose.onNodeWithText("Verlauf").performClick()
+        compose.onNodeWithText("3,00 km").performClick()
+        compose.onNodeWithText("Als CSV exportieren").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Weitere Optionen").performClick()
+        compose.onNodeWithText("Als CSV exportieren").performClick()
+        compose.onNodeWithContentDescription("Weitere Optionen").performClick()
+        compose.onNodeWithText("Lauf löschen").performClick()
+        compose.onNodeWithText("Abbrechen").performClick()
+        assertEquals(listOf("history", "export ${RunSamples.START}"), calls)
+        compose.onNodeWithContentDescription("Weitere Optionen").performClick()
+        compose.onNodeWithText("Lauf löschen").performClick()
+        compose.onNodeWithText("Löschen").performClick()
+        assertEquals("delete ${RunSamples.START}", calls.last())
+        compose.onNodeWithText("1 Lauf, zusammen 3,00 km").assertIsDisplayed()
+    }
+
+    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi", fontScale = 1.3f)
+    fun largeFontKeepsStopReachable() {
+        show(running)
+        save("lauf-grosse-schrift")
+        compose.onNodeWithText("Stopp").assertIsDisplayed()
+    }
+}

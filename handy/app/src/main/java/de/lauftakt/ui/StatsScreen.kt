@@ -1,0 +1,186 @@
+package de.lauftakt.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import de.lauftakt.R
+import de.lauftakt.stats.Period
+import de.lauftakt.stats.Record
+import de.lauftakt.stats.Statistics
+import de.lauftakt.stats.Summary
+import kotlin.math.roundToInt
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+@Composable
+fun StatsScreen(
+    state: AppState, actions: AppActions, modifier: Modifier = Modifier, today: LocalDate = LocalDate.now(),
+) {
+    var period by rememberSaveable { mutableStateOf(Period.WEEK) }
+    var offset by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(state.run == null) { actions.loadHistory() }
+    val runs = remember(state.history) { state.history.orEmpty().filter { it.distanceM >= MIN_DISTANCE_M } }
+    val statistics = remember { Statistics(ZoneId.systemDefault()) }
+    val span = remember(runs, period, offset, today) { statistics.span(period, offset, today, runs) }
+    val selected = remember(runs, span) { statistics.within(runs, span) }
+    Column(
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text("Statistik", Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.headlineSmall)
+        PeriodPicker(period) {
+            period = it
+            offset = 0
+        }
+        if (runs.isEmpty()) {
+            Panel {
+                if (state.history == null) Label("Läufe werden geladen …")
+                else {
+                    Text("Noch keine Läufe", style = MaterialTheme.typography.titleMedium)
+                    Label("Nach deinem ersten Lauf findest du hier Statistiken und Rekorde.")
+                }
+            }
+            return@Column
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (period != Period.TOTAL) {
+                IconButton({ offset-- }, enabled = runs.any { statistics.date(it) < span.start }) {
+                    Icon(painterResource(R.drawable.ic_previous), "Früherer Zeitraum")
+                }
+            }
+            Text(
+                statistics.title(period, span), Modifier.weight(1f).padding(vertical = 8.dp),
+                style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center,
+            )
+            if (period != Period.TOTAL) {
+                IconButton({ offset++ }, enabled = offset < 0) {
+                    Icon(painterResource(R.drawable.ic_next), "Späterer Zeitraum")
+                }
+            }
+        }
+        val summary = remember(selected) { statistics.summarize(selected) }
+        Panel {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(formatKm(summary.distanceM), Modifier.alignByBaseline(), style = numberStyle(44))
+                Label("km", Modifier.alignByBaseline())
+            }
+            if (period != Period.TOTAL) {
+                val before = remember(runs, period, offset, today) {
+                    statistics.within(runs, statistics.span(period, offset - 1, today, runs)).sumOf { it.distanceM }
+                }
+                Label("${period.previous}: ${formatKm(before)} km")
+            }
+            if (selected.isEmpty()) Label("Keine Läufe in diesem Zeitraum")
+            else DistanceBars(remember(period, span, selected) { statistics.buckets(period, span, selected) })
+        }
+        if (selected.isNotEmpty()) Metrics(period, statistics.weeks(span), summary)
+        val records = remember(runs) { statistics.records(runs) }
+        Panel {
+            Text("Rekorde", style = MaterialTheme.typography.titleMedium)
+            Label("Aus allen Läufen. Bestzeiten zählen auch innerhalb längerer Läufe, Pausen eingerechnet.")
+            records.forEach { RecordRow(it) { id -> actions.openRun(id) } }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PeriodPicker(selected: Period, onSelect: (Period) -> Unit) {
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        Period.entries.forEachIndexed { i, period ->
+            SegmentedButton(
+                period == selected, { onSelect(period) },
+                SegmentedButtonDefaults.itemShape(i, Period.entries.size), icon = {},
+            ) { Text(period.label, maxLines = 1) }
+        }
+    }
+}
+
+@Composable
+private fun Metrics(period: Period, weeks: Int, summary: Summary) {
+    val metrics = listOfNotNull(
+        Triple("Läufe", "${summary.runs}", ""),
+        Triple("Laufzeit", formatDuration(summary.durationMs), ""),
+        summary.paceSeconds?.let { Triple("Tempo", formatPace(it), "min/km") },
+        Triple("Pro Lauf", formatKm(summary.distanceM / summary.runs), "km"),
+        if (period == Period.TOTAL) Triple("Pro Woche", formatKm(summary.distanceM / weeks), "km") else null,
+        summary.onTarget?.let { Triple("Tempo passte", "${(it * 100).roundToInt()}", "%") },
+        summary.heartRate?.let { Triple("Puls im Schnitt", "$it", "/min") },
+        summary.ascentM?.let { Triple("Anstieg", "$it", "m") },
+    )
+    metrics.chunked(2).forEach { row ->
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            row.forEach { (label, value, unit) -> Metric(label, value, unit, Modifier.weight(1f)) }
+            if (row.size == 1) Spacer(Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun RecordRow(record: Record, onOpen: (Long) -> Unit) {
+    val id = record.runId
+    Row(
+        (if (id != null) Modifier.clickable { onOpen(id) } else Modifier).fillMaxWidth().padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(recordName(record.kind), style = MaterialTheme.typography.bodyLarge)
+            Label((if (id == null) "ab " else "") + record.date.format(recordDate))
+        }
+        Text(recordValue(record), style = numberStyle(20))
+    }
+}
+
+private val recordDate = DateTimeFormatter.ofPattern("d. MMM yyyy", Locale.GERMANY)
+
+private fun recordName(kind: Record.Kind) = when (kind) {
+    is Record.BestTime -> when (kind.meters) {
+        21_098 -> "Schnellster Halbmarathon"
+        42_195 -> "Schnellster Marathon"
+        1000 -> "Schnellster Kilometer"
+        else -> "Schnellste ${kind.meters / 1000} km"
+    }
+    Record.Other.LONGEST_RUN -> "Längster Lauf"
+    Record.Other.BEST_WEEK -> "Stärkste Woche"
+    Record.Other.WEEK_STREAK -> "Wochen in Folge gelaufen"
+    Record.Other.MOST_ASCENT -> "Meiste Höhenmeter"
+    Record.Other.BEST_ON_TARGET -> "Beste Tempotreue (ab 3 km)"
+}
+
+private fun recordValue(record: Record) = when (record.kind) {
+    is Record.BestTime -> formatDuration(record.value * 1000L)
+    Record.Other.LONGEST_RUN, Record.Other.BEST_WEEK -> "${formatKm(record.value)} km"
+    Record.Other.WEEK_STREAK -> "${record.value}"
+    Record.Other.MOST_ASCENT -> "${record.value} m"
+    Record.Other.BEST_ON_TARGET -> "${record.value} %"
+}
