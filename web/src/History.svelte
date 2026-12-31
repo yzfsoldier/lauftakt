@@ -157,7 +157,7 @@
   h2 .soft { font-weight: 400; font-variant-numeric: tabular-nums; }
   ul { overflow: hidden; border-radius: 20px; background: var(--panel); }
   li + li { border-top: 1px solid var(--line); }
-  li a { display: grid; grid-template-columns: 1fr auto; gap: 2px 16px; align-items: baseline; padding: 14px 20px; color: inherit; text-decoration: none; font-variant-numeric: tabular-nums; }
+  li a { display: grid; grid-template-columns: 1fr auto; gap: 2px 16px; align-items: center; padding: 14px 20px; color: inherit; text-decoration: none; font-variant-numeric: tabular-nums; }
   li a:hover { background: var(--field); }
   li a:focus-visible { outline-offset: -3px; }
   .name { display: grid; grid-row: span 2; }
@@ -169,7 +169,8 @@
   @media (min-width: 720px) {
     li a { grid-template-columns: 1fr 7em 5em 7em; }
     .name { grid-row: auto; }
-    .filter { grid-template-columns: 1fr 9em 12em auto; }
+    .filter { grid-template-columns: 1fr 9em 12em; }
+    .filter:has(button) { grid-template-columns: 1fr 9em 12em auto; }
     .filter label:first-child, .filter button { grid-column: auto; }
     .time { display: block; text-align: right; }
   }
