@@ -50,6 +50,8 @@ internal fun chartAxis(values: List<Float>, include: List<Float>, steps: List<In
     return ChartAxis(min, maxOf(ceil(high / step) * step, min + step), step)
 }
 
+private val ALTITUDE_STEPS = listOf(5, 10, 20, 50, 100, 200, 500)
+
 private class Sample(val distanceM: Int, val value: Float?)
 private class Zone(val distanceM: Int, val from: Float, val to: Float)
 
@@ -79,7 +81,7 @@ fun HeartRateChart(points: List<RunPoint>, average: Float?) = RunChart(
 @Composable
 fun AltitudeChart(points: List<RunPoint>) = RunChart(
     "Höhe", remember(points) { points.map { Sample(it.distanceM, it.altitudeM) } }, emptyList(),
-    steps = listOf(5, 10, 20, 50, 100, 200, 500), lowOnTop = false, unit = "m",
+    steps = ALTITUDE_STEPS, lowOnTop = false, unit = "m",
     hint = "Meter über dem Meer", missing = "kein Messwert", format = Int::toString,
     average = remember(points) { points.mapNotNull { it.altitudeM }.takeIf { it.isNotEmpty() }?.average()?.toFloat() },
 )
@@ -113,11 +115,6 @@ internal fun formatSlope(percent: Float): String {
     return if (rounded > 0) "+$rounded %" else if (rounded < 0) "−${-rounded} %" else "0 %"
 }
 
-/** Flache Strecken sollen flach aussehen, deshalb füllen erst so viele Meter Unterschied das Profil. */
-private const val MIN_RELIEF_M = 30f
-/** Anteil des Diagramms, den das Profil höchstens einnimmt. */
-private const val RELIEF_PART = 0.5f
-
 /** Linie über die Strecke, der Durchschnitt [average] ist gestrichelt. Die Höhe aus [relief] erscheint als Profil dahinter. Tippen oder Ziehen zeigt den Wert an einer Stelle. */
 @Composable
 private fun RunChart(
@@ -126,6 +123,9 @@ private fun RunChart(
     average: Float?, relief: List<RunPoint> = emptyList(),
 ) {
     val heights = remember(relief) { relief.filter { it.altitudeM != null }.map { Sample(it.distanceM, it.altitudeM) } }
+    val heightAxis = remember(heights) {
+        if (heights.size > 1) chartAxis(heights.mapNotNull { it.value }, emptyList(), ALTITUDE_STEPS) else null
+    }
     if (points.count { it.value != null } < 2) {
         Label("Zu wenige Messwerte für ein Diagramm")
         return
@@ -153,7 +153,7 @@ private fun RunChart(
     val line = MaterialTheme.colorScheme.primary
     val grid = MaterialTheme.colorScheme.outlineVariant
     val ink = MaterialTheme.colorScheme.onSurface
-    val reliefColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)
+    val reliefColor = MaterialTheme.colorScheme.outline
     val averageColor = MaterialTheme.colorScheme.onSurfaceVariant
     val zoneColor = LocalPaceColors.current.onTarget
     val surface = MaterialTheme.colorScheme.surfaceContainer
@@ -195,19 +195,21 @@ private fun RunChart(
         }
 
         if (heights.size > 1) {
-            // Ohne eigene Achse: Das Profil ordnet die Werte nur ein, die genauen Höhen zeigt das Höhenprofil darunter.
-            val low = heights.minOf { it.value!! }
-            val range = maxOf(heights.maxOf { it.value!! } - low, MIN_RELIEF_M)
-            val base = 0.06f
-            val profile = Path()
-            profile.moveTo(x(heights.first().distanceM), bottom)
-            heights.forEach {
-                val part = base + (it.value!! - low) / range * (RELIEF_PART - base)
-                profile.lineTo(x(it.distanceM), bottom - part * (bottom - top))
+            // Gleiche Form und Höhe wie im Höhendiagramm. Eine zweite Achse würde nur verwirren.
+            val edge = Path()
+            heights.forEachIndexed { i, it ->
+                val part = ((it.value!! - heightAxis!!.min) / (heightAxis.max - heightAxis.min)).coerceIn(0f, 1f)
+                val at = Offset(x(it.distanceM), bottom - part * (bottom - top))
+                if (i == 0) edge.moveTo(at.x, at.y) else edge.lineTo(at.x, at.y)
             }
-            profile.lineTo(x(heights.last().distanceM), bottom)
-            profile.close()
-            drawPath(profile, reliefColor)
+            val profile = Path().apply {
+                addPath(edge)
+                lineTo(x(heights.last().distanceM), bottom)
+                lineTo(x(heights.first().distanceM), bottom)
+                close()
+            }
+            drawPath(profile, reliefColor.copy(alpha = 0.2f))
+            drawPath(edge, reliefColor.copy(alpha = 0.6f), style = Stroke(1.5.dp.toPx(), join = StrokeJoin.Round))
         }
         yLabels.forEach { (tick, label) ->
             drawLine(grid, Offset(start, y(tick.toFloat())), Offset(size.width, y(tick.toFloat())), 1.dp.toPx())

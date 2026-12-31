@@ -286,6 +286,15 @@ class ScreenTest {
         }
     }
 
+    @Test @Config(qualifiers = "w360dp-h2600dp-xhdpi")
+    fun chartsInDarkTheme() {
+        show(idle.copy(history = listOf(RunParser.parse(RunParserTest.sensorRun().lineSequence())!!)))
+        compose.onNodeWithText("Verlauf").performClick()
+        compose.onNodeWithText("1,80 km").performClick()
+        compose.onNodeWithText("Grau: Höhenprofil, hier", substring = true).assertDoesNotExist()
+        save("diagramme-dunkel")
+    }
+
     @Test fun everySkyHasItsIcon() {
         compose.setContent {
             androidx.compose.foundation.layout.Column {
