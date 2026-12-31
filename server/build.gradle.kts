@@ -5,7 +5,7 @@ plugins {
     application
 }
 
-version = "0.1"
+version = "0.2"
 
 // Die App baut dieselben Module mit einer anderen Kotlin-Version, die Ergebnisse dürfen sich nicht mischen.
 subprojects { layout.buildDirectory = rootProject.layout.buildDirectory.dir(name) }
@@ -35,6 +35,7 @@ dependencies {
     implementation("org.bouncycastle:bcprov-jdk18on:1.87")
     implementation("ch.qos.logback:logback-classic:1.6.10")
     testImplementation("io.ktor:ktor-server-test-host:$ktor")
+    testImplementation(testFixtures(project(":kern")))
     testImplementation("junit:junit:4.13.2")
 }
 

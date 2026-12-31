@@ -1,0 +1,151 @@
+package de.lauftakt.server
+
+import de.lauftakt.history.RunParser
+import de.lauftakt.history.RunPoint
+import de.lauftakt.history.RunRecord
+import de.lauftakt.history.Slope
+import de.lauftakt.place.RunName
+import de.lauftakt.rating.RunRating
+import de.lauftakt.stats.Period
+import de.lauftakt.stats.Record
+import de.lauftakt.stats.Statistics
+import de.lauftakt.stats.Summary
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.request.receiveStream
+import io.ktor.server.response.respond
+import io.ktor.server.routing.Route
+import io.ktor.server.routing.get
+import io.ktor.server.routing.post
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import java.nio.file.Files
+import java.time.Clock
+import java.time.ZoneId
+
+@Serializable data class RatingAnswer(val effort: Int?, val effortLabel: String?, val feeling: String?, val symbol: String?, val note: String)
+
+@Serializable
+data class RunRow(
+    val id: Long, val name: String, val distanceM: Int, val durationMs: Long, val pace: Int, val symbol: String?, val hasRoute: Boolean,
+)
+
+@Serializable data class SplitAnswer(val label: String, val pace: Int)
+
+/** Verlauf des Laufs, je Messwert eine Liste; gleiche Stellen gehören zusammen. */
+@Serializable
+data class Course(
+    val distanceM: List<Int>, val pace: List<Float?>, val targetPace: List<Float?>, val heartRate: List<Float?>, val altitudeM: List<Float?>,
+    val slope: List<Float?>, val latitude: List<Double?>, val longitude: List<Double?>, val contactMs: List<Float?>,
+    val oscillationCm: List<Float?>, val stepM: List<Float?>,
+)
+
+@Serializable
+data class RunAnswer(
+    val id: Long, val name: String, val distanceM: Int, val durationMs: Long, val pace: Int, val cadence: Int?, val heartRate: Int?,
+    val maxHeartRate: Int?, val ascentM: Int?, val descentM: Int?, val calories: Int?, val powerW: Int?, val trainingEffect: Float?,
+    val targetPace: Int?, val onTarget: Float?, val tooFast: Float?, val tolerance: Float, val firstHalfPace: Int, val secondHalfPace: Int,
+    val pauses: Int, val pausedMs: Long, val contactMs: Int?, val oscillationCm: Float?, val stepM: Float?,
+    val splits: List<SplitAnswer>, val rating: RatingAnswer?, val course: Course,
+)
+
+@Serializable
+data class SummaryAnswer(
+    val runs: Int, val distanceM: Int, val durationMs: Long, val pace: Int?, val onTarget: Float?, val heartRate: Int?, val ascentM: Int?,
+)
+
+@Serializable data class BucketAnswer(val label: String, val name: String, val summary: SummaryAnswer)
+@Serializable data class RecordAnswer(val kind: String, /** nur bei Bestzeiten */ val meters: Int?, val value: Int, val date: String, val runId: Long?)
+
+@Serializable
+data class StatsAnswer(
+    val title: String, val summary: SummaryAnswer, val weeks: Int, val previous: String, val previousDistanceM: Int?, val hasEarlier: Boolean,
+    val buckets: List<BucketAnswer>, val records: List<RecordAnswer>,
+)
+
+/** Kürzere Aufzeichnungen sind meist Tests; wie MIN_DISTANCE_M in der App. */
+private const val MIN_DISTANCE_M = 200
+
+internal const val IMPORT_PATH = "/api/runs/import"
+
+/** Läufe des angemeldeten Nutzers. */
+internal fun Route.runs(store: RunStore, clock: Clock) {
+    get("/runs") {
+        val user = call.session.user
+        val zone = ZoneId.of(user.timezone)
+        call.respond(withContext(Dispatchers.IO) { store.list(user.id) }.map { it.row(zone) })
+    }
+    post("/runs/import") {
+        val user = call.session.user
+        val result = withContext(Dispatchers.IO) {
+            val file = Files.createTempFile("lauftakt", ".import")
+            try {
+                call.receiveStream().use { input -> Files.newOutputStream(file).use { input.copyTo(it) } }
+                store.import(user.id, file)
+            } finally {
+                Files.deleteIfExists(file)
+            }
+        }
+        call.respond(result)
+    }
+    get("/runs/{id}") {
+        val user = call.session.user
+        val (run, rating) = call.parameters["id"]?.toLongOrNull()?.let { id -> withContext(Dispatchers.IO) { store.load(user.id, id) } }
+            ?: throw ApiError(HttpStatusCode.NotFound, "Diesen Lauf gibt es nicht.")
+        call.respond(run.answer(rating, ZoneId.of(user.timezone)))
+    }
+    get("/stats") {
+        val user = call.session.user
+        val period = Period.entries.find { it.name.lowercase() == call.request.queryParameters["period"] }
+        val offset = (call.request.queryParameters["offset"] ?: "0").toIntOrNull()
+        if (period == null || offset == null || offset !in -5000..0) throw ApiError(HttpStatusCode.BadRequest, "Diesen Zeitraum gibt es nicht.")
+        val runs = withContext(Dispatchers.IO) { store.list(user.id) }.map { it.summary.toRecord() }.filter { it.distanceM >= MIN_DISTANCE_M }
+        call.respond(statistics(runs, period, if (period == Period.TOTAL) 0 else offset, ZoneId.of(user.timezone), clock))
+    }
+}
+
+private fun StoredRun.row(zone: ZoneId): RunRow {
+    val run = summary.toRecord()
+    return RunRow(run.id, RunName.of(run, emptyMap(), zone), run.distanceM, run.durationMs, run.paceSeconds, rating?.feeling?.symbol, summary.hasRoute)
+}
+
+private fun RunRecord.answer(rating: RunRating?, zone: ZoneId) = RunAnswer(
+    id, RunName.of(this, emptyMap(), zone), distanceM, durationMs, paceSeconds, cadence, heartRate, maxHeartRate, ascentM, descentM, calories,
+    powerW, trainingEffect.finite(), targetPaceSeconds, onTarget, tooFast, RunParser.TOLERANCE, firstHalfPace, secondHalfPace, pauses, pausedMs,
+    contactMs, oscillationCm.finite(), stepM.finite(), splits.map { SplitAnswer(it.label, it.paceSeconds) },
+    rating?.let { RatingAnswer(it.effort, it.effort?.let(RunRating::effortLabel), it.feeling?.label, it.feeling?.symbol, it.note) },
+    course(points),
+)
+
+private fun course(points: List<RunPoint>) = Course(
+    points.map { it.distanceM }, points.map { it.pace.finite() }, points.map { it.targetPace.finite() }, points.map { it.heartRate.finite() },
+    points.map { it.altitudeM.finite() }, points.map { Slope.at(points, it.distanceM).finite() },
+    points.map { it.latitude?.takeIf { value -> value in -85.0..85.0 } }, points.map { it.longitude?.takeIf { value -> value in -180.0..180.0 } },
+    points.map { it.contactMs.finite() }, points.map { it.oscillationCm.finite() }, points.map { it.stepM.finite() },
+)
+
+/** JSON kennt weder NaN noch unendlich. */
+private fun Float?.finite() = this?.takeIf(Float::isFinite)
+
+private fun statistics(runs: List<RunRecord>, period: Period, offset: Int, zone: ZoneId, clock: Clock): StatsAnswer {
+    val statistics = Statistics(zone)
+    val today = clock.instant().atZone(zone).toLocalDate()
+    val span = statistics.span(period, offset, today, runs)
+    val selected = statistics.within(runs, span)
+    return StatsAnswer(
+        statistics.title(period, span), statistics.summarize(selected).answer(), statistics.weeks(span), period.previous,
+        if (period == Period.TOTAL) null
+        else statistics.within(runs, statistics.span(period, offset - 1, today, runs)).sumOf { it.distanceM },
+        period != Period.TOTAL && runs.any { statistics.date(it) < span.start },
+        statistics.buckets(period, span, selected).map { BucketAnswer(it.label, it.name, it.summary.answer()) },
+        statistics.records(runs).map { record ->
+            val kind = record.kind
+            RecordAnswer(
+                if (kind is Record.Other) kind.name.lowercase() else "best_time", (kind as? Record.BestTime)?.meters,
+                record.value, record.date.toString(), record.runId,
+            )
+        },
+    )
+}
+
+private fun Summary.answer() = SummaryAnswer(runs, distanceM, durationMs, paceSeconds, onTarget, heartRate, ascentM)

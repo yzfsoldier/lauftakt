@@ -106,6 +106,19 @@ class Database(directory: Path) : Closeable {
                 ) STRICT""",
                 "CREATE INDEX sessions_by_user ON sessions(user_id)",
             ),
+            listOf(
+                // id ist der Startzeitpunkt in Millisekunden, wie in der App. Die Aufzeichnung selbst liegt als Datei daneben.
+                """CREATE TABLE runs (
+                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    id INTEGER NOT NULL,
+                    summary TEXT NOT NULL,
+                    summary_version INTEGER NOT NULL,
+                    from_garmin INTEGER NOT NULL,
+                    rating TEXT,
+                    imported_at INTEGER NOT NULL,
+                    PRIMARY KEY (user_id, id)
+                ) STRICT, WITHOUT ROWID""",
+            ),
         )
     }
 }

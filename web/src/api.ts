@@ -2,6 +2,40 @@ export interface Status { version: string; setupNeeded: boolean }
 export interface User { name: string; admin: boolean; timezone: string }
 export interface Device { id: number; name: string; createdAt: number; lastSeen: number; current: boolean }
 
+export interface RunRow {
+  id: number; name: string; distanceM: number; durationMs: number; pace: number; symbol: string | null; hasRoute: boolean
+}
+
+type Series = (number | null)[]
+
+/** Verlauf des Laufs, je Messwert eine Liste; gleiche Stellen gehören zusammen. */
+export interface Course {
+  distanceM: number[]; pace: Series; targetPace: Series; heartRate: Series; altitudeM: Series; slope: Series
+  latitude: Series; longitude: Series; contactMs: Series; oscillationCm: Series; stepM: Series
+}
+
+export interface Rating { effort: number | null; effortLabel: string | null; feeling: string | null; symbol: string | null; note: string }
+
+export interface Run {
+  id: number; name: string; distanceM: number; durationMs: number; pace: number; cadence: number | null; heartRate: number | null
+  maxHeartRate: number | null; ascentM: number | null; descentM: number | null; calories: number | null; powerW: number | null
+  trainingEffect: number | null; targetPace: number | null; onTarget: number | null; tooFast: number | null; tolerance: number
+  firstHalfPace: number; secondHalfPace: number; pauses: number; pausedMs: number; contactMs: number | null
+  oscillationCm: number | null; stepM: number | null; splits: { label: string; pace: number }[]; rating: Rating | null; course: Course
+}
+
+export interface Summary {
+  runs: number; distanceM: number; durationMs: number; pace: number | null; onTarget: number | null; heartRate: number | null; ascentM: number | null
+}
+export interface Bucket { label: string; name: string; summary: Summary }
+export interface RunningRecord { kind: string; meters: number | null; value: number; date: string; runId: number | null }
+export interface Stats {
+  title: string; summary: Summary; weeks: number; previous: string; previousDistanceM: number | null; hasEarlier: boolean
+  buckets: Bucket[]; records: RunningRecord[]
+}
+export interface MapSource { url: string; attribution: string; attributionUrl: string }
+export interface ImportResult { added: number; completed: number; known: number; unreadable: number; otherSports: number; ratings: number }
+
 /** Die Meldung ist für den Nutzer bestimmt. */
 export class ApiError extends Error {
   constructor(readonly status: number, message: string) {
@@ -10,12 +44,13 @@ export class ApiError extends Error {
 }
 
 export async function api<T = void>(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown): Promise<T> {
+  const file = body instanceof Blob
   let answer: Response
   try {
     answer = await fetch(`/api${path}`, {
       method,
-      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: body === undefined ? undefined : { 'Content-Type': file ? 'application/octet-stream' : 'application/json' },
+      body: body === undefined ? undefined : file ? body : JSON.stringify(body),
     })
   } catch {
     throw new ApiError(0, 'Der Server ist nicht erreichbar.')
@@ -23,6 +58,8 @@ export async function api<T = void>(method: 'GET' | 'POST' | 'DELETE', path: str
   if (answer.status === 204) return undefined as T
   const content = await answer.json().catch(() => null)
   if (!answer.ok || content === null) {
+    // Diese Antwort kommt meist nicht vom Server selbst, sondern vom Reverse Proxy davor.
+    if (answer.status === 413) throw new ApiError(413, 'Die Datei ist zu groß. Vielleicht begrenzt dein Reverse Proxy die Größe von Uploads.')
     throw new ApiError(answer.status, content?.error ?? `Der Server meldet Fehler ${answer.status}.`)
   }
   return content

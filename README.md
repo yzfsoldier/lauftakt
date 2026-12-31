@@ -226,7 +226,12 @@ Knopfdruck einen Lauf aus. Adresse, API-Schlüssel und eigenes Ziel stehen unter
 
 ## Server (im Aufbau)
 
-Bisher gibt es Konten, Anmeldung und angemeldete Geräte. Läufe, Authentik und der Abgleich mit der App folgen.
+Bisher gibt es Konten mit Anmeldung sowie Verlauf, Laufseite mit Karte und Statistik für importierte Läufe. Authentik, der
+Abgleich mit der App, Wetter, Ortsnamen, KI-Berichte und das Bearbeiten im Web folgen.
+
+**Läufe importieren:** In der App unter „Einstellungen“ → „Datensicherung“ sichern und die ZIP-Datei im Web unter „Verlauf“
+importieren. CSV-Dateien und FIT-Dateien von Garmin gehen auch. Vorhandene Läufe werden erkannt und bei Bedarf ergänzt, ein
+zweiter Import schadet also nicht. Eine Bewertung, die schon auf dem Server liegt, bleibt dabei unverändert.
 
 **Image:** GitHub Actions testet und baut es bei jedem Push, der den Server betrifft, probiert es aus
 (`deploy/image-test.sh`) und legt es privat unter `ghcr.io/yzfsoldier/lauftakt-server` ab (nur x86-64). Der Tag `latest`
@@ -245,6 +250,10 @@ kommt von `main`. Zum Herunterladen den Server einmal anmelden, mit einem GitHub
 - Der Container ist nur auf dem Rechner selbst unter Port 8080 erreichbar. HTTPS und den Zugang von außen übernimmt der
   Reverse Proxy; er muss `X-Forwarded-For` setzen, sonst zählen Fehlversuche aller Nutzer zusammen.
 - Die Adresse im Browser muss genau `LAUFTAKT_URL` entsprechen, sonst lehnt der Server Änderungen ab.
+- Uploads dürfen bis zu 200 MB groß sein. Viele Reverse Proxys erlauben weniger, bei nginx hilft `client_max_body_size 200m;`.
+- Karte: Der Browser lädt die Kacheln direkt von OpenStreetMap, der Anbieter sieht also den Kartenausschnitt und die
+  IP-Adresse. `LAUFTAKT_KARTE=aus` zeigt stattdessen nur den Umriss der Strecke. Mit `LAUFTAKT_CARTO_KEY` kommt die Karte von
+  CARTO; der Schlüssel ist für angemeldete Nutzer sichtbar und sollte bei CARTO auf die eigene Domain beschränkt sein.
 - Der Einrichtungscode legt das erste Konto an, das Admin ist. Bei jedem Start gibt es einen neuen.
 - Passwort vergessen: `docker compose exec lauftakt lauftakt passwort NAME` vergibt ein neues und meldet alle Geräte ab.
 - Aktualisieren: `docker compose pull`, dann `docker compose up -d`. Alles Wichtige liegt im Ordner `daten`; zum Sichern den
@@ -259,6 +268,8 @@ kommt von `main`. Zum Herunterladen den Server einmal anmelden, mit einem GitHub
     cd web && npm run check
 
 - `Api.kt` trennt offene Adressen von denen, die eine Anmeldung brauchen. Neue gehören in den geschützten Zweig.
+- `RunStore.kt` legt die Läufe als `laeufe/<Nutzer>/<Startzeit>.csv.gz` ab. Die Kennzahlen in der Datenbank sind nur daraus
+  berechnet; ändert sich die Auswertung, `RunSummary.VERSION` erhöhen, dann rechnet der Server sie beim Start neu.
 - Umstellungen der Datenbank stehen als Liste in `Database.kt`; vorher legt der Server eine Kopie unter `sicherung/` an.
 - Passwörter liegen als Argon2id-Hash in der Datenbank, Sitzungen nur als Prüfsumme. Ohne Benutzung enden sie nach 30 Tagen.
 

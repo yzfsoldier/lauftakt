@@ -53,7 +53,7 @@ class ServerTest {
         Files.createDirectories(web.resolve("assets"))
         Files.writeString(web.resolve("index.html"), "<p>Startseite</p>")
         Files.writeString(web.resolve("assets/app-1.js"), "1")
-        application { lauftakt(Config(url, folder.root.toPath(), web), accounts, CODE, clock) }
+        application { lauftakt(Config(url, folder.root.toPath(), web), accounts, RunStore(db, folder.root.toPath().resolve("daten"), clock), CODE, clock) }
         client.block()
     }
 
@@ -196,6 +196,7 @@ class ServerTest {
         assertEquals("no-cache", page.headers[HttpHeaders.CacheControl])
         assertTrue(get("/assets/app-1.js").headers[HttpHeaders.CacheControl]!!.contains("max-age=31536000"))
         assertEquals(HttpStatusCode.NotFound, get("/api/unbekannt").status)
+        assertEquals(HttpStatusCode.NotFound, get("/assets/weg.js").status)
         assertEquals("no-store", get("/api/status").headers[HttpHeaders.CacheControl])
         assertEquals("""{"status":"ok"}""", get("/health").bodyAsText())
         assertEquals(HttpStatusCode.OK, head("/").status)

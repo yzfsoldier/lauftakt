@@ -1,7 +1,7 @@
 # Plan: Lauftakt-Server mit Weboberfläche und Sync
 
-Stand 31.12.2026, Grundlage ist App 0.32. Etappe 1 ist mit App 0.33 veröffentlicht. Etappe 2 ist gebaut
-und als Docker-Image geprüft, der Betrieb auf dem eigenen Server steht aus.
+Stand 31.12.2026, Grundlage ist App 0.32. Etappe 1 ist mit App 0.33 veröffentlicht. Etappe 2 läuft auf
+dem eigenen Server. Etappe 3 ist gebaut, der Vergleich mit den echten Läufen in der App steht aus.
 
 ## Ziel
 
@@ -141,8 +141,8 @@ Die Adresse des KI-Servers stellen nur Admins ein. Ohne Server arbeitet die App 
 | Verwaltung | Nur für Admins, siehe oben |
 
 Am PC zusätzlich: Zeigt man im Diagramm auf eine Stelle, erscheint sie auf der Karte. Hell und dunkel,
-nutzbar auch auf dem Handy. Kartenkacheln holt der Server und speichert sie zwischen, damit der
-CARTO-Schlüssel nicht im Browser landet; vorher die Nutzungsregeln beider Anbieter dafür prüfen.
+nutzbar auch auf dem Handy. Kartenkacheln lädt der Browser direkt beim Anbieter: OpenStreetMap rät davon ab, sie über
+einen eigenen Server zu leiten. Ein CARTO-Schlüssel ist dadurch im Browser sichtbar und gehört auf die eigene Domain beschränkt.
 
 ## Betrieb
 

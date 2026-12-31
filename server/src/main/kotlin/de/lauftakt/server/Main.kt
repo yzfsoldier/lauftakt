@@ -24,6 +24,8 @@ private fun serve(config: Config) {
     val log = LoggerFactory.getLogger("de.lauftakt.server.Main")
     val db = Database(config.data)
     val accounts = Accounts(db)
+    val runs = RunStore(db, config.data)
+    runs.refresh()
     val setupCode = Passwords.randomCode()
     if (!accounts.hasUsers()) {
         log.info("Noch kein Konto vorhanden. Zum Einrichten {} öffnen und diesen Code eingeben: {}", config.origin, setupCode)
@@ -31,7 +33,7 @@ private fun serve(config: Config) {
     log.info("Lauftakt-Server {} für {} auf Port {}", VERSION, config.origin, config.port)
     embeddedServer(Netty, port = config.port) {
         monitor.subscribe(ApplicationStopped) { db.close() }
-        lauftakt(config, accounts, setupCode)
+        lauftakt(config, accounts, runs, setupCode)
     }.start(wait = true)
 }
 

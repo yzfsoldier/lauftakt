@@ -11,6 +11,8 @@ services:
     ports: ["127.0.0.1:8080:8080"]
     environment:
       LAUFTAKT_URL: ${LAUFTAKT_URL:?Bitte in deploy/.env eintragen, etwa LAUFTAKT_URL=https://lauf.example.de}
+      LAUFTAKT_KARTE: ${LAUFTAKT_KARTE:-an}
+      LAUFTAKT_CARTO_KEY: ${LAUFTAKT_CARTO_KEY:-}
     volumes: ["./daten:/daten"]
     mem_limit: 512m
     cap_drop: [ALL]

@@ -45,6 +45,7 @@ import org.slf4j.LoggerFactory
 import java.security.MessageDigest
 import java.time.Clock
 
+@Serializable data class MapAnswer(val source: MapSource?)
 @Serializable data class ErrorAnswer(val error: String)
 @Serializable data class StatusAnswer(val version: String, val setupNeeded: Boolean)
 @Serializable data class SetupRequest(val code: String, val name: String, val password: String, val timezone: String)
@@ -60,16 +61,16 @@ private val log = LoggerFactory.getLogger("de.lauftakt.server.Api")
 private val SessionKey = AttributeKey<Session>("session")
 
 /** Nur innerhalb von [LoginRequired] verfügbar. */
-private val ApplicationCall.session: Session get() = attributes[SessionKey]
+internal val ApplicationCall.session: Session get() = attributes[SessionKey]
 
 val VERSION: String = Config::class.java.getResource("/version.txt")!!.readText().trim()
 
 /** [setupCode] schützt die Einrichtung, solange es noch kein Konto gibt. */
-fun Application.lauftakt(config: Config, accounts: Accounts, setupCode: String, clock: Clock = Clock.systemUTC()) {
+fun Application.lauftakt(config: Config, accounts: Accounts, runs: RunStore, setupCode: String, clock: Clock = Clock.systemUTC()) {
     val cookies = SessionCookie(config)
     install(ContentNegotiation) { json() }
     install(AutoHeadResponse)
-    install(RequestBodyLimit) { bodyLimit { 64 * 1024 } }
+    install(RequestBodyLimit) { bodyLimit { call -> if (call.request.path() == IMPORT_PATH) RunStore.MAX_UPLOAD else 64 * 1024 } }
     install(StatusPages) {
         exception<ApiError> { call, e -> call.respond(e.status, ErrorAnswer(e.message!!)) }
         exception<InvalidInput> { call, e -> call.respond(HttpStatusCode.UnprocessableEntity, ErrorAnswer(e.message!!)) }
@@ -80,7 +81,7 @@ fun Application.lauftakt(config: Config, accounts: Accounts, setupCode: String, 
             call.respond(HttpStatusCode.InternalServerError, ErrorAnswer("Auf dem Server ist ein Fehler aufgetreten."))
         }
     }
-    install(SafeHeaders)
+    install(SafeHeaders) { mapHost = config.map?.host }
     install(SameOrigin) { origin = config.origin }
 
     routing {
@@ -96,19 +97,22 @@ fun Application.lauftakt(config: Config, accounts: Accounts, setupCode: String, 
                     this.cookies = cookies
                 }
                 account(accounts, cookies, clock)
+                runs(runs, clock)
+                // null heißt: Karte ausgeschaltet
+                get("/map") { call.respond(MapAnswer(config.map)) }
             }
             route("{...}") { handle { throw ApiError(HttpStatusCode.NotFound, "Das gibt es hier nicht.") } }
         }
         config.web?.let { directory ->
+            // Diese Dateinamen enthalten eine Prüfsumme ihres Inhalts. Fehlt eine, darf keine Startseite an ihre Stelle treten.
+            staticFiles("/assets", directory.resolve("assets").toFile(), index = null) {
+                contentType { file -> if (file.extension == "js") ContentType.Text.JavaScript else ContentType.defaultForFile(file) }
+                cacheControl { listOf(CacheControl.MaxAge(365 * 24 * 3600, visibility = CacheControl.Visibility.Public)) }
+            }
             staticFiles("/", directory.toFile()) {
                 // Alle übrigen Adressen gehören der Weboberfläche.
                 default("index.html")
-                contentType { file -> if (file.extension == "js") ContentType.Text.JavaScript else ContentType.defaultForFile(file) }
-                cacheControl { file ->
-                    // Diese Dateinamen enthalten eine Prüfsumme ihres Inhalts.
-                    if (file.parentFile.name == "assets") listOf(CacheControl.MaxAge(365 * 24 * 3600, visibility = CacheControl.Visibility.Public))
-                    else listOf(CacheControl.NoCache(null))
-                }
+                cacheControl { listOf(CacheControl.NoCache(null)) }
             }
         }
     }
@@ -263,9 +267,14 @@ private val SameOrigin = createApplicationPlugin("SameOrigin", ::OriginConfig) {
     }
 }
 
-private val SafeHeaders = createApplicationPlugin("SafeHeaders") {
+private class HeaderConfig {
+    var mapHost: String? = null
+}
+
+private val SafeHeaders = createApplicationPlugin("SafeHeaders", ::HeaderConfig) {
+    val images = listOfNotNull("'self'", "data:", pluginConfig.mapHost).joinToString(" ")
     onCall { call ->
-        call.response.header("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+        call.response.header("Content-Security-Policy", "default-src 'self'; img-src $images; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
         call.response.header("X-Content-Type-Options", "nosniff")
         call.response.header("Referrer-Policy", "same-origin")
         if (call.request.path().startsWith("/api")) call.response.header(HttpHeaders.CacheControl, "no-store")
