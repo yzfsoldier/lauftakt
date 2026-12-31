@@ -38,6 +38,7 @@ data class AppState(
     /** Das Datenfeld sendet gerade, auch ohne laufenden Lauf. */
     val receiving: Boolean = false,
     val update: UpdateState = UpdateState(),
+    val server: ServerState = ServerState(),
     /** Echtzeit-Werte der Uhr selbst; leer = noch keine, null = keine direkte Verbindung. */
     val realtime: List<Pair<String, String>>? = null,
     val lastCrash: String = "",
@@ -120,6 +121,13 @@ interface AppActions {
     fun saveUpdateKey(key: String)
     fun checkForUpdate()
     fun installUpdate()
+    /** Prüft die Adresse und öffnet die Anmeldung im Browser. */
+    fun loginToServer(address: String)
+    fun checkServer()
+    fun confirmUpload()
+    fun uploadRuns()
+    fun leaveServer()
+    fun restoreBackup()
     /** Die Messwerte sind gerade zu sehen; nur dann sendet die Uhr Echtzeit-Werte. */
     fun watchValues(on: Boolean)
     fun setWeather(on: Boolean)

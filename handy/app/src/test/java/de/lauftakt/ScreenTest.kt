@@ -42,10 +42,12 @@ import de.lauftakt.ui.LauftaktApp
 import de.lauftakt.ui.LauftaktTheme
 import de.lauftakt.ui.Phase
 import de.lauftakt.ui.RunState
+import de.lauftakt.ui.ServerState
 import de.lauftakt.ui.SettingsState
 import de.lauftakt.ui.Sky
 import de.lauftakt.ui.StatsScreen
 import de.lauftakt.ui.UpdateState
+import de.lauftakt.ui.UploadPreview
 import de.lauftakt.ui.WeatherIcon
 import de.lauftakt.ui.formatPace
 import de.lauftakt.weather.Weather
@@ -84,6 +86,12 @@ class ScreenTest {
         override fun saveUpdateKey(key: String) { calls += "updateKey $key" }
         override fun checkForUpdate() { calls += "check" }
         override fun installUpdate() { calls += "install" }
+        override fun loginToServer(address: String) { calls += "login $address" }
+        override fun checkServer() { calls += "checkServer" }
+        override fun confirmUpload() { calls += "confirmUpload" }
+        override fun uploadRuns() { calls += "upload" }
+        override fun leaveServer() { calls += "leave" }
+        override fun restoreBackup() { calls += "restore" }
         override fun watchValues(on: Boolean) { calls += "values $on" }
         override fun loadHistory() { calls += "history" }
         override fun importRuns() { calls += "import" }
@@ -498,7 +506,7 @@ class ScreenTest {
     }
 
     @Test
-    @Config(qualifiers = "w360dp-h3600dp-xhdpi")
+    @Config(qualifiers = "w360dp-h4200dp-xhdpi")
     fun updatesCanBeSetUpAndInstalled() {
         var state by mutableStateOf(idle)
         compose.setContent { LauftaktTheme(false) { LauftaktApp(state, actions) } }
@@ -544,6 +552,29 @@ class ScreenTest {
         save("laufwerte-vertikal")
         compose.onNodeWithText("Schritt").performClick()
         compose.onNodeWithText("Meter je Schritt").assertExists()
+    }
+
+    @Test @Config(qualifiers = "w360dp-h4200dp-xhdpi")
+    fun serverIsConnectedStepByStep() {
+        var state by mutableStateOf(idle)
+        compose.setContent { LauftaktTheme(false) { LauftaktApp(state, actions) } }
+        compose.onNodeWithText("Einstellungen").performClick()
+        compose.onNodeWithText("Im Browser anmelden").assertIsNotEnabled()
+        compose.onNodeWithText("Adresse des Servers").performTextReplacement("lauf.example.de")
+        compose.onNodeWithText("Im Browser anmelden").performClick()
+        save("server_anmelden")
+        state = idle.copy(server = ServerState("lauf.example.de", "anna", preview = UploadPreview(12, 1, 30, "bert auf lauf.example.de"), backup = true))
+        compose.onNodeWithText("Achtung: Bisher gingen", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Hochladen starten").performClick()
+        save("server_vorschau")
+        state = idle.copy(server = ServerState("lauf.example.de", "anna", true, status = "Zuletzt um 14:58: 12 Läufe hochgeladen", backup = true))
+        compose.onNodeWithText("Jetzt hochladen").performClick()
+        compose.onNodeWithText("Sicherung von der Anmeldung einlesen").performClick()
+        compose.onNodeWithText("Abmelden").performClick()
+        save("server_verbunden")
+        state = state.copy(server = state.server.copy(busy = true))
+        compose.onNodeWithText("Abmelden").assertIsNotEnabled()
+        assertEquals(listOf("login lauf.example.de", "confirmUpload", "upload", "restore", "leave"), calls.filterNot { it == "history" })
     }
 
     @Test fun missingWeatherIsExplainedOnlyWithPosition() {

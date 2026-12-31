@@ -1,0 +1,202 @@
+package de.lauftakt.server
+
+import de.lauftakt.FitSamples
+import de.lauftakt.RunSamples
+import de.lauftakt.rating.Feeling
+import de.lauftakt.rating.RunRating
+import de.lauftakt.sync.RemoteRun
+import de.lauftakt.sync.ServerClient
+import de.lauftakt.sync.ServerException
+import io.ktor.server.engine.embeddedServer
+import io.ktor.server.netty.Netty
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.net.ServerSocket
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.nio.file.Files
+import java.security.MessageDigest
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.util.Base64
+
+/** Der Zugriff der App ([ServerClient]) gegen einen echten Server über das Netz. */
+class AppTest {
+    private class TestClock(var now: Instant = Instant.parse("2026-12-31T12:00:00Z")) : Clock() {
+        override fun getZone(): ZoneId = ZoneOffset.UTC
+        override fun withZone(zone: ZoneId) = this
+        override fun instant() = now
+    }
+
+    @get:Rule val folder = TemporaryFolder()
+    private val clock = TestClock()
+    private val data by lazy { folder.root.toPath().resolve("daten") }
+    private val db by lazy { Database(data) }
+    private val accounts by lazy { Accounts(db, clock) }
+    private val store by lazy { RunStore(db, data, clock) }
+    private val port = ServerSocket(0).use { it.localPort }
+    private val url = "http://localhost:$port"
+    private lateinit var anna: User
+    private val server by lazy {
+        embeddedServer(Netty, port = port, host = "localhost") {
+            lauftakt(Config(url, data, null), accounts, Administration(db, clock), Recovery(db, clock), store, "code", clock)
+        }
+    }
+
+    @Before fun start() {
+        anna = accounts.createUser("anna", "nur zum testen", "Europe/Berlin", Role.USER)
+        server.start()
+    }
+
+    @After fun stop() {
+        server.stop(0, 0)
+        db.close()
+    }
+
+    private val web = HttpClient.newHttpClient()
+    private fun browser(token: String?, path: String, body: String? = null, origin: String? = url, bearer: String? = null): HttpResponse<String> {
+        val request = HttpRequest.newBuilder(URI(url + path)).header("Content-Type", "application/json")
+        token?.let { request.header("Cookie", "lauftakt=$it") }
+        bearer?.let { request.header("Authorization", "Bearer $it") }
+        if (body != null) request.POST(HttpRequest.BodyPublishers.ofString(body)).apply { origin?.let { header("Origin", it) } }
+        return web.send(request.build(), HttpResponse.BodyHandlers.ofString())
+    }
+
+    private fun challenge(verifier: String) =
+        Base64.getUrlEncoder().withoutPadding().encodeToString(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray()))
+
+    private fun code(session: String, verifier: String = VERIFIER) =
+        browser(session, "/api/app/code", """{"challenge":"${challenge(verifier)}","device":"SM-S911B<b>"}""")
+            .also { assertEquals(it.body(), 200, it.statusCode()) }.body().substringAfter("code\":\"").substringBefore('"')
+
+    private fun connect(user: User = anna): Pair<ServerClient, String> {
+        val token = ServerClient(url).login(code(accounts.startSession(user, "Firefox")), VERIFIER).also { assertEquals(user.name, it.second) }.first
+        return ServerClient(url, token) to token
+    }
+
+    private fun problem(action: () -> Unit) = assertThrows(ServerException::class.java) { action() }.problem
+
+    @Test fun serverIsRecognized() {
+        ServerClient(url).check()
+        db.transaction { update("DELETE FROM users") }
+        assertTrue("nicht eingerichtet" in assertThrows(ServerException::class.java) { ServerClient(url).check() }.message!!)
+        assertEquals(ServerException.Problem.UNREACHABLE, problem { ServerClient("http://localhost:${ServerSocket(0).use { it.localPort }}").check() })
+    }
+
+    @Test fun codeWorksOnceAndOnlyWithTheSecretOfTheApp() {
+        val session = accounts.startSession(anna, "Firefox")
+        assertEquals(ServerException.Problem.UNSUITABLE, problem { ServerClient(url).login(code(session), "geraten") })
+        val old = code(session)
+        val code = code(session)
+        assertThrows("nur der letzte gilt", ServerException::class.java) { ServerClient(url).login(old, VERIFIER) }
+        ServerClient(url).login(code, VERIFIER)
+        assertThrows(ServerException::class.java) { ServerClient(url).login(code, VERIFIER) }
+        val late = code(session)
+        clock.now += Duration.ofMinutes(6)
+        assertThrows(ServerException::class.java) { ServerClient(url).login(late, VERIFIER) }
+        // Wer sich im Browser abmeldet, zieht auch die Erlaubnis zurück.
+        val orphan = code(session)
+        db.transaction { update("DELETE FROM sessions WHERE app = 0") }
+        assertThrows(ServerException::class.java) { ServerClient(url).login(orphan, VERIFIER) }
+        assertEquals(401, browser(null, "/api/app/code", """{"challenge":"${challenge(VERIFIER)}","device":"x"}""").statusCode())
+        val fresh = accounts.startSession(anna, "Firefox")
+        assertEquals(403, browser(fresh, "/api/app/code", """{"challenge":"${challenge(VERIFIER)}","device":"x"}""", origin = "https://boese.example").statusCode())
+        assertEquals(422, browser(fresh, "/api/app/code", """{"challenge":"kurz","device":"x"}""").statusCode())
+    }
+
+    @Test fun keysOfAppAndBrowserAreNotInterchangeable() {
+        val session = accounts.startSession(anna, "Firefox")
+        val (_, token) = connect()
+        for (path in listOf("/api/me", "/api/runs", "/api/me/devices")) {
+            assertEquals(path, 401, browser(token, path).statusCode())
+            assertEquals(path, 401, browser(null, path, bearer = token).statusCode())
+        }
+        assertEquals(401, browser(session, "/api/sync").statusCode())
+        assertEquals(401, browser(null, "/api/sync", bearer = session).statusCode())
+        assertEquals(401, browser(session, "/api/sync/logout", "{}", origin = null).statusCode())
+        assertEquals(200, browser(null, "/api/sync", bearer = token).statusCode())
+        assertTrue(browser(session, "/api/me/devices").body().contains("Lauftakt-App auf SM-S911Bb"))
+    }
+
+    @Test fun appStaysLoggedInUntilItIsRemoved() {
+        val (client, token) = connect()
+        clock.now += Duration.ofDays(300)
+        client.state()
+        clock.now += Duration.ofDays(300)
+        assertEquals("anna", client.state().user)
+        val device = accounts.devices(anna).single { "App" in it.name }
+        accounts.endSession(anna, device.id)
+        assertEquals(ServerException.Problem.LOGGED_OUT, problem { client.state() })
+        val (second, _) = connect()
+        second.logout()
+        assertEquals(ServerException.Problem.LOGGED_OUT, problem { second.upload(ByteArray(3)) })
+        val (third, _) = connect()
+        db.transaction { update("UPDATE users SET locked = 1") }
+        assertEquals(ServerException.Problem.LOGGED_OUT, problem { third.state() })
+        assertNotEquals("", token)
+    }
+
+    @Test fun runsAndRatingsArrive() {
+        val (client, _) = connect()
+        val csv = RunSamples.file(900, 1_000_000).toByteArray()
+        assertTrue(client.upload(csv))
+        assertFalse("Wiederholen ist gefahrlos", client.upload(csv))
+        val rating = RunRating(7, Feeling.GOOD, "Beine \"schwer\"").toJson()
+        client.rate(1_000_000, rating)
+        assertEquals(mapOf(1_000_000L to RemoteRun(Accounts.digest(csv.decodeToString()), rating)), client.state().runs)
+        assertEquals(900, store.load(anna.id, 1_000_000)!!.first.distanceM)
+        client.rate(1_000_000, null)
+        assertNull(client.state().runs.values.single().rating)
+        assertEquals(ServerException.Problem.REJECTED, problem { client.upload("Unsinn".toByteArray()) })
+        assertEquals(ServerException.Problem.REJECTED, problem { client.rate(5, rating) })
+        assertEquals(ServerException.Problem.REJECTED, problem { client.rate(1_000_000, "{}") })
+        assertEquals(ServerException.Problem.REJECTED, problem { client.upload(ByteArray(RunStore.MAX_BYTES + 1)) })
+    }
+
+    @Test fun usersStaySeparate() {
+        val (first, _) = connect()
+        first.upload(RunSamples.file(900, 1_000_000).toByteArray())
+        val (second, _) = connect(accounts.createUser("bert", "nur zum testen", "UTC", Role.ADMIN))
+        assertTrue(second.state().runs.isEmpty())
+        assertEquals(ServerException.Problem.REJECTED, problem { second.rate(1_000_000, RunRating(1).toJson()) })
+        assertNull(store.load(anna.id, 1_000_000)!!.second)
+    }
+
+    /** Erst die FIT-Datei im Web importiert, dann kommt die eigene Aufzeichnung vom Handy. */
+    @Test fun uploadReplacesTheSameRunFromGarmin() {
+        store.import(anna.id, folder.newFile().toPath().also { Files.write(it, FitSamples.fit(form = true)) })
+        val own = (sequenceOf(RunSamples.HEADER) + RunSamples.run(1791, FitSamples.START_MS + 3000) { 3.0 }).joinToString("\n")
+        val (client, _) = connect()
+        assertFalse(client.upload(own.toByteArray()))
+        val (id, run) = client.state().runs.entries.single()
+        assertEquals(FitSamples.START_MS + 3000, id)
+        assertNotEquals("vom Server ergänzt", Accounts.digest(own), run.hash)
+    }
+
+    /** Läufe aus der Zeit vor den Prüfsummen darf die App nicht noch einmal schicken. */
+    @Test fun oldRunsGetTheirChecksum() {
+        val csv = RunSamples.file(900, 1_000_000)
+        store.upload(anna.id, csv.byteInputStream())
+        db.transaction { update("UPDATE runs SET csv_hash = NULL, summary_version = 1") }
+        store.refresh()
+        assertEquals(Accounts.digest(csv), store.states(anna.id).single().hash)
+        assertNotNull(store.load(anna.id, 1_000_000))
+    }
+
+    private companion object { const val VERIFIER = "geheimnis-der-app-0123456789-abcdefghijklmnop" }
+}

@@ -50,6 +50,7 @@ import java.time.Clock
 @Serializable data class StatusAnswer(
     val version: String, val setupNeeded: Boolean, val passwordLogin: Boolean, /** Name des Anbieters, null ohne. */ val oidc: String?,
     /** Der Server kann Mails verschicken. */ val mail: Boolean, /** Jeder darf ein Konto anlegen. */ val registration: Boolean,
+    /** Womit die App erkennt, ob sie zum Server passt. */ val app: Int = APP_PROTOCOL,
 )
 @Serializable data class OwnLoginAnswer(val hasPassword: Boolean, val linked: Boolean, val email: String? = null)
 @Serializable data class SetupRequest(val code: String, val name: String, val password: String, val timezone: String)
@@ -77,9 +78,18 @@ fun Application.lauftakt(
     val flowCookie = SafeCookie(config, "lauftakt-anmeldung", OidcClient.FLOW_LIFETIME_S)
     val letters = config.mail?.let { Letters(Mailer(it, config.origin), config.origin) }
     val oidc = config.oidc?.let { OidcClient(it, config.origin, clock) }
+    val codes = AppCodes(clock)
     install(ContentNegotiation) { json() }
     install(AutoHeadResponse)
-    install(RequestBodyLimit) { bodyLimit { call -> if (call.request.path() == IMPORT_PATH) RunStore.MAX_UPLOAD else 64 * 1024 } }
+    install(RequestBodyLimit) {
+        bodyLimit { call ->
+            when (call.request.path()) {
+                IMPORT_PATH -> RunStore.MAX_UPLOAD
+                UPLOAD_PATH -> RunStore.MAX_BYTES.toLong()
+                else -> 64 * 1024
+            }
+        }
+    }
     install(StatusPages) {
         exception<ApiError> { call, e -> call.respond(e.status, ErrorAnswer(e.message!!)) }
         exception<InvalidInput> { call, e -> call.respond(HttpStatusCode.UnprocessableEntity, ErrorAnswer(e.message!!)) }
@@ -103,11 +113,17 @@ fun Application.lauftakt(
             invites(config, accounts, administration, cookies, clock)
             recovery(config, accounts, administration, recovery, letters, cookies, clock)
             if (oidc != null) oidcLogin(config.oidc, oidc, accounts, administration, cookies, flowCookie, clock)
-            protected {
+            appToken(codes, accounts, clock)
+            protected("App") {
+                install(LoginRequired) { this.accounts = accounts }
+                sync(accounts, runs)
+            }
+            protected("Browser") {
                 install(LoginRequired) {
                     this.accounts = accounts
                     this.cookies = cookies
                 }
+                appCode(codes)
                 account(accounts, administration, cookies, clock)
                 if (oidc != null) oidcLink(config, config.oidc, oidc, accounts, administration, flowCookie, clock)
                 if (letters != null) ownEmail(accounts, recovery, letters, clock)
@@ -134,10 +150,10 @@ fun Application.lauftakt(
 }
 
 /** Eigener Zweig, damit der Anmeldeschutz nicht auf die offenen Adressen daneben wirkt. */
-private fun Route.protected(build: Route.() -> Unit) {
+private fun Route.protected(who: String, build: Route.() -> Unit) {
     val transparent = object : RouteSelector() {
         override suspend fun evaluate(context: RoutingResolveContext, segmentIndex: Int) = RouteSelectorEvaluation.Transparent
-        override fun toString() = "(angemeldet)"
+        override fun toString() = "(angemeldet: $who)"
     }
     createChild(transparent).build()
 }
@@ -262,17 +278,19 @@ internal class SafeCookie(private val config: Config, name: String, private val 
 
 private class LoginConfig {
     lateinit var accounts: Accounts
-    lateinit var cookies: SafeCookie
+    /** Null: Statt des Cookies gilt der Schlüssel der App. */
+    var cookies: SafeCookie? = null
 }
 
 private val LoginRequired = createRouteScopedPlugin("LoginRequired", ::LoginConfig) {
     val accounts = pluginConfig.accounts
     val cookies = pluginConfig.cookies
     onCall { call ->
-        val token = cookies.get(call)
-        val session = token?.let { withContext(Dispatchers.IO) { accounts.session(it) } }
+        val token = if (cookies != null) cookies.get(call)
+        else call.request.header(HttpHeaders.Authorization)?.takeIf { it.startsWith("Bearer ") }?.removePrefix("Bearer ")
+        val session = token?.let { withContext(Dispatchers.IO) { accounts.session(it, app = cookies == null) } }
             ?: throw ApiError(HttpStatusCode.Unauthorized, "Bitte melde dich an.")
-        if (session.renewed) cookies.set(call, token)
+        if (session.renewed) cookies?.set(call, token)
         call.attributes.put(SessionKey, session)
     }
 }
@@ -286,7 +304,9 @@ private val SameOrigin = createApplicationPlugin("SameOrigin", ::OriginConfig) {
     val origin = pluginConfig.origin
     onCall { call ->
         val reading = call.request.httpMethod in setOf(HttpMethod.Get, HttpMethod.Head, HttpMethod.Options)
-        if (!reading && call.request.header(HttpHeaders.Origin) != origin) {
+        // Diese Adressen beachten kein Cookie, eine fremde Seite könnte dort also nichts im Namen des Nutzers tun.
+        val forApp = call.request.path().let { it == APP_TOKEN_PATH || it.startsWith("$SYNC_PATH/") }
+        if (!reading && !forApp && call.request.header(HttpHeaders.Origin) != origin) {
             throw ApiError(HttpStatusCode.Forbidden, "Die Anfrage kommt nicht von $origin. Stimmt LAUFTAKT_URL mit der Adresse im Browser überein?")
         }
     }

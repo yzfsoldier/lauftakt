@@ -40,7 +40,7 @@ data class RunSummary(
 
     companion object {
         /** Erhöhen, wenn sich Felder oder Auswertung ändern; [RunStore.refresh] rechnet dann beim Start alles neu. */
-        const val VERSION = 1
+        const val VERSION = 2
 
         fun of(run: RunRecord) = RunSummary(
             run.startedAtMs, run.distanceM, run.durationMs, run.pausedMs, run.heartRate, run.ascentM, run.onTarget, run.bestTimes,
@@ -82,8 +82,14 @@ class RunStore(private val db: Database, private val directory: Path, private va
         log.info("Berechne {} Läufe neu", old.size)
         for ((userId, id) in old) {
             try {
-                val record = RunParser.parse(readCsv(userId, id).lineSequence()) ?: throw IOException("nicht auswertbar")
-                db.transaction { update("UPDATE runs SET summary = ?, summary_version = ? WHERE user_id = ? AND id = ?", json(record), RunSummary.VERSION, userId, id) }
+                val csv = readCsv(userId, id)
+                val record = RunParser.parse(csv.lineSequence()) ?: throw IOException("nicht auswertbar")
+                db.transaction {
+                    update(
+                        "UPDATE runs SET summary = ?, summary_version = ?, csv_hash = ? WHERE user_id = ? AND id = ?",
+                        json(record), RunSummary.VERSION, Accounts.digest(csv), userId, id,
+                    )
+                }
             } catch (e: IOException) {
                 log.warn("Lauf {} von Nutzer {} nicht neu berechnet", id, userId, e)
             }
@@ -91,14 +97,34 @@ class RunStore(private val db: Database, private val directory: Path, private va
     }
 
     /** Liest CSV-Dateien und Datensicherungen der App sowie FIT-Dateien von Garmin, auch im ZIP. */
-    fun import(userId: Long, file: Path): ImportResult = locks.computeIfAbsent(userId) { ReentrantLock() }.withLock {
+    fun import(userId: Long, file: Path): ImportResult = importing(userId) {
+        BufferedInputStream(Files.newInputStream(file)).use { input ->
+            if (!isZip(input)) add(input) else addAll(ZipInputStream(input))
+        }
+    }
+
+    /** Nimmt eine einzelne Aufzeichnung der App auf, nach denselben Regeln wie [import]. */
+    fun upload(userId: Long, csv: InputStream): ImportResult {
+        // Vor der Sperre lesen, damit eine langsame Verbindung nichts aufhält.
+        val bytes = csv.readNBytes(MAX_BYTES + 1)
+        return importing(userId) { add(bytes.inputStream()) }
+    }
+
+    private fun importing(userId: Long, block: Import.() -> Unit): ImportResult = locks.computeIfAbsent(userId) { ReentrantLock() }.withLock {
         // Das Konto kann gelöscht worden sein, während der Import wartete.
         if (db.transaction { query("SELECT 1 FROM users WHERE id = ?", userId) {}.isEmpty() }) throw InvalidInput("Dieses Konto gibt es nicht mehr.")
-        val import = Import(userId)
-        BufferedInputStream(Files.newInputStream(file)).use { input ->
-            if (!isZip(input)) import.add(input) else import.addAll(ZipInputStream(input))
-        }
-        import.finish()
+        Import(userId).apply(block).finish()
+    }
+
+    /** Womit die App vergleicht, was sie noch hochladen muss. */
+    fun states(userId: Long): List<SyncRun> = db.transaction {
+        query("SELECT id, csv_hash, rating FROM runs WHERE user_id = ? ORDER BY id", userId) { SyncRun(it.getLong(1), it.getString(2), it.getString(3)) }
+    }
+
+    /** Ersetzt die Bewertung, null entfernt sie. False, wenn dieser Nutzer den Lauf nicht hat. */
+    fun rate(userId: Long, id: Long, json: String?): Boolean {
+        val rating = json?.let { RunRating.fromJson(it) ?: throw InvalidInput("Diese Bewertung ist nicht lesbar.") }
+        return db.transaction { update("UPDATE runs SET rating = ? WHERE user_id = ? AND id = ?", rating?.toJson(), userId, id) > 0 }
     }
 
     /** Löscht das Konto mit [deleteAccount] und danach seine Läufe. Ein Import desselben Nutzers wartet so lange. */
@@ -216,7 +242,7 @@ class RunStore(private val db: Database, private val directory: Path, private va
         private fun save(csv: String, record: RunRecord, fit: ByteArray?, fromGarmin: Boolean) {
             write(csvFile(userId, record.id), csv.toByteArray())
             if (fit != null) write(fitFile(userId, record.id), fit)
-            db.transaction { insert(userId, record, fromGarmin) }
+            db.transaction { insert(userId, record, Accounts.digest(csv), fromGarmin) }
             runs[record.id] = StoredRun(RunSummary.of(record), null, fromGarmin)
         }
 
@@ -226,7 +252,7 @@ class RunStore(private val db: Database, private val directory: Path, private va
             write(csvFile(userId, record.id), csv.toByteArray())
             write(fitFile(userId, record.id), readFit(userId, oldId)!!)
             db.transaction {
-                insert(userId, record, fromGarmin = false)
+                insert(userId, record, Accounts.digest(csv), fromGarmin = false)
                 update("UPDATE runs SET rating = ? WHERE user_id = ? AND id = ?", old.rating?.toJson(), userId, record.id)
                 update("DELETE FROM runs WHERE user_id = ? AND id = ?", userId, oldId)
             }
@@ -248,10 +274,10 @@ class RunStore(private val db: Database, private val directory: Path, private va
             StoredRun(Json.decodeFromString(it.getString(1)), it.getString(2)?.let(RunRating::fromJson), it.getInt(3) != 0)
         }
 
-    private fun Connection.insert(userId: Long, record: RunRecord, fromGarmin: Boolean) = update(
-        """INSERT INTO runs (user_id, id, summary, summary_version, from_garmin, imported_at) VALUES (?, ?, ?, ?, ?, ?)
-           ON CONFLICT (user_id, id) DO UPDATE SET summary = excluded.summary, summary_version = excluded.summary_version, from_garmin = excluded.from_garmin""",
-        userId, record.id, json(record), RunSummary.VERSION, if (fromGarmin) 1 else 0, clock.millis(),
+    private fun Connection.insert(userId: Long, record: RunRecord, hash: String, fromGarmin: Boolean) = update(
+        """INSERT INTO runs (user_id, id, summary, summary_version, from_garmin, imported_at, csv_hash) VALUES (?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT (user_id, id) DO UPDATE SET summary = excluded.summary, summary_version = excluded.summary_version, from_garmin = excluded.from_garmin, csv_hash = excluded.csv_hash""",
+        userId, record.id, json(record), RunSummary.VERSION, if (fromGarmin) 1 else 0, clock.millis(), hash,
     )
 
     private fun json(record: RunRecord) = Json.encodeToString(RunSummary.serializer(), RunSummary.of(record))
@@ -286,7 +312,7 @@ class RunStore(private val db: Database, private val directory: Path, private va
     companion object {
         /** So groß darf eine hochgeladene Datei sein. */
         const val MAX_UPLOAD = 200L * 1024 * 1024
-        private const val MAX_BYTES = 20_000_000
+        const val MAX_BYTES = 20_000_000
         private const val MAX_UNPACKED = 4_000_000_000L
         private const val MAX_FILES = 50_000
         private const val MAX_RATING = 64 * 1024

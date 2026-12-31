@@ -52,6 +52,7 @@ internal class StateReader(private val context: Context, private val settings: S
                 keySet = settings.updateKey().isNotEmpty(), automatic = settings.autoUpdate(), status = Updater.status,
                 busy = Updater.busy, version = Updater.available?.name, notes = Updater.available?.notes.orEmpty(), ready = Updater.ready,
             ),
+            server = ServerSync.state(context),
             storageError = WatchService.storageError,
             reports = ReportRunner.reports,
             reportJob = ReportRunner.job,

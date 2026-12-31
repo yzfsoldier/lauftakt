@@ -1,0 +1,117 @@
+package de.lauftakt.server
+
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.request.receive
+import io.ktor.server.request.receiveStream
+import io.ktor.server.response.respond
+import io.ktor.server.routing.Route
+import io.ktor.server.routing.get
+import io.ktor.server.routing.post
+import io.ktor.server.routing.put
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import java.security.MessageDigest
+import java.time.Clock
+import java.util.Base64
+
+/** Erhöhen, wenn ältere Apps mit den Adressen hier nicht mehr zurechtkommen; gleich ServerClient.PROTOCOL in der App. */
+internal const val APP_PROTOCOL = 1
+
+internal const val APP_TOKEN_PATH = "/api/app/token"
+internal const val SYNC_PATH = "/api/sync"
+internal const val UPLOAD_PATH = "$SYNC_PATH/runs"
+
+@Serializable data class AppCodeRequest(val challenge: String, val device: String)
+@Serializable data class AppCodeAnswer(val code: String)
+@Serializable data class AppTokenRequest(val code: String, val verifier: String)
+@Serializable data class AppTokenAnswer(val token: String, val user: String)
+@Serializable data class SyncRun(val id: Long, /** SHA-256 der CSV-Datei. */ val hash: String?, val rating: String?)
+@Serializable data class SyncAnswer(val user: String, val runs: List<SyncRun>)
+@Serializable data class RatingRequest(/** JSON wie in der App; null entfernt die Bewertung. */ val rating: String?)
+@Serializable data class UploadAnswer(/** added, completed oder known */ val result: String)
+
+/** Codes, mit denen die App ihren Schlüssel abholt. Sie gelten einmal, kurz und nur zusammen mit dem Geheimnis der App (PKCE). */
+class AppCodes(private val clock: Clock) {
+    private class Waiting(val session: Long, val challenge: String, val device: String, val expires: Long)
+
+    private val waiting = mutableMapOf<String, Waiting>()
+
+    @Synchronized
+    fun create(session: Session, challenge: String, device: String): String {
+        if (!CHALLENGE.matches(challenge)) throw InvalidInput("Der Link aus der App ist unvollständig. Bitte beginne dort noch einmal.")
+        val now = clock.millis()
+        // Je Sitzung nur einer, sonst könnte sich der Speicher füllen.
+        waiting.values.removeIf { it.expires <= now || it.session == session.id }
+        val code = Passwords.randomToken()
+        waiting[Accounts.digest(code)] = Waiting(session.id, challenge, deviceLabel(device), now + LIFETIME_MS)
+        return code
+    }
+
+    /** Sitzung im Browser und Name des Geräts; null, wenn der Code nicht (mehr) gilt. */
+    @Synchronized
+    fun take(code: String, verifier: String): Pair<Long, String>? {
+        val found = waiting.remove(Accounts.digest(code)) ?: return null
+        val challenge = Base64.getUrlEncoder().withoutPadding().encodeToString(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray()))
+        return (found.session to found.device).takeIf { found.expires > clock.millis() && MessageDigest.isEqual(challenge.toByteArray(), found.challenge.toByteArray()) }
+    }
+
+    private fun deviceLabel(device: String) =
+        "Lauftakt-App auf ${device.filter { it.isLetterOrDigit() || it in " .-_()+" }.trim().take(40).ifEmpty { "Android" }}"
+
+    private companion object {
+        const val LIFETIME_MS = 5 * 60_000L
+        val CHALLENGE = Regex("[A-Za-z0-9_-]{43}")
+    }
+}
+
+/** Im Browser: Der angemeldete Nutzer erlaubt der App den Zugriff. */
+internal fun Route.appCode(codes: AppCodes) {
+    post("/app/code") {
+        val request = call.receive<AppCodeRequest>()
+        call.respond(AppCodeAnswer(codes.create(call.session, request.challenge, request.device)))
+    }
+}
+
+/** Die App tauscht den Code gegen ihren Schlüssel. */
+internal fun Route.appToken(codes: AppCodes, accounts: Accounts, clock: Clock) {
+    val attempts = Throttle(30, clock)
+    post("/app/token") {
+        val request = call.receive<AppTokenRequest>()
+        if (!attempts.allow(call.address())) tooMany()
+        val (token, user) = withContext(Dispatchers.IO) {
+            codes.take(request.code, request.verifier)?.let { (session, device) -> accounts.startAppSession(session, device) }
+        } ?: throw ApiError(HttpStatusCode.Forbidden, "Die Anmeldung ist abgelaufen. Bitte beginne in der App noch einmal.")
+        call.respond(AppTokenAnswer(token, user.name))
+    }
+}
+
+/** Nur mit dem Schlüssel der App erreichbar. Alles hier ist an ihren Nutzer gebunden. */
+internal fun Route.sync(accounts: Accounts, store: RunStore) {
+    get("/sync") {
+        val user = call.session.user
+        call.respond(SyncAnswer(user.name, withContext(Dispatchers.IO) { store.states(user.id) }))
+    }
+    post("/sync/runs") {
+        val user = call.session.user
+        val result = withContext(Dispatchers.IO) { call.receiveStream().use { store.upload(user.id, it) } }
+        when {
+            result.added > 0 -> call.respond(UploadAnswer("added"))
+            result.completed > 0 -> call.respond(UploadAnswer("completed"))
+            result.known > 0 -> call.respond(UploadAnswer("known"))
+            else -> throw ApiError(HttpStatusCode.UnprocessableEntity, "Diese Aufzeichnung ist nicht lesbar.")
+        }
+    }
+    put("/sync/runs/{id}/rating") {
+        val request = call.receive<RatingRequest>()
+        val id = call.parameters["id"]?.toLongOrNull()
+        if (id == null || !withContext(Dispatchers.IO) { store.rate(call.session.user.id, id, request.rating) }) {
+            throw ApiError(HttpStatusCode.NotFound, "Diesen Lauf gibt es nicht.")
+        }
+        call.respond(HttpStatusCode.NoContent)
+    }
+    post("/sync/logout") {
+        withContext(Dispatchers.IO) { accounts.endSession(call.session.user, call.session.id) }
+        call.respond(HttpStatusCode.NoContent)
+    }
+}

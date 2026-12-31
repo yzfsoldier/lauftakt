@@ -153,6 +153,12 @@ class Database(directory: Path) : Closeable {
                 "CREATE TABLE admin_log (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL) STRICT",
                 "CREATE TABLE settings (name TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT, WITHOUT ROWID",
             ),
+            listOf(
+                // Schlüssel der App: gelten länger und nur für den Abgleich.
+                "ALTER TABLE sessions ADD COLUMN app INTEGER NOT NULL DEFAULT 0",
+                // Daran erkennt die App, was schon hier ist. Ältere Zeilen ergänzt RunStore.refresh.
+                "ALTER TABLE runs ADD COLUMN csv_hash TEXT",
+            ),
         )
     }
 }

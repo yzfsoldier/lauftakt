@@ -1,7 +1,9 @@
 <script lang="ts">
   import Account from './Account.svelte'
   import Admin from './Admin.svelte'
+  import { appRequest } from './appRequest'
   import { api, ApiError, message, type Status, type User } from './api'
+  import ConnectApp from './ConnectApp.svelte'
   import ConfirmEmail from './ConfirmEmail.svelte'
   import History from './History.svelte'
   import Invite from './Invite.svelte'
@@ -15,6 +17,8 @@
   import Statistics from './Statistics.svelte'
 
   let status = $state<Status>()
+  /** Die App möchte sich anmelden. */
+  let wanted = $state(appRequest())
   let user = $state<User | null>(null)
   let error = $state('')
 
@@ -68,7 +72,12 @@
   load()
 </script>
 
-{#if user && !fromMail}
+{#if user && wanted}
+  <main class="entry">
+    <p class="brand"><img src="/icon.svg" alt="" width="40" height="40" /> Lauftakt</p>
+    <ConnectApp {user} request={wanted} load={request} onclose={() => ((wanted = null), go('/'))} />
+  </main>
+{:else if user && !fromMail}
   <header>
     <a class="brand" href="/" onclick={follow}><img src="/icon.svg" alt="" width="32" height="32" /> <span>Lauftakt</span></a>
     <nav>
@@ -91,6 +100,7 @@
   <main class="entry">
     <p class="brand"><img src="/icon.svg" alt="" width="40" height="40" /> Lauftakt</p>
     {#if notice}<p class="error" role="alert">{notice}</p>{/if}
+    {#if wanted}<p class="soft">Melde dich an, um die App auf {wanted.device} zu verbinden.</p>{/if}
     {#if error}
       <div class="panel">
         <p class="error" role="alert">{error}</p>

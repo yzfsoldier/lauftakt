@@ -2,7 +2,8 @@
 
 Stand 31.12.2026, Grundlage ist App 0.32. Etappe 1 ist mit App 0.33 veröffentlicht. Etappe 2 läuft auf
 dem eigenen Server. Etappe 3 ebenso, ein erster Vergleich mit der App passt.
-Etappe 4 ist gebaut und mit einem nachgebauten Anbieter geprüft, der Test mit dem echten Authentik steht aus.
+Etappe 4 ist gebaut und mit dem echten Authentik bestätigt.
+Etappe 5, Schritt 1 (App-Anmeldung, nur hochladen) ist gebaut, der Test auf dem Handy steht aus. Schritt 2 sind beide Richtungen.
 
 ## Ziel
 

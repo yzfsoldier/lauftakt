@@ -27,6 +27,7 @@ import java.util.concurrent.Executors
  * Holt neue Läufe direkt per Bluetooth von der Uhr in den Verlauf, ohne Garmin Connect.
  * Zustand und Methoden gehören auf den Main-Thread.
  */
+@SuppressLint("StaticFieldLeak") // nur der Kontext der ganzen App
 object WatchFetcher {
     enum class Outcome { NEW, NOTHING, FAILED }
     fun interface Callback { fun done(outcome: Outcome) }
@@ -54,6 +55,7 @@ object WatchFetcher {
     private var link: GattLink? = null
     private var session: WatchSession? = null
     private var callback: Callback? = null
+    private var app: Context? = null
     /** Unterscheidet Abrufe, damit Nachzügler eines abgebrochenen nichts mehr bewirken. */
     private var round = 0
 
@@ -69,6 +71,7 @@ object WatchFetcher {
         if (busy) return done.done(Outcome.FAILED)
         val app = context.applicationContext
         callback = done
+        this.app = app
         busy = true
         round++
         status = "Hole Läufe von der Uhr …"
@@ -106,6 +109,8 @@ object WatchFetcher {
         busy = false
         status = text
         if (outcome != Outcome.FAILED) lastSuccess = SystemClock.elapsedRealtime()
+        if (outcome == Outcome.NEW) app?.let(ServerSync::request)
+        app = null
         val done = callback
         callback = null
         LiveLink.active?.resume()

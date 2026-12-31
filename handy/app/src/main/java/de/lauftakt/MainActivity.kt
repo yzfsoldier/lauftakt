@@ -1,6 +1,7 @@
 package de.lauftakt
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -53,7 +54,7 @@ class MainActivity : ComponentActivity(), AppActions {
     private val runs by lazy { RunRepository.shared(this) }
     private var history: List<RunRecord>? = null
     private val importPicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (uris.isNotEmpty()) changeHistory { recording -> describe(runs.import(uris, recording)) }
+        if (uris.isNotEmpty()) changeHistory(upload = true) { recording -> describe(runs.import(uris, recording)) }
     }
     /** Der Lauf, für den gerade ein Speicherort gewählt wird. */
     private var exportId = 0L
@@ -83,7 +84,10 @@ class MainActivity : ComponentActivity(), AppActions {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         exportId = savedInstanceState?.getLong(EXPORT_ID) ?: 0L
-        if (savedInstanceState == null) openRun = ReportService.runToOpen(intent)
+        if (savedInstanceState == null) {
+            openRun = ReportService.runToOpen(intent)
+            finishLogin(intent)
+        }
         settings = Settings(this)
         reader = StateReader(this, settings)
         refresh()
@@ -104,8 +108,51 @@ class MainActivity : ComponentActivity(), AppActions {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        finishLogin(intent)
         openRun = ReportService.runToOpen(intent) ?: return
         refresh()
+    }
+
+    private fun finishLogin(intent: Intent) {
+        val link = intent.data?.takeIf { it.scheme == "lauftakt" && it.host == "anmeldung" } ?: return
+        if (!ServerSync.finishLogin(this, link)) return
+        Toast.makeText(this, "Weiter unter „Einstellungen“ → „Eigener Server“", Toast.LENGTH_LONG).show()
+        if (::reader.isInitialized) refresh()
+    }
+
+    override fun loginToServer(address: String) {
+        ServerSync.login(this, address) { page ->
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, page))
+            } catch (e: ActivityNotFoundException) {
+                Toast.makeText(this, "Auf dem Handy fehlt ein Browser.", Toast.LENGTH_LONG).show()
+            }
+        }
+        refresh()
+    }
+
+    override fun checkServer() {
+        ServerSync.check(this)
+        refresh()
+    }
+
+    override fun confirmUpload() {
+        ServerSync.confirm(this)
+        refresh()
+    }
+
+    override fun uploadRuns() {
+        ServerSync.start(this)
+        refresh()
+    }
+
+    override fun leaveServer() {
+        ServerSync.logout(this)
+        refresh()
+    }
+
+    override fun restoreBackup() = changeHistory(upload = true) { recording ->
+        describe(runs.import(listOf(Uri.fromFile(ServerSync.backup(this))), recording))
     }
 
     override fun openRun(id: Long) {
@@ -130,6 +177,7 @@ class MainActivity : ComponentActivity(), AppActions {
     override fun onStart() {
         super.onStart()
         idle.removeCallbacks(installWhenIdle)
+        ServerSync.opened(this)
         if (settings.autoUpdate()) Updater.checkIfDue(this, settings.updateKey(), System.currentTimeMillis())
     }
 
@@ -146,7 +194,7 @@ class MainActivity : ComponentActivity(), AppActions {
 
     /** Ein Update beendet die App, also nicht mitten in einer Aufgabe. */
     private fun updateAllowed() =
-        !WatchService.running && !WatchService.receiving() && !WatchFetcher.busy && !ReportRunner.busy
+        !WatchService.running && !WatchService.receiving() && !WatchFetcher.busy && !ReportRunner.busy && !ServerSync.busy
 
     override fun setAutoUpdate(on: Boolean) {
         settings.setAutoUpdate(on)
@@ -333,7 +381,7 @@ class MainActivity : ComponentActivity(), AppActions {
         "Lauf gelöscht"
     }
 
-    override fun saveRating(id: Long, rating: RunRating) = changeHistory {
+    override fun saveRating(id: Long, rating: RunRating) = changeHistory(upload = true) {
         RatingStore.save(RunRepository.directory(this), id, rating)
         null
     }
@@ -378,8 +426,8 @@ class MainActivity : ComponentActivity(), AppActions {
         outState.putLong(EXPORT_ID, exportId)
     }
 
-    /** Führt die Aktion im Hintergrund aus, meldet ihr Ergebnis und lädt den Verlauf neu. */
-    private fun changeHistory(action: (recording: String?) -> String?) {
+    /** Führt die Aktion im Hintergrund aus, meldet ihr Ergebnis und lädt den Verlauf neu. [upload]: Danach ist etwas für den Server da. */
+    private fun changeHistory(upload: Boolean = false, action: (recording: String?) -> String?) {
         // Die laufende Aufzeichnung erscheint erst, wenn sie fertig ist.
         val recording = WatchService.recording.ifEmpty { null }
         lifecycleScope.launch {
@@ -399,6 +447,7 @@ class MainActivity : ComponentActivity(), AppActions {
                 message to loaded
             }
             history = loaded
+            if (upload) ServerSync.request(this@MainActivity)
             refresh()
             fetchMissing()
             message?.let { Toast.makeText(this@MainActivity, it, Toast.LENGTH_LONG).show() }

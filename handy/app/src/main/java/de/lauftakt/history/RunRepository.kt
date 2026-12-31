@@ -9,10 +9,12 @@ import android.provider.MediaStore
 import android.util.Log
 import de.lauftakt.rating.RatingStore
 import de.lauftakt.rating.RunRating
+import de.lauftakt.sync.Uploader
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -36,7 +38,9 @@ class RunRepository(private val resolver: ContentResolver, private val directory
         val otherSports: Int = 0,
     )
 
-    private class Cached(val size: Long, val record: RunRecord?)
+    private class Cached(val size: Long, val record: RunRecord?, file: File) {
+        val hash by lazy { Uploader.sha256(file.readBytes()) }
+    }
 
     private val cache = mutableMapOf<String, Cached>()
 
@@ -155,24 +159,34 @@ class RunRepository(private val resolver: ContentResolver, private val directory
 
     /** Schreibt alle Läufe samt Bewertungen in ein ZIP, das [import] wieder lesen kann. Liefert ihre Anzahl. */
     @Synchronized
-    fun exportAll(target: Uri, recording: String?): Int {
+    fun exportAll(target: Uri, recording: String?): Int = exportAll(create(target), recording)
+
+    @Synchronized
+    fun exportAll(target: OutputStream, recording: String?): Int = ZipOutputStream(target).use { zip ->
         adoptDownloads()
         val runs = stored(recording)
-        ZipOutputStream(create(target)).use { zip ->
-            for ((file, record) in runs) {
-                zip.putNextEntry(ZipEntry(exportName(record)))
-                file.inputStream().use { it.copyTo(zip) }
+        for ((file, record) in runs) {
+            zip.putNextEntry(ZipEntry(exportName(record)))
+            file.inputStream().use { it.copyTo(zip) }
+            zip.closeEntry()
+            val rating = RatingStore.file(directory, record.id)
+            if (rating.exists()) {
+                zip.putNextEntry(ZipEntry(rating.name))
+                rating.inputStream().use { it.copyTo(zip) }
                 zip.closeEntry()
-                val rating = RatingStore.file(directory, record.id)
-                if (rating.exists()) {
-                    zip.putNextEntry(ZipEntry(rating.name))
-                    rating.inputStream().use { it.copyTo(zip) }
-                    zip.closeEntry()
-                }
             }
         }
-        return runs.size
+        runs.size
     }
+
+    /** Prüfsummen der CSV-Dateien nach Kennung des Laufs. */
+    @Synchronized
+    fun hashes(recording: String?): Map<Long, String> =
+        stored(recording).asReversed().associate { (file, record) -> record.id to cache.getValue(file.name).hash }
+
+    /** Die CSV-Datei eines Laufs; null, wenn es ihn nicht mehr gibt. */
+    @Synchronized
+    fun csv(id: Long, recording: String?): ByteArray? = stored(recording).firstOrNull { it.second.id == id }?.first?.readBytes()
 
     @Synchronized
     fun delete(id: Long, recording: String?) {
@@ -190,7 +204,7 @@ class RunRepository(private val resolver: ContentResolver, private val directory
 
     private fun read(file: File): Cached? = try {
         val size = file.length()
-        Cached(size, file.useLines(block = RunParser::parse))
+        Cached(size, file.useLines(block = RunParser::parse), file)
     } catch (e: IOException) {
         Log.w(TAG, "${file.name} nicht lesbar", e)
         null
@@ -281,7 +295,8 @@ class RunRepository(private val resolver: ContentResolver, private val directory
         @JvmStatic
         fun directory(context: Context) = File(context.filesDir, "laeufe")
 
-        @Volatile private var shared: RunRepository? = null
+        /** Nur Tests setzen das zurück, weil dort jeder ein eigenes Verzeichnis hat. */
+        @Volatile internal var shared: RunRepository? = null
 
         /** Gemeinsam für Oberfläche und Abruf im Hintergrund, damit sie sich nicht in die Quere kommen. */
         fun shared(context: Context): RunRepository = shared ?: synchronized(this) {

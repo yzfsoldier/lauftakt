@@ -227,7 +227,18 @@ Knopfdruck einen Lauf aus. Adresse, API-Schlüssel und eigenes Ziel stehen unter
 ## Server (im Aufbau)
 
 Bisher gibt es Konten mit Anmeldung über Passwort oder Authentik, eine Verwaltung für Admins sowie Verlauf, Laufseite mit
-Karte und Statistik für importierte Läufe. Der Abgleich mit der App, Wetter, Ortsnamen, KI-Berichte und das Bearbeiten im Web folgen.
+Karte und Statistik. Die App lädt Läufe und Bewertungen selbst hoch. Der Abgleich in die andere Richtung, Wetter, Ortsnamen,
+KI-Berichte und das Bearbeiten im Web folgen.
+
+**App verbinden** (ab Server 0.4 und App 0.34): In der App unter „Einstellungen“ → „Eigener Server“ die Adresse
+eintragen und im Browser anmelden. Danach zeigt die App, wie viele Läufe sie hochladen würde; erst mit „Hochladen starten“ geht es los.
+
+- Neue Läufe, Ergänzungen von der Uhr und Bewertungen folgen von selbst, sobald Internet da ist. Ein gerade laufender Lauf nie.
+- Der Server ändert auf dem Handy nichts. Ein in der App gelöschter Lauf bleibt auf dem Server.
+- Schon importierte Läufe erscheinen nicht doppelt.
+- Beim Anmelden legt die App eine Sicherung aller Läufe in ihrem eigenen Speicher an. Sie ersetzt keine Sicherung außerhalb des Handys.
+- Abmelden geht in der App oder im Web unter „Konto“. Ohne Benutzung endet die Anmeldung nach einem Jahr. Ein neues Passwort meldet auch die App ab.
+- Verlangt der Reverse Proxy selbst eine Anmeldung (etwa Forward Auth von Authentik), muss er `/api` ohne sie durchlassen.
 
 **Läufe importieren:** In der App unter „Einstellungen“ → „Datensicherung“ sichern und die ZIP-Datei im Web unter „Verlauf“
 importieren. CSV-Dateien und FIT-Dateien von Garmin gehen auch. Vorhandene Läufe werden erkannt und bei Bedarf ergänzt, ein
@@ -319,6 +330,9 @@ stattdessen `OIDC_NEUE_KONTEN`.
 
 - `FakeProvider.kt` (Tests) ersetzt Authentik beim Testen und bestätigt jede Anmeldung sofort.
 - `Api.kt` trennt offene Adressen von denen, die eine Anmeldung brauchen. Neue gehören in den geschützten Zweig.
+- `AppApi.kt` gehört der App: Ihr Schlüssel gilt nur unter `/api/sync`, das Cookie des Browsers dort nicht. Die Gegenseite ist
+  `ServerClient.kt` in `handy/kern`; `AppTest.kt` prüft beide miteinander. Passt eine Änderung nicht mehr zu älteren Apps, die
+  Protokollnummer auf beiden Seiten erhöhen.
 - `RunStore.kt` legt die Läufe als `laeufe/<Nutzer>/<Startzeit>.csv.gz` ab. Die Kennzahlen in der Datenbank sind nur daraus
   berechnet; ändert sich die Auswertung, `RunSummary.VERSION` erhöhen, dann rechnet der Server sie beim Start neu.
 - Umstellungen der Datenbank stehen als Liste in `Database.kt`; vorher legt der Server eine Kopie unter `sicherung/` an.

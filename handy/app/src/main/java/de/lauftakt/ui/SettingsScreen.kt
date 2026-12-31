@@ -109,9 +109,10 @@ fun SettingsScreen(state: AppState, actions: AppActions, modifier: Modifier = Mo
         }
         MapSettings(settings, actions)
         ReportSettings(settings, state.connectionTest, actions)
+        ServerSettings(state.server, actions)
         Panel {
             Text("Datensicherung", style = MaterialTheme.typography.titleMedium)
-            Label("Deine Läufe liegen nur in der App. Sichere sie vor einem Handywechsel oder einer Deinstallation. " +
+            Label((if (state.server.confirmed) "Sichere deine Läufe" else "Deine Läufe liegen nur in der App. Sichere sie") + " vor einem Handywechsel oder einer Deinstallation. " +
                 "Sicherungen enthalten auch deine Strecken, also Start und Ziel.")
             Label("Importieren liest Sicherungen und Läufe aus Garmin Connect, dort auf der Website als „Original“ exportiert (FIT oder ZIP).")
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

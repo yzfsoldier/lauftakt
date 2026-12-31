@@ -1,0 +1,104 @@
+package de.lauftakt
+
+import android.content.Context
+import android.net.Uri
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import android.util.Log
+import java.security.GeneralSecurityException
+import java.security.KeyStore
+import java.security.MessageDigest
+import java.security.SecureRandom
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+/** Verschlüsselt den Schlüssel für den Server. In Tests ersetzbar, dort gibt es keinen Android Keystore. */
+internal interface Vault {
+    fun encrypt(text: String): String
+    /** Null, wenn der Keystore den Schlüssel dazu verloren hat. */
+    fun decrypt(text: String): String?
+}
+
+internal object KeystoreVault : Vault {
+    private const val ALIAS = "lauftakt-server"
+    private const val IV_BYTES = 12
+
+    override fun encrypt(text: String): String {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key() ?: create()) }
+        return Base64.encodeToString(cipher.iv + cipher.doFinal(text.toByteArray()), Base64.NO_WRAP)
+    }
+
+    override fun decrypt(text: String): String? = try {
+        val bytes = Base64.decode(text, Base64.NO_WRAP)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 0, IV_BYTES))
+        cipher.doFinal(bytes, IV_BYTES, bytes.size - IV_BYTES).decodeToString()
+    } catch (e: GeneralSecurityException) {
+        Log.w("Lauftakt", "Schlüssel für den Server nicht lesbar", e)
+        null
+    }
+
+    private fun key() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.getKey(ALIAS, null) as SecretKey?
+
+    private fun create(): SecretKey = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
+        init(
+            KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build(),
+        )
+    }.generateKey()
+}
+
+/** Anmeldung am eigenen Server, dauerhaft gespeichert. */
+internal class ServerAccount(context: Context, private val vault: Vault) {
+    /** Eine im Browser begonnene Anmeldung. */
+    class Login(val address: String, val verifier: String, val state: String)
+
+    private val prefs = context.getSharedPreferences("server", Context.MODE_PRIVATE)
+
+    /** Bleibt nach dem Abmelden stehen, um das erneute Anmelden zu erleichtern. */
+    val address: String get() = prefs.getString("adresse", "").orEmpty()
+    val user: String get() = prefs.getString("nutzer", "").orEmpty()
+    val connected: Boolean get() = prefs.contains("schluessel")
+    /** Der Nutzer hat dem Hochladen nach der Vorschau zugestimmt. */
+    val confirmed: Boolean get() = connected && prefs.getBoolean("bestaetigt", false)
+    /** Konto, in das die Läufe dieses Handys zuletzt hochgeladen wurden. */
+    val owner: String get() = prefs.getString("besitzer", "").orEmpty()
+    val account: String get() = "$user auf ${address.removePrefix("https://")}"
+
+    fun token(): String? = prefs.getString("schluessel", null)?.let(vault::decrypt)
+
+    /** Merkt sich die Anfrage, denn Android kann die App beenden, während der Browser offen ist. Liefert dessen Adresse. */
+    fun begin(address: String, device: String): Uri {
+        val verifier = random()
+        val state = random()
+        prefs.edit().putString("adresse", address).putString("anmeldung_geheimnis", verifier).putString("anmeldung_kennung", state).apply()
+        val challenge = encode(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray()))
+        return Uri.parse("$address/app").buildUpon().appendQueryParameter("challenge", challenge)
+            .appendQueryParameter("state", state).appendQueryParameter("device", device).build()
+    }
+
+    /** Gilt nur einmal. */
+    fun takeLogin(): Login? {
+        val login = Login(address, prefs.getString("anmeldung_geheimnis", null) ?: return null, prefs.getString("anmeldung_kennung", null) ?: return null)
+        prefs.edit().remove("anmeldung_geheimnis").remove("anmeldung_kennung").apply()
+        return login
+    }
+
+    fun connect(token: String, user: String) {
+        prefs.edit().putString("schluessel", vault.encrypt(token)).putString("nutzer", user).putBoolean("bestaetigt", false).apply()
+    }
+
+    fun confirm() {
+        prefs.edit().putBoolean("bestaetigt", true).putString("besitzer", account).apply()
+    }
+
+    fun disconnect() {
+        prefs.edit().remove("schluessel").remove("bestaetigt").apply()
+    }
+
+    private fun random() = encode(ByteArray(32).also(SecureRandom()::nextBytes))
+    private fun encode(bytes: ByteArray) = Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
+}

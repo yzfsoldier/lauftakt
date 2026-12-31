@@ -55,30 +55,43 @@ class Accounts(private val db: Database, private val clock: Clock = Clock.system
     }
 
     /** Liefert den Schlüssel der Sitzung; gespeichert wird nur sein Hash. */
-    fun startSession(user: User, device: String, oidc: Boolean = false): String {
+    fun startSession(user: User, device: String, oidc: Boolean = false): String =
+        db.transaction { insertSession(user, device, oidc, app = false) }
+
+    /** Schlüssel für die App, erlaubt aus der Sitzung [browser]. Null, wenn diese inzwischen beendet oder das Konto gesperrt ist. */
+    fun startAppSession(browser: Long, device: String): Pair<String, User>? = db.transaction {
+        val (user, oidc) = query(
+            """SELECT u.id, u.name, u.role, u.timezone, s.oidc FROM sessions s JOIN users u ON u.id = s.user_id
+               WHERE s.id = ? AND s.app = 0 AND s.expires_at > ? AND u.locked = 0""", browser, clock.millis(),
+        ) { user(it) to (it.getInt(5) != 0) }.singleOrNull() ?: return@transaction null
+        insertSession(user, device, oidc, app = true) to user
+    }
+
+    private fun Connection.insertSession(user: User, device: String, oidc: Boolean, app: Boolean): String {
         val token = Passwords.randomToken()
         val now = clock.millis()
-        db.transaction {
-            update("DELETE FROM sessions WHERE expires_at <= ?", now)
-            update(
-                "INSERT INTO sessions (user_id, token_hash, device, created_at, last_seen, expires_at, oidc) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                user.id, digest(token), device, now, now, now + LIFETIME.toMillis(), if (oidc) 1 else 0,
-            )
-            update("UPDATE users SET last_seen = ? WHERE id = ?", now, user.id)
-        }
+        update("DELETE FROM sessions WHERE expires_at <= ?", now)
+        update(
+            "INSERT INTO sessions (user_id, token_hash, device, created_at, last_seen, expires_at, oidc, app) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            user.id, digest(token), device, now, now, now + lifetime(app).toMillis(), if (oidc) 1 else 0, if (app) 1 else 0,
+        )
+        update("UPDATE users SET last_seen = ? WHERE id = ?", now, user.id)
         return token
     }
 
-    /** Verlängert die Sitzung bei Benutzung. Null, wenn sie abgelaufen, beendet oder das Konto gesperrt ist. */
-    fun session(token: String): Session? {
+    /**
+     * Verlängert die Sitzung bei Benutzung. Null, wenn sie abgelaufen, beendet oder das Konto gesperrt ist. Schlüssel
+     * der App ([app]) und des Browsers sind nicht austauschbar.
+     */
+    fun session(token: String, app: Boolean = false): Session? {
         val now = clock.millis()
         return db.transaction {
             val (session, lastSeen) = query(
                 """SELECT u.id, u.name, u.role, u.timezone, s.id, s.last_seen, s.oidc FROM sessions s JOIN users u ON u.id = s.user_id
-                   WHERE s.token_hash = ? AND s.expires_at > ? AND u.locked = 0""", digest(token), now,
+                   WHERE s.token_hash = ? AND s.app = ? AND s.expires_at > ? AND u.locked = 0""", digest(token), if (app) 1 else 0, now,
             ) { Session(it.getLong(5), user(it), false, it.getInt(7) != 0) to it.getLong(6) }.singleOrNull() ?: return@transaction null
             if (now - lastSeen < TOUCH_EVERY.toMillis()) return@transaction session
-            update("UPDATE sessions SET last_seen = ?, expires_at = ? WHERE id = ?", now, now + LIFETIME.toMillis(), session.id)
+            update("UPDATE sessions SET last_seen = ?, expires_at = ? WHERE id = ?", now, now + lifetime(app).toMillis(), session.id)
             update("UPDATE users SET last_seen = ? WHERE id = ?", now, session.user.id)
             session.copy(renewed = true)
         }
@@ -141,6 +154,9 @@ class Accounts(private val db: Database, private val clock: Clock = Clock.system
     companion object {
         /** So lange bleibt man ohne Benutzung angemeldet. */
         val LIFETIME: Duration = Duration.ofDays(30)
+        /** Auch eine lange Laufpause soll die App nicht abmelden. */
+        val APP_LIFETIME: Duration = Duration.ofDays(365)
+        private fun lifetime(app: Boolean) = if (app) APP_LIFETIME else LIFETIME
         private val TOUCH_EVERY = Duration.ofHours(1)
         val NAME = Regex("[\\p{L}\\p{N}._-]{2,40}")
 
