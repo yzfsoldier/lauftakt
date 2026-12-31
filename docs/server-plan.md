@@ -1,7 +1,7 @@
 # Plan: Lauftakt-Server mit Weboberfläche und Sync
 
-Stand 31.12.2026, Grundlage ist App 0.32. Etappe 1 ist mit App 0.33 veröffentlicht. Etappe 2 ist gebaut,
-der Test des Docker-Images steht aus.
+Stand 31.12.2026, Grundlage ist App 0.32. Etappe 1 ist mit App 0.33 veröffentlicht. Etappe 2 ist gebaut
+und als Docker-Image geprüft, der Betrieb auf dem eigenen Server steht aus.
 
 ## Ziel
 
