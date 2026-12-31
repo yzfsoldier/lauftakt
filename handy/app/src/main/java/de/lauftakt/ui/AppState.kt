@@ -124,8 +124,8 @@ interface AppActions {
     /** Prüft die Adresse und öffnet die Anmeldung im Browser. */
     fun loginToServer(address: String)
     fun checkServer()
-    fun confirmUpload()
-    fun uploadRuns()
+    fun confirmSync()
+    fun syncRuns()
     fun leaveServer()
     fun restoreBackup()
     /** Die Messwerte sind gerade zu sehen; nur dann sendet die Uhr Echtzeit-Werte. */

@@ -16,6 +16,7 @@ import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.sql.Connection
 import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.locks.ReentrantLock
@@ -49,11 +50,15 @@ data class RunSummary(
     }
 }
 
-class StoredRun(val summary: RunSummary, val rating: RunRating?, /** Stammt allein aus einer FIT-Datei, die App hat ihn nicht aufgezeichnet. */ val fromGarmin: Boolean)
+class StoredRun(
+    val summary: RunSummary, val rating: RunRating?, /** Stammt allein aus einer FIT-Datei, die App hat ihn nicht aufgezeichnet. */ val fromGarmin: Boolean,
+    /** Im Papierkorb seit. */ val deletedAt: Long? = null, val ratingAt: Long? = null,
+)
 
 @Serializable
 data class ImportResult(
     val added: Int = 0, val completed: Int = 0, val known: Int = 0, val unreadable: Int = 0, val otherSports: Int = 0, val ratings: Int = 0,
+    /** Liegen im Papierkorb und bleiben dort. */ val trashed: Int = 0,
 )
 
 /**
@@ -65,11 +70,14 @@ class RunStore(private val db: Database, private val directory: Path, private va
     private val locks = ConcurrentHashMap<Long, ReentrantLock>()
 
     /** Neueste zuerst. */
-    fun list(userId: Long): List<StoredRun> = db.transaction { stored(userId) }
+    fun list(userId: Long): List<StoredRun> = db.transaction { stored(userId) }.filter { it.deletedAt == null }
+
+    /** Zuletzt Gelöschtes zuerst. */
+    fun trash(userId: Long): List<StoredRun> = db.transaction { stored(userId) }.filter { it.deletedAt != null }.sortedByDescending { it.deletedAt }
 
     /** Null, wenn dieser Nutzer den Lauf nicht hat. */
     fun load(userId: Long, id: Long): Pair<RunRecord, RunRating?>? {
-        val rating = db.transaction { query("SELECT rating FROM runs WHERE user_id = ? AND id = ?", userId, id) { listOf(it.getString(1)) }.singleOrNull() }
+        val rating = db.transaction { query("SELECT rating FROM runs WHERE user_id = ? AND id = ? AND deleted_at IS NULL", userId, id) { listOf(it.getString(1)) }.singleOrNull() }
             ?: return null
         val record = RunParser.parse(readCsv(userId, id).lineSequence()) ?: throw IOException("Lauf $id ist nicht auswertbar")
         return record to rating.single()?.let(RunRating::fromJson)
@@ -103,45 +111,106 @@ class RunStore(private val db: Database, private val directory: Path, private va
         }
     }
 
-    /** Nimmt eine einzelne Aufzeichnung der App auf, nach denselben Regeln wie [import]. */
-    fun upload(userId: Long, csv: InputStream): ImportResult {
+    /**
+     * Nimmt eine einzelne Aufzeichnung der App auf, nach denselben Regeln wie [import]. Was gelöscht ist, bleibt es,
+     * außer der Nutzer hat den Lauf auf dem Handy bewusst wieder eingelesen ([restore]).
+     */
+    fun upload(userId: Long, csv: InputStream, restore: Boolean = false): ImportResult {
         // Vor der Sperre lesen, damit eine langsame Verbindung nichts aufhält.
         val bytes = csv.readNBytes(MAX_BYTES + 1)
-        return importing(userId) { add(bytes.inputStream()) }
+        return importing(userId, fromApp = true, restore) { add(bytes.inputStream()) }
     }
 
-    private fun importing(userId: Long, block: Import.() -> Unit): ImportResult = locks.computeIfAbsent(userId) { ReentrantLock() }.withLock {
+    private fun importing(userId: Long, fromApp: Boolean = false, restore: Boolean = false, block: Import.() -> Unit): ImportResult = locked(userId) {
         // Das Konto kann gelöscht worden sein, während der Import wartete.
         if (db.transaction { query("SELECT 1 FROM users WHERE id = ?", userId) {}.isEmpty() }) throw InvalidInput("Dieses Konto gibt es nicht mehr.")
-        Import(userId).apply(block).finish()
+        Import(userId, fromApp, restore).apply(block).finish()
+    }
+
+    private fun <T> locked(userId: Long, block: () -> T): T = locks.computeIfAbsent(userId) { ReentrantLock() }.withLock(block)
+
+    /** Die CSV-Datei; null, wenn dieser Nutzer den Lauf nicht hat. */
+    fun csv(userId: Long, id: Long): ByteArray? = locked(userId) {
+        val there = db.transaction { query("SELECT 1 FROM runs WHERE user_id = ? AND id = ? AND deleted_at IS NULL", userId, id) {}.isNotEmpty() }
+        if (there) read(csvFile(userId, id)) else null
+    }
+
+    /** Legt den Lauf in den Papierkorb. False, wenn dieser Nutzer ihn nicht hat. */
+    fun delete(userId: Long, id: Long): Boolean = locked(userId) {
+        db.transaction { update("UPDATE runs SET deleted_at = ? WHERE user_id = ? AND id = ? AND deleted_at IS NULL", clock.millis(), userId, id) > 0 }
+    }
+
+    /** Holt den Lauf aus dem Papierkorb. */
+    fun restore(userId: Long, id: Long): Boolean = locked(userId) { db.transaction { restore(userId, id) } }
+
+    private fun Connection.restore(userId: Long, id: Long) =
+        update("UPDATE runs SET deleted_at = NULL WHERE user_id = ? AND id = ? AND deleted_at IS NOT NULL", userId, id) > 0
+
+    /** Löscht endgültig, aber nur aus dem Papierkorb. Die Löschmarke bleibt, damit auch lange ausgeschaltete Geräte folgen. */
+    fun purge(userId: Long, id: Long): Boolean = locked(userId) {
+        val gone = db.transaction {
+            (update("DELETE FROM runs WHERE user_id = ? AND id = ? AND deleted_at IS NOT NULL", userId, id) > 0).also { if (it) markRemoved(userId, id) }
+        }
+        if (gone) deleteFiles(userId, id)
+        gone
+    }
+
+    /** Leert, was seit [KEEP] im Papierkorb liegt, und entfernt ebenso alte unterlegene Fassungen. */
+    fun purgeOld() {
+        val limit = clock.millis() - KEEP.toMillis()
+        val old = db.transaction { query("SELECT user_id, id FROM runs WHERE deleted_at < ?", limit) { it.getLong(1) to it.getLong(2) } }
+        for ((userId, id) in old) purge(userId, id)
+        if (old.isNotEmpty()) log.info("{} Läufe endgültig aus dem Papierkorb gelöscht", old.size)
+        directory.resolve("laeufe").toFile().listFiles().orEmpty().flatMap { it.resolve(OTHERS).listFiles().orEmpty().toList() }
+            .filter { it.lastModified() < limit }.forEach { it.delete() }
+    }
+
+    private fun Connection.markRemoved(userId: Long, id: Long) = update("INSERT OR IGNORE INTO removed (user_id, id) VALUES (?, ?)", userId, id)
+
+    private fun deleteFiles(userId: Long, id: Long) {
+        Files.deleteIfExists(csvFile(userId, id))
+        Files.deleteIfExists(fitFile(userId, id))
+        folder(userId).resolve(OTHERS).toFile().listFiles { file -> file.name.startsWith("$id.") }.orEmpty().forEach { it.delete() }
     }
 
     /** Womit die App vergleicht, was sie noch hochladen muss. */
     fun states(userId: Long): List<SyncRun> = db.transaction {
-        query("SELECT id, csv_hash, rating FROM runs WHERE user_id = ? ORDER BY id", userId) { SyncRun(it.getLong(1), it.getString(2), it.getString(3)) }
+        query("SELECT id, csv_hash, rating, rating_at FROM runs WHERE user_id = ? AND deleted_at IS NULL ORDER BY id", userId) {
+            SyncRun(it.getLong(1), it.getString(2), it.getString(3), it.getLong(4))
+        }
+    }
+
+    /** Läufe, die auch auf den Geräten verschwinden sollen. */
+    fun deleted(userId: Long): List<Long> = db.transaction {
+        query("SELECT id FROM runs WHERE user_id = ? AND deleted_at IS NOT NULL UNION SELECT id FROM removed WHERE user_id = ?", userId, userId) { it.getLong(1) }
     }
 
     /** Ersetzt die Bewertung, null entfernt sie. False, wenn dieser Nutzer den Lauf nicht hat. */
-    fun rate(userId: Long, id: Long, json: String?): Boolean {
+    fun rate(userId: Long, id: Long, json: String?, changedAt: Long? = null): Boolean {
         val rating = json?.let { RunRating.fromJson(it) ?: throw InvalidInput("Diese Bewertung ist nicht lesbar.") }
-        return db.transaction { update("UPDATE runs SET rating = ? WHERE user_id = ? AND id = ?", rating?.toJson(), userId, id) > 0 }
+        return db.transaction {
+            // Eine vorgehende Uhr soll nicht dauerhaft gewinnen.
+            val at = minOf(changedAt ?: Long.MAX_VALUE, clock.millis())
+            update("UPDATE runs SET rating = ?, rating_at = ? WHERE user_id = ? AND id = ? AND deleted_at IS NULL", rating?.toJson(), at, userId, id) > 0
+        }
     }
 
     /** Löscht das Konto mit [deleteAccount] und danach seine Läufe. Ein Import desselben Nutzers wartet so lange. */
-    fun remove(userId: Long, deleteAccount: () -> Unit) = locks.computeIfAbsent(userId) { ReentrantLock() }.withLock {
+    fun remove(userId: Long, deleteAccount: () -> Unit) = locked(userId) {
         deleteAccount()
         val folder = folder(userId).toFile()
         if (!folder.deleteRecursively() && folder.exists()) throw IOException("Der Ordner $folder ließ sich nicht ganz löschen")
     }
 
     /** Belegter Speicher in Bytes. */
-    fun size(userId: Long): Long = folder(userId).toFile().listFiles()?.sumOf { it.length() } ?: 0
+    fun size(userId: Long): Long = folder(userId).toFile().walkTopDown().filter { it.isFile }.sumOf { it.length() }
 
     fun freeSpace(): Long = Files.getFileStore(directory).usableSpace
 
     /** Nimmt Dateien einzeln auf und zählt, was daraus wurde. Verhält sich wie der Import der App. */
-    private inner class Import(private val userId: Long) {
+    private inner class Import(private val userId: Long, private val fromApp: Boolean, private val restore: Boolean) {
         private val runs = list(userId).associateByTo(mutableMapOf()) { it.summary.startedAtMs }
+        private val trash = trash(userId).associateByTo(mutableMapOf()) { it.summary.startedAtMs }
         private val ratings = mutableMapOf<Long, RunRating>()
         private var result = ImportResult()
 
@@ -185,6 +254,7 @@ class RunStore(private val db: Database, private val directory: Path, private va
             val garmin = GarminRun.read(bytes)
             val same = runs.values.firstOrNull { garmin.isSame(it.summary.toRecord()) }
             if (same == null) {
+                if (trash.values.any { garmin.isSame(it.summary.toRecord()) }) return trashed()
                 val csv = garmin.toCsv()
                 save(csv, parse(csv), bytes, fromGarmin = true)
                 result = result.copy(added = result.added + 1)
@@ -202,11 +272,23 @@ class RunStore(private val db: Database, private val directory: Path, private va
 
         private fun addCsv(csv: String) {
             val record = parse(csv)
+            val deleted = trash[record.id]
+            when {
+                deleted != null && !restore -> return trashed()
+                deleted != null -> {
+                    db.transaction { restore(userId, record.id) }
+                    trash -= record.id
+                    runs[record.id] = deleted
+                }
+                // Im Web ist der Import eine bewusste Entscheidung, ein Gerät kennt vielleicht nur das Löschen noch nicht.
+                fromApp && !restore && db.transaction { isRemoved(userId, record.id) } -> return trashed()
+            }
             val known = runs[record.id]
             if (known != null) {
                 // Eine spätere Datensicherung kann denselben Lauf enthalten, inzwischen von der Uhr ergänzt.
                 val better = record.distanceM >= known.summary.distanceM && record.durationMs >= known.summary.durationMs &&
                     filled(csv) > filled(readCsv(userId, record.id))
+                if (fromApp) keepOther(record.id, csv, better)
                 if (better) save(csv, record, null, fromGarmin = false)
                 result = if (better) result.copy(completed = result.completed + 1) else result.copy(known = result.known + 1)
                 return
@@ -236,6 +318,18 @@ class RunStore(private val db: Database, private val directory: Path, private va
             return result.copy(ratings = added)
         }
 
+        private fun trashed() {
+            result = result.copy(trashed = result.trashed + 1)
+        }
+
+        /** Hebt bei zwei Fassungen desselben Laufs die unterlegene eine Weile auf. */
+        private fun keepOther(id: Long, csv: String, better: Boolean) {
+            val current = readCsv(userId, id)
+            if (csv == current) return
+            val loser = if (better) current else csv
+            write(folder(userId).resolve(OTHERS).resolve("$id.${Accounts.digest(loser).take(12)}.csv.gz"), loser.toByteArray())
+        }
+
         private fun parse(csv: String): RunRecord =
             RunParser.parse(csv.lineSequence())?.takeIf { it.startedAtMs in 1..LATEST } ?: throw IOException("Keine Aufzeichnung")
 
@@ -253,8 +347,10 @@ class RunStore(private val db: Database, private val directory: Path, private va
             write(fitFile(userId, record.id), readFit(userId, oldId)!!)
             db.transaction {
                 insert(userId, record, Accounts.digest(csv), fromGarmin = false)
-                update("UPDATE runs SET rating = ? WHERE user_id = ? AND id = ?", old.rating?.toJson(), userId, record.id)
+                update("UPDATE runs SET rating = ?, rating_at = ? WHERE user_id = ? AND id = ?", old.rating?.toJson(), old.ratingAt, userId, record.id)
                 update("DELETE FROM runs WHERE user_id = ? AND id = ?", userId, oldId)
+                // Auch Geräte, die ihn schon geholt haben, sollen das Doppel loswerden.
+                markRemoved(userId, oldId)
             }
             Files.deleteIfExists(csvFile(userId, oldId))
             Files.deleteIfExists(fitFile(userId, oldId))
@@ -270,15 +366,23 @@ class RunStore(private val db: Database, private val directory: Path, private va
     }
 
     private fun Connection.stored(userId: Long) =
-        query("SELECT summary, rating, from_garmin FROM runs WHERE user_id = ? ORDER BY id DESC", userId) {
-            StoredRun(Json.decodeFromString(it.getString(1)), it.getString(2)?.let(RunRating::fromJson), it.getInt(3) != 0)
+        query("SELECT summary, rating, from_garmin, deleted_at, rating_at FROM runs WHERE user_id = ? ORDER BY id DESC", userId) {
+            StoredRun(
+                Json.decodeFromString(it.getString(1)), it.getString(2)?.let(RunRating::fromJson), it.getInt(3) != 0,
+                it.getLong(4).takeUnless { _ -> it.wasNull() }, it.getLong(5).takeUnless { _ -> it.wasNull() },
+            )
         }
 
-    private fun Connection.insert(userId: Long, record: RunRecord, hash: String, fromGarmin: Boolean) = update(
-        """INSERT INTO runs (user_id, id, summary, summary_version, from_garmin, imported_at, csv_hash) VALUES (?, ?, ?, ?, ?, ?, ?)
-           ON CONFLICT (user_id, id) DO UPDATE SET summary = excluded.summary, summary_version = excluded.summary_version, from_garmin = excluded.from_garmin, csv_hash = excluded.csv_hash""",
-        userId, record.id, json(record), RunSummary.VERSION, if (fromGarmin) 1 else 0, clock.millis(), hash,
-    )
+    private fun Connection.isRemoved(userId: Long, id: Long) = query("SELECT 1 FROM removed WHERE user_id = ? AND id = ?", userId, id) {}.isNotEmpty()
+
+    private fun Connection.insert(userId: Long, record: RunRecord, hash: String, fromGarmin: Boolean) {
+        update("DELETE FROM removed WHERE user_id = ? AND id = ?", userId, record.id)
+        update(
+            """INSERT INTO runs (user_id, id, summary, summary_version, from_garmin, imported_at, csv_hash) VALUES (?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT (user_id, id) DO UPDATE SET summary = excluded.summary, summary_version = excluded.summary_version, from_garmin = excluded.from_garmin, csv_hash = excluded.csv_hash""",
+            userId, record.id, json(record), RunSummary.VERSION, if (fromGarmin) 1 else 0, clock.millis(), hash,
+        )
+    }
 
     private fun json(record: RunRecord) = Json.encodeToString(RunSummary.serializer(), RunSummary.of(record))
 
@@ -312,6 +416,10 @@ class RunStore(private val db: Database, private val directory: Path, private va
     companion object {
         /** So groß darf eine hochgeladene Datei sein. */
         const val MAX_UPLOAD = 200L * 1024 * 1024
+        /** So lange liegt Gelöschtes im Papierkorb. */
+        val KEEP: Duration = Duration.ofDays(30)
+        /** Unterordner für unterlegene Fassungen. */
+        private const val OTHERS = "abweichend"
         const val MAX_BYTES = 20_000_000
         private const val MAX_UNPACKED = 4_000_000_000L
         private const val MAX_FILES = 50_000

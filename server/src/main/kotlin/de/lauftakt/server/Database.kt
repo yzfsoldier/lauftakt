@@ -159,6 +159,17 @@ class Database(directory: Path) : Closeable {
                 // Daran erkennt die App, was schon hier ist. Ältere Zeilen ergänzt RunStore.refresh.
                 "ALTER TABLE runs ADD COLUMN csv_hash TEXT",
             ),
+            listOf(
+                // Im Papierkorb seit; danach bleibt nur die Löschmarke in removed.
+                "ALTER TABLE runs ADD COLUMN deleted_at INTEGER",
+                // Letzte Änderung der Bewertung, null bei unbekannt.
+                "ALTER TABLE runs ADD COLUMN rating_at INTEGER",
+                """CREATE TABLE removed (
+                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    id INTEGER NOT NULL,
+                    PRIMARY KEY (user_id, id)
+                ) STRICT, WITHOUT ROWID""",
+            ),
         )
     }
 }

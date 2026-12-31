@@ -34,7 +34,7 @@
     <button onclick={onclose}>Hier zum Verlauf</button>
   {:else}
     <h1>App verbinden?</h1>
-    <p>Die Lauftakt-App auf <strong>{request.device}</strong> möchte sich als <strong>{user.name}</strong> anmelden und Läufe und Bewertungen hochladen.</p>
+    <p>Die Lauftakt-App auf <strong>{request.device}</strong> möchte sich als <strong>{user.name}</strong> anmelden und deine Läufe und Bewertungen abgleichen.</p>
     <p class="soft">Stimme nur zu, wenn du die Anmeldung gerade selbst in der App begonnen hast. Abmelden kannst du sie später unter „Konto“.</p>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     <button class="main" onclick={connect} disabled={busy}>Verbinden</button>

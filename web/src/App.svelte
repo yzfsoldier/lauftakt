@@ -15,6 +15,7 @@
   import { loader } from './session'
   import Setup from './Setup.svelte'
   import Statistics from './Statistics.svelte'
+  import Trash from './Trash.svelte'
 
   let status = $state<Status>()
   /** Die App möchte sich anmelden. */
@@ -67,7 +68,7 @@
   const request = loader(leave)
   const run = $derived(/^\/laeufe\/(\d+)$/.exec(route.path)?.[1])
   const links = [['/', 'Verlauf'], ['/statistik', 'Statistik'], ['/konto', 'Konto']]
-  const current = (href: string) => (href === route.path || (href === '/' && run) || (href === '/konto' && route.path === '/verwaltung') ? 'page' : undefined)
+  const current = (href: string) => (href === route.path || (href === '/' && (run || route.path === '/papierkorb')) || (href === '/konto' && route.path === '/verwaltung') ? 'page' : undefined)
 
   load()
 </script>
@@ -89,6 +90,8 @@
     {#key run}<RunPage id={run} timezone={user.timezone} load={request} />{/key}
   {:else if route.path === '/statistik'}
     <Statistics load={request} />
+  {:else if route.path === '/papierkorb'}
+    <Trash timezone={user.timezone} load={request} />
   {:else if route.path === '/konto'}
     <Account {user} version={status?.version ?? ''} oidc={status?.oidc ?? null} passwordLogin={status?.passwordLogin ?? true} mail={status?.mail ?? false} onleave={leave} load={request} />
   {:else if route.path === '/verwaltung' && user.admin}

@@ -10,6 +10,7 @@ import de.lauftakt.sync.ServerException
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -154,11 +155,14 @@ class AppTest {
     @Test fun runsAndRatingsArrive() {
         val (client, _) = connect()
         val csv = RunSamples.file(900, 1_000_000).toByteArray()
-        assertTrue(client.upload(csv))
-        assertFalse("Wiederholen ist gefahrlos", client.upload(csv))
+        assertEquals(ServerClient.Uploaded.ADDED, client.upload(csv))
+        assertEquals("Wiederholen ist gefahrlos", ServerClient.Uploaded.KNOWN, client.upload(csv))
         val rating = RunRating(7, Feeling.GOOD, "Beine \"schwer\"").toJson()
-        client.rate(1_000_000, rating)
-        assertEquals(mapOf(1_000_000L to RemoteRun(Accounts.digest(csv.decodeToString()), rating)), client.state().runs)
+        client.rate(1_000_000, rating, 5000)
+        assertEquals(mapOf(1_000_000L to RemoteRun(Accounts.digest(csv.decodeToString()), rating, 5000)), client.state().runs)
+        assertArrayEquals(csv, client.download(1_000_000))
+        client.rate(1_000_000, rating, Long.MAX_VALUE)
+        assertEquals("vorgehende Uhr", clock.millis(), client.state().runs.values.single().ratingAt)
         assertEquals(900, store.load(anna.id, 1_000_000)!!.first.distanceM)
         client.rate(1_000_000, null)
         assertNull(client.state().runs.values.single().rating)
@@ -175,6 +179,10 @@ class AppTest {
         assertTrue(second.state().runs.isEmpty())
         assertEquals(ServerException.Problem.REJECTED, problem { second.rate(1_000_000, RunRating(1).toJson()) })
         assertNull(store.load(anna.id, 1_000_000)!!.second)
+        assertEquals(ServerException.Problem.REJECTED, problem { second.download(1_000_000) })
+        second.delete(1_000_000)
+        assertNotNull(store.load(anna.id, 1_000_000))
+        assertFalse(store.purge(anna.id + 1, 1_000_000) || store.restore(anna.id + 1, 1_000_000))
     }
 
     /** Erst die FIT-Datei im Web importiert, dann kommt die eigene Aufzeichnung vom Handy. */
@@ -182,10 +190,85 @@ class AppTest {
         store.import(anna.id, folder.newFile().toPath().also { Files.write(it, FitSamples.fit(form = true)) })
         val own = (sequenceOf(RunSamples.HEADER) + RunSamples.run(1791, FitSamples.START_MS + 3000) { 3.0 }).joinToString("\n")
         val (client, _) = connect()
-        assertFalse(client.upload(own.toByteArray()))
+        assertEquals(ServerClient.Uploaded.KNOWN, client.upload(own.toByteArray()))
         val (id, run) = client.state().runs.entries.single()
         assertEquals(FitSamples.START_MS + 3000, id)
         assertNotEquals("vom Server ergänzt", Accounts.digest(own), run.hash)
+        assertEquals("andere Geräte entfernen das Doppel", setOf(FitSamples.START_MS), client.state().deleted)
+    }
+
+    @Test fun deletedRunsStayInTheTrashForThirtyDays() {
+        val (client, _) = connect()
+        val csv = RunSamples.file(900, 1_000_000).toByteArray()
+        client.upload(csv)
+        client.rate(1_000_000, RunRating(7).toJson())
+        client.delete(1_000_000)
+        client.delete(1_000_000)
+        assertTrue(client.state().runs.isEmpty())
+        assertEquals(setOf(1_000_000L), client.state().deleted)
+        assertNull(store.load(anna.id, 1_000_000))
+        assertEquals(ServerException.Problem.REJECTED, problem { client.download(1_000_000) })
+        assertEquals("ein anderes Gerät", ServerClient.Uploaded.DELETED, client.upload(csv))
+        assertEquals(1, store.import(anna.id, folder.newFile().toPath().also { Files.write(it, csv) }).trashed)
+        assertEquals("bewusst wieder eingelesen", ServerClient.Uploaded.KNOWN, client.upload(csv, restore = true))
+        assertEquals(RunRating(7), store.load(anna.id, 1_000_000)!!.second)
+        assertTrue(client.state().deleted!!.isEmpty())
+
+        client.delete(1_000_000)
+        clock.now += Duration.ofDays(29)
+        store.purgeOld()
+        assertEquals(1, store.trash(anna.id).size)
+        clock.now += Duration.ofDays(2)
+        store.purgeOld()
+        assertTrue(store.trash(anna.id).isEmpty())
+        assertEquals(0, store.size(anna.id))
+        assertEquals("die Löschmarke bleibt", setOf(1_000_000L), client.state().deleted)
+        assertEquals(ServerClient.Uploaded.DELETED, client.upload(csv))
+        assertEquals(ServerClient.Uploaded.ADDED, client.upload(csv, restore = true))
+        assertTrue(client.state().deleted!!.isEmpty())
+    }
+
+    @Test fun trashOverTheWeb() {
+        val session = accounts.startSession(anna, "Firefox")
+        val other = accounts.startSession(accounts.createUser("bert", "nur zum testen", "UTC", Role.USER), "Firefox")
+        store.upload(anna.id, RunSamples.file(900, 1_000_000).byteInputStream())
+        fun call(token: String?, method: String, path: String): Int {
+            val request = HttpRequest.newBuilder(URI(url + path)).method(method, HttpRequest.BodyPublishers.noBody()).header("Origin", url)
+            token?.let { request.header("Cookie", "lauftakt=$it") }
+            return web.send(request.build(), HttpResponse.BodyHandlers.ofString()).statusCode()
+        }
+        assertEquals(404, call(session, "DELETE", "/api/trash/1000000"))
+        assertEquals(401, call(null, "DELETE", "/api/runs/1000000"))
+        assertEquals(404, call(other, "DELETE", "/api/runs/1000000"))
+        assertEquals(204, call(session, "DELETE", "/api/runs/1000000"))
+        assertEquals("[]", browser(session, "/api/runs").body())
+        assertEquals("[]", browser(other, "/api/trash").body())
+        assertTrue(browser(session, "/api/trash").body().contains("\"until\":${clock.millis() + Duration.ofDays(30).toMillis()}"))
+        for ((method, path) in listOf("POST" to "/api/trash/1000000/restore", "DELETE" to "/api/trash/1000000")) {
+            assertEquals(401, call(null, method, path))
+            assertEquals(404, call(other, method, path))
+        }
+        assertEquals(204, call(session, "POST", "/api/trash/1000000/restore"))
+        assertNotNull(store.load(anna.id, 1_000_000))
+        call(session, "DELETE", "/api/runs/1000000")
+        assertEquals(204, call(session, "DELETE", "/api/trash/1000000"))
+        assertEquals(0, store.size(anna.id))
+        assertEquals(1, store.import(anna.id, folder.newFile().toPath().also { Files.writeString(it, RunSamples.file(900, 1_000_000)) }).added)
+    }
+
+    /** Weichen beide Fassungen voneinander ab, geht die unterlegene nicht sofort verloren. */
+    @Test fun inferiorRecordingIsKeptForAWhile() {
+        val (client, _) = connect()
+        client.upload(RunSamples.file(900, 1_000_000).toByteArray())
+        client.upload(RunSamples.file(800, 1_000_000).toByteArray())
+        client.upload(RunSamples.file(1000, 1_000_000).toByteArray())
+        assertEquals(1000, store.load(anna.id, 1_000_000)!!.first.distanceM)
+        val others = data.resolve("laeufe/${anna.id}/abweichend").toFile()
+        assertEquals(2, others.list()!!.size)
+        others.listFiles()!!.first().setLastModified(clock.millis() - Duration.ofDays(31).toMillis())
+        others.listFiles()!!.last().setLastModified(clock.millis())
+        store.purgeOld()
+        assertEquals(1, others.list()!!.size)
     }
 
     /** Läufe aus der Zeit vor den Prüfsummen darf die App nicht noch einmal schicken. */

@@ -47,7 +47,7 @@ import de.lauftakt.ui.SettingsState
 import de.lauftakt.ui.Sky
 import de.lauftakt.ui.StatsScreen
 import de.lauftakt.ui.UpdateState
-import de.lauftakt.ui.UploadPreview
+import de.lauftakt.ui.SyncPreview
 import de.lauftakt.ui.WeatherIcon
 import de.lauftakt.ui.formatPace
 import de.lauftakt.weather.Weather
@@ -88,8 +88,8 @@ class ScreenTest {
         override fun installUpdate() { calls += "install" }
         override fun loginToServer(address: String) { calls += "login $address" }
         override fun checkServer() { calls += "checkServer" }
-        override fun confirmUpload() { calls += "confirmUpload" }
-        override fun uploadRuns() { calls += "upload" }
+        override fun confirmSync() { calls += "confirmSync" }
+        override fun syncRuns() { calls += "upload" }
         override fun leaveServer() { calls += "leave" }
         override fun restoreBackup() { calls += "restore" }
         override fun watchValues(on: Boolean) { calls += "values $on" }
@@ -563,18 +563,22 @@ class ScreenTest {
         compose.onNodeWithText("Adresse des Servers").performTextReplacement("lauf.example.de")
         compose.onNodeWithText("Im Browser anmelden").performClick()
         save("server_anmelden")
-        state = idle.copy(server = ServerState("lauf.example.de", "anna", preview = UploadPreview(12, 1, 30, "bert auf lauf.example.de"), backup = true))
-        compose.onNodeWithText("Achtung: Bisher gingen", substring = true).assertIsDisplayed()
-        compose.onNodeWithText("Hochladen starten").performClick()
+        state = idle.copy(server = ServerState("lauf.example.de", "anna", preview = SyncPreview(12, 3, 1, 2, 1, 30, "bert auf lauf.example.de"), backup = true))
+        compose.onNodeWithText("Achtung: Bisher war", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Abgleich starten").performClick()
         save("server_vorschau")
         state = idle.copy(server = ServerState("lauf.example.de", "anna", true, status = "Zuletzt um 14:58: 12 Läufe hochgeladen", backup = true))
-        compose.onNodeWithText("Jetzt hochladen").performClick()
-        compose.onNodeWithText("Sicherung von der Anmeldung einlesen").performClick()
+        compose.onNodeWithText("Abgleich einrichten").performClick()
+        save("server_nur_hochladen")
+        state = state.copy(server = state.server.copy(twoWay = true, status = "Zuletzt um 14:58: 12 Läufe hochgeladen, 3 Läufe geholt"))
+        compose.onNodeWithText("Abgleich einrichten").assertDoesNotExist()
+        compose.onNodeWithText("Jetzt abgleichen").performClick()
+        compose.onNodeWithText("Sicherung von der Einrichtung einlesen").performClick()
         compose.onNodeWithText("Abmelden").performClick()
         save("server_verbunden")
         state = state.copy(server = state.server.copy(busy = true))
         compose.onNodeWithText("Abmelden").assertIsNotEnabled()
-        assertEquals(listOf("login lauf.example.de", "confirmUpload", "upload", "restore", "leave"), calls.filterNot { it == "history" })
+        assertEquals(listOf("login lauf.example.de", "confirmSync", "checkServer", "upload", "restore", "leave"), calls.filterNot { it == "history" })
     }
 
     @Test fun missingWeatherIsExplainedOnlyWithPosition() {

@@ -9,7 +9,7 @@ import android.provider.MediaStore
 import android.util.Log
 import de.lauftakt.rating.RatingStore
 import de.lauftakt.rating.RunRating
-import de.lauftakt.sync.Uploader
+import de.lauftakt.sync.Syncer
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.IOException
@@ -39,7 +39,7 @@ class RunRepository(private val resolver: ContentResolver, private val directory
     )
 
     private class Cached(val size: Long, val record: RunRecord?, file: File) {
-        val hash by lazy { Uploader.sha256(file.readBytes()) }
+        val hash by lazy { Syncer.sha256(file.readBytes()) }
     }
 
     private val cache = mutableMapOf<String, Cached>()
@@ -187,6 +187,25 @@ class RunRepository(private val resolver: ContentResolver, private val directory
     /** Die CSV-Datei eines Laufs; null, wenn es ihn nicht mehr gibt. */
     @Synchronized
     fun csv(id: Long, recording: String?): ByteArray? = stored(recording).firstOrNull { it.second.id == id }?.first?.readBytes()
+
+    /**
+     * Speichert eine Fassung vom Server. [expected] ist die Prüfsumme der hiesigen, die sie ersetzen darf, oder null,
+     * wenn es hier keine gibt. False, wenn sich das inzwischen geändert hat.
+     */
+    @Synchronized
+    fun put(id: Long, csv: ByteArray, expected: String?, recording: String?): Boolean {
+        if (RunParser.parse(csv.decodeToString().lineSequence())?.id != id) throw IOException("Der Server hat einen anderen Lauf geschickt")
+        directory.mkdirs()
+        val file = stored(recording).firstOrNull { it.second.id == id }?.first
+        if (file?.let { cache.getValue(it.name).hash } != expected) return false
+        val name = file?.name ?: "import_$id.csv"
+        val temp = File(directory, "server.tmp")
+        temp.writeBytes(csv)
+        moveInto(temp, name)
+        // Die Größe allein verrät die Änderung nicht immer.
+        cache -= name
+        return true
+    }
 
     @Synchronized
     fun delete(id: Long, recording: String?) {

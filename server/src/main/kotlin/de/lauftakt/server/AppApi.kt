@@ -1,10 +1,13 @@
 package de.lauftakt.server
 
+import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.request.receive
 import io.ktor.server.request.receiveStream
 import io.ktor.server.response.respond
+import io.ktor.server.response.respondBytes
 import io.ktor.server.routing.Route
+import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.put
@@ -26,10 +29,11 @@ internal const val UPLOAD_PATH = "$SYNC_PATH/runs"
 @Serializable data class AppCodeAnswer(val code: String)
 @Serializable data class AppTokenRequest(val code: String, val verifier: String)
 @Serializable data class AppTokenAnswer(val token: String, val user: String)
-@Serializable data class SyncRun(val id: Long, /** SHA-256 der CSV-Datei. */ val hash: String?, val rating: String?)
-@Serializable data class SyncAnswer(val user: String, val runs: List<SyncRun>)
-@Serializable data class RatingRequest(/** JSON wie in der App; null entfernt die Bewertung. */ val rating: String?)
-@Serializable data class UploadAnswer(/** added, completed oder known */ val result: String)
+@Serializable data class SyncRun(val id: Long, /** SHA-256 der CSV-Datei. */ val hash: String?, val rating: String?, /** 0 bei unbekannt. */ val ratingAt: Long)
+/** An [deleted] erkennt die App, dass der Server beide Richtungen kann (ab 0.5). */
+@Serializable data class SyncAnswer(val user: String, val runs: List<SyncRun>, val deleted: List<Long>)
+@Serializable data class RatingRequest(/** JSON wie in der App; null entfernt die Bewertung. */ val rating: String?, val changedAt: Long? = null)
+@Serializable data class UploadAnswer(/** added, completed, known oder deleted */ val result: String)
 
 /** Codes, mit denen die App ihren Schlüssel abholt. Sie gelten einmal, kurz und nur zusammen mit dem Geheimnis der App (PKCE). */
 class AppCodes(private val clock: Clock) {
@@ -90,22 +94,32 @@ internal fun Route.appToken(codes: AppCodes, accounts: Accounts, clock: Clock) {
 internal fun Route.sync(accounts: Accounts, store: RunStore) {
     get("/sync") {
         val user = call.session.user
-        call.respond(SyncAnswer(user.name, withContext(Dispatchers.IO) { store.states(user.id) }))
+        call.respond(withContext(Dispatchers.IO) { SyncAnswer(user.name, store.states(user.id), store.deleted(user.id)) })
     }
     post("/sync/runs") {
         val user = call.session.user
-        val result = withContext(Dispatchers.IO) { call.receiveStream().use { store.upload(user.id, it) } }
+        val restore = call.request.queryParameters["restore"] == "1"
+        val result = withContext(Dispatchers.IO) { call.receiveStream().use { store.upload(user.id, it, restore) } }
         when {
             result.added > 0 -> call.respond(UploadAnswer("added"))
             result.completed > 0 -> call.respond(UploadAnswer("completed"))
             result.known > 0 -> call.respond(UploadAnswer("known"))
+            result.trashed > 0 -> call.respond(UploadAnswer("deleted"))
             else -> throw ApiError(HttpStatusCode.UnprocessableEntity, "Diese Aufzeichnung ist nicht lesbar.")
         }
+    }
+    get("/sync/runs/{id}") {
+        call.respondBytes(call.onRun { user, id -> store.csv(user, id) }, ContentType.Text.CSV)
+    }
+    delete("/sync/runs/{id}") {
+        // Schon gelöscht ist auch gut: Die App wiederholt nach einem Abbruch.
+        call.onRun { user, id -> store.delete(user, id) }
+        call.respond(HttpStatusCode.NoContent)
     }
     put("/sync/runs/{id}/rating") {
         val request = call.receive<RatingRequest>()
         val id = call.parameters["id"]?.toLongOrNull()
-        if (id == null || !withContext(Dispatchers.IO) { store.rate(call.session.user.id, id, request.rating) }) {
+        if (id == null || !withContext(Dispatchers.IO) { store.rate(call.session.user.id, id, request.rating, request.changedAt) }) {
             throw ApiError(HttpStatusCode.NotFound, "Diesen Lauf gibt es nicht.")
         }
         call.respond(HttpStatusCode.NoContent)

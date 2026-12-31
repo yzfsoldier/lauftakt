@@ -3,7 +3,8 @@
 Stand 31.12.2026, Grundlage ist App 0.32. Etappe 1 ist mit App 0.33 veröffentlicht. Etappe 2 läuft auf
 dem eigenen Server. Etappe 3 ebenso, ein erster Vergleich mit der App passt.
 Etappe 4 ist gebaut und mit dem echten Authentik bestätigt.
-Etappe 5, Schritt 1 (App-Anmeldung, nur hochladen) ist gebaut, der Test auf dem Handy steht aus. Schritt 2 sind beide Richtungen.
+Etappe 5 ist gebaut: Schritt 1 (nur hochladen) mit App 0.34, Schritt 2 (beide Richtungen, Papierkorb) mit 0.35. Der Test auf dem
+Handy steht aus. Wetter, Orte, Berichte und Einstellungen gleichen sich erst mit Etappe 6 ab, weil das Web sie bis dahin nicht zeigt.
 
 ## Ziel
 
@@ -104,8 +105,8 @@ Admins sehen in der Oberfläche keine Läufe anderer Nutzer, da diese Wohnorte u
 
 ## Abgleich
 
-Jede Änderung auf dem Server bekommt je Nutzer eine fortlaufende Nummer. Die App merkt sich die letzte und
-fragt nur nach Neuerem. Eigene Änderungen sammelt sie in einer Warteschlange, die Neustarts übersteht.
+Die App holt eine kurze Liste mit Prüfsumme und Bewertung je Lauf und vergleicht sie mit dem Stand vom letzten Abgleich. Für
+einige hundert Läufe ist das einfacher und robuster als die zuerst geplanten fortlaufenden Nummern samt Warteschlange.
 
 **Wann:** nach einem gespeicherten Lauf, nach dem Ergänzen durch die Uhr, nach Bewertung oder Löschen, beim
 Öffnen der App und im Hintergrund, sobald wieder Internet da ist. Die laufende Aufzeichnung wird nie

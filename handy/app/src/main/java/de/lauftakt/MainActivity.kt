@@ -73,8 +73,8 @@ class MainActivity : ComponentActivity(), AppActions {
     }
     private var afterPermission = {}
     private var watchingValues = false
-    /** Stand von [WatchFetcher.changes], den der Verlauf schon zeigt. */
-    private var seenChanges = WatchFetcher.changes
+    /** Stand von [changes], den der Verlauf schon zeigt. */
+    private var seenChanges = changes()
     private var state by mutableStateOf(AppState())
     private var openRun: Long? = null
     private var connectionTest: ConnectionTest? = null
@@ -136,12 +136,12 @@ class MainActivity : ComponentActivity(), AppActions {
         refresh()
     }
 
-    override fun confirmUpload() {
+    override fun confirmSync() {
         ServerSync.confirm(this)
         refresh()
     }
 
-    override fun uploadRuns() {
+    override fun syncRuns() {
         ServerSync.start(this)
         refresh()
     }
@@ -354,8 +354,8 @@ class MainActivity : ComponentActivity(), AppActions {
     private fun refresh() {
         // Die Verbindung kann erst nach dem Öffnen der Anzeige entstanden sein.
         LiveLink.active?.watch(watchingValues)
-        if (seenChanges != WatchFetcher.changes) {
-            seenChanges = WatchFetcher.changes
+        if (seenChanges != changes()) {
+            seenChanges = changes()
             loadHistory()
         }
         state = reader.read().copy(history = history, openRun = openRun, connectionTest = connectionTest)
@@ -373,11 +373,9 @@ class MainActivity : ComponentActivity(), AppActions {
 
     override fun exportAll() = zipTarget.launch("lauftakt_backup_${LocalDate.now()}.zip")
 
-    override fun deleteRun(id: Long) = changeHistory { recording ->
-        runs.delete(id, recording)
-        ReportRunner.delete(applicationContext, RunRepository.directory(this), id)
-        WeatherStore.delete(RunRepository.directory(this), id)
-        RatingStore.delete(RunRepository.directory(this), id)
+    override fun deleteRun(id: Long) = changeHistory(upload = true) { recording ->
+        ServerSync.deleting(this, id)
+        ServerSync.remove(this, id, recording)
         "Lauf gelöscht"
     }
 
@@ -453,6 +451,9 @@ class MainActivity : ComponentActivity(), AppActions {
             message?.let { Toast.makeText(this@MainActivity, it, Toast.LENGTH_LONG).show() }
         }
     }
+
+    /** Steigt, wenn die Uhr oder der Server den Verlauf geändert hat. */
+    private fun changes() = WatchFetcher.changes + ServerSync.changes
 
     private fun count(runs: Int) = if (runs == 1) "1 Lauf" else "$runs Läufe"
 

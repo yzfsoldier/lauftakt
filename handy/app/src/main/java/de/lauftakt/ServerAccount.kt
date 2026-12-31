@@ -64,6 +64,8 @@ internal class ServerAccount(context: Context, private val vault: Vault) {
     val connected: Boolean get() = prefs.contains("schluessel")
     /** Der Nutzer hat dem Hochladen nach der Vorschau zugestimmt. */
     val confirmed: Boolean get() = connected && prefs.getBoolean("bestaetigt", false)
+    /** Er hat auch dem Abgleich in beide Richtungen zugestimmt (ab App 0.35). */
+    val twoWay: Boolean get() = confirmed && prefs.getBoolean("beide_richtungen", false)
     /** Konto, in das die Läufe dieses Handys zuletzt hochgeladen wurden. */
     val owner: String get() = prefs.getString("besitzer", "").orEmpty()
     val account: String get() = "$user auf ${address.removePrefix("https://")}"
@@ -88,15 +90,15 @@ internal class ServerAccount(context: Context, private val vault: Vault) {
     }
 
     fun connect(token: String, user: String) {
-        prefs.edit().putString("schluessel", vault.encrypt(token)).putString("nutzer", user).putBoolean("bestaetigt", false).apply()
+        prefs.edit().putString("schluessel", vault.encrypt(token)).putString("nutzer", user).putBoolean("bestaetigt", false).remove("beide_richtungen").apply()
     }
 
     fun confirm() {
-        prefs.edit().putBoolean("bestaetigt", true).putString("besitzer", account).apply()
+        prefs.edit().putBoolean("bestaetigt", true).putBoolean("beide_richtungen", true).putString("besitzer", account).apply()
     }
 
     fun disconnect() {
-        prefs.edit().remove("schluessel").remove("bestaetigt").apply()
+        prefs.edit().remove("schluessel").remove("bestaetigt").remove("beide_richtungen").apply()
     }
 
     private fun random() = encode(ByteArray(32).also(SecureRandom()::nextBytes))

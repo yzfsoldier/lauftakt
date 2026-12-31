@@ -184,7 +184,7 @@ private fun RunDetails(
     onDelete: () -> Unit, modifier: Modifier,
 ) {
     var confirming by rememberSaveable { mutableStateOf(false) }
-    if (confirming) DeleteDialog(run, onDelete) { confirming = false }
+    if (confirming) DeleteDialog(run, state.server.twoWay, onDelete) { confirming = false }
     val name = remember(run, state.places) { RunName.of(run, state.places, ZoneId.systemDefault()) }
     val located = run.points.count { it.latitude != null } > 1
     val wind = state.weather[run.id]?.windDirection
@@ -382,14 +382,15 @@ private fun RunMenu(onExport: () -> Unit, onDelete: () -> Unit) {
 }
 
 @Composable
-private fun DeleteDialog(run: RunRecord, onDelete: () -> Unit, onDismiss: () -> Unit) {
+private fun DeleteDialog(run: RunRecord, onServer: Boolean, onDelete: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Lauf löschen?") },
         text = {
             Text(
-                "Der Lauf vom ${formatDate(run.startedAtMs)} mit ${formatKm(run.distanceM)} km wird endgültig " +
-                    "aus der App gelöscht. Bereits exportierte Dateien bleiben erhalten.",
+                "Der Lauf vom ${formatDate(run.startedAtMs)} mit ${formatKm(run.distanceM)} km wird " +
+                    (if (onServer) "in der App gelöscht. Auf dem Server liegt er noch 30 Tage im Papierkorb, der KI-Bericht dazu nicht."
+                    else "endgültig aus der App gelöscht. Bereits exportierte Dateien bleiben erhalten."),
             )
         },
         confirmButton = {

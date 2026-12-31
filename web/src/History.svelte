@@ -30,7 +30,7 @@
   async function importFiles(files: File[]) {
     if (!files.length || progress) return
     error = result = ''
-    const total: ImportResult = { added: 0, completed: 0, known: 0, unreadable: 0, otherSports: 0, ratings: 0 }
+    const total: ImportResult = { added: 0, completed: 0, known: 0, unreadable: 0, otherSports: 0, ratings: 0, trashed: 0 }
     await load(async () => {
       for (const [i, file] of files.entries()) {
         progress = files.length > 1 ? `Datei ${i + 1} von ${files.length} wird importiert …` : 'Import läuft …'
@@ -43,6 +43,7 @@
       `Importiert: ${count(total.added)}`, total.completed && `Ergänzt: ${count(total.completed)}`,
       total.ratings && (total.ratings === 1 ? '1 Bewertung' : `${total.ratings} Bewertungen`), total.known && `${total.known} schon vorhanden`,
       total.unreadable && `${total.unreadable} nicht lesbar`, total.otherSports && `${total.otherSports} kein Lauf`,
+      total.trashed && `${total.trashed} im Papierkorb`,
     ].filter(Boolean).join(', ')
     await load(fetchRuns, (text) => (error = text))
   }
@@ -107,10 +108,12 @@
       <button onclick={() => (showShort = !showShort)}>{showShort ? 'Ausblenden' : 'Anzeigen'}</button>
     </p>
   {/if}
+  {#if runs}<a class="trash" href="/papierkorb" onclick={follow}>Papierkorb</a>{/if}
 </main>
 
 <style>
   .head { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+  .trash { justify-self: start; padding: 10px 4px; }
   .drop { padding: 32px; border: 2px dashed var(--accent); border-radius: 20px; text-align: center; font-weight: 600; }
   section { display: grid; gap: 12px; }
   section > h2 { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 0 4px; }

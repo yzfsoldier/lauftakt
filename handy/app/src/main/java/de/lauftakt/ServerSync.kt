@@ -14,9 +14,14 @@ import de.lauftakt.history.RunRepository
 import de.lauftakt.sync.ServerClient
 import de.lauftakt.sync.ServerException
 import de.lauftakt.sync.ServerException.Problem
-import de.lauftakt.sync.Uploader
+import de.lauftakt.rating.RatingStore
+import de.lauftakt.report.ReportRunner
+import de.lauftakt.sync.Step
+import de.lauftakt.sync.SyncMemory
+import de.lauftakt.sync.Syncer
+import de.lauftakt.weather.WeatherStore
 import de.lauftakt.ui.ServerState
-import de.lauftakt.ui.UploadPreview
+import de.lauftakt.ui.SyncPreview
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -27,15 +32,19 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
 /**
- * Lädt Läufe und Bewertungen auf den eigenen Server. Holt von dort nichts und ändert nichts auf dem Handy.
+ * Gleicht Läufe und Bewertungen mit dem eigenen Server ab. Bis der Nutzer beiden Richtungen zugestimmt hat, lädt die App nur hoch.
  * Zustand und Methoden gehören auf den Main-Thread.
  */
 object ServerSync {
     var busy = false
         private set
+    /** Steigt, sobald ein Abgleich den Verlauf geändert hat. */
+    var changes = 0
+        private set
     private var status = ""
-    private var preview: UploadPreview? = null
-    /** Während des Hochladens hat sich etwas geändert. */
+    private var preview: SyncPreview? = null
+    private var memory: SyncMemory? = null
+    /** Während des Abgleichs hat sich etwas geändert. */
     private var again = false
     private var lastSuccess = 0L
     /** Prüfsummen, die der Server nicht annimmt; bis zum nächsten Start der App nicht erneut schicken. */
@@ -48,7 +57,7 @@ object ServerSync {
     internal fun state(context: Context): ServerState {
         val account = account(context)
         return ServerState(
-            account.address.removePrefix("https://"), account.user.takeIf { account.connected }, account.confirmed, busy, status, preview, backup(context).exists(),
+            account.address.removePrefix("https://"), account.user.takeIf { account.connected }, account.confirmed, account.twoWay, busy, status, preview, backup(context).exists(),
         )
     }
 
@@ -80,7 +89,10 @@ object ServerSync {
         }
         work("Melde an …") {
             val (token, user) = withContext(Dispatchers.IO) { client(login.address, null).login(code, login.verifier) }
-            account(app).connect(token, user)
+            val account = account(app)
+            account.connect(token, user)
+            // Was mit einem anderen Konto abgeglichen war, sagt über dieses nichts.
+            if (account.owner != account.account) withContext(Dispatchers.IO) { memory(app).clear() }
             prepare(app)
         }
         return true
@@ -95,24 +107,28 @@ object ServerSync {
         } else if (lastSuccess == 0L || SystemClock.elapsedRealtime() - lastSuccess > PAUSE_MS) start(context)
     }
 
-    /** Vergleicht noch einmal, ohne etwas hochzuladen. */
+    /** Vergleicht noch einmal, ohne etwas zu ändern. */
     internal fun check(context: Context) {
         if (!busy && account(context).connected) work("Vergleiche mit dem Server …") { prepare(context.applicationContext) }
     }
 
-    /** Sichert die Läufe in der App und zählt, was hochzuladen wäre. */
+    /** Sichert die Läufe in der App und zählt, was der Abgleich ändern würde. */
     private suspend fun prepare(app: Context): String {
         val account = account(app)
-        val uploader = uploader(app)
+        val syncer = syncer(app)
         val recording = recording()
         preview = withContext(Dispatchers.IO) {
-            val (plan, onServer) = uploader.plan(recording)
+            val (plan, onServer) = syncer.plan(recording)
             val file = backup(app)
             file.parentFile!!.mkdirs()
             val temp = File(file.path + ".tmp")
             RunRepository.shared(app).exportAll(temp.outputStream(), recording)
             if (!temp.renameTo(file)) throw java.io.IOException("Sicherung nicht gespeichert")
-            UploadPreview(plan.count { it.isNew }, plan.count { !it.isNew }, onServer, account.owner.takeIf { it.isNotEmpty() && it != account.account })
+            fun count(vararg steps: Step) = plan.count { task -> task.steps.any { it in steps } }
+            SyncPreview(
+                count(Step.UPLOAD_NEW, Step.RESTORE), count(Step.DOWNLOAD_NEW), plan.count { it.local != null && it.remote != null && it.steps.isNotEmpty() },
+                count(Step.DELETE_HERE), count(Step.DELETE_THERE), onServer, account.owner.takeIf { it.isNotEmpty() && it != account.account },
+            )
         }
         return ""
     }
@@ -121,13 +137,12 @@ object ServerSync {
     internal fun confirm(context: Context) {
         val account = account(context)
         if (busy || !account.connected) return
-        if (account.owner != account.account) uploadedFile(context).delete()
         account.confirm()
         preview = null
         start(context)
     }
 
-    /** Lädt hoch, was fehlt. [done] erfährt, ob sich ein späterer Versuch lohnt. */
+    /** Gleicht ab. [done] erfährt, ob sich ein späterer Versuch lohnt. */
     internal fun start(context: Context, done: ((retry: Boolean) -> Unit)? = null) {
         val app = context.applicationContext
         if (!account(app).confirmed) {
@@ -140,25 +155,41 @@ object ServerSync {
             return
         }
         again = false
-        work("Lade hoch …", { problem ->
+        work("Gleiche ab …", { problem ->
             val retry = problem == Problem.UNREACHABLE
             if (done != null) done(retry) else if (retry) schedule(app)
             if (again && problem == null) schedule(app)
         }) {
-            val uploader = uploader(app)
+            val syncer = syncer(app)
+            val twoWay = account(app).twoWay
             val recording = recording()
             val result = withContext(Dispatchers.IO) {
-                uploader.upload(recording, rejected) { part, total -> scope.launch { if (busy) status = "Lade hoch: $part von $total" } }
+                syncer.sync(recording, rejected, twoWay) { part, total -> scope.launch { if (busy) status = "Gleiche ab: $part von $total" } }
             }
+            if (result.changedPhone) changes++
             lastSuccess = SystemClock.elapsedRealtime()
             "Zuletzt um ${LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))}: ${describe(result)}"
         }
     }
 
-    /** Es gibt etwas Neues. Lädt hoch, sobald Internet da ist, auch wenn die App dann nicht offen ist. */
+    /** Es gibt etwas Neues. Gleicht ab, sobald Internet da ist, auch wenn die App dann nicht offen ist. */
     @JvmStatic fun request(context: Context) {
         if (!account(context).confirmed) return
         if (busy) again = true else schedule(context)
+    }
+
+    /** Vor dem Löschen in der App aufrufen, nicht auf dem Main-Thread. Ohne diese Marke käme der Lauf vom Server zurück. */
+    internal fun deleting(context: Context, id: Long) {
+        if (account(context).owner.isNotEmpty()) memory(context).deletedHere(id)
+    }
+
+    /** Entfernt einen Lauf und alles, was die App dazu gespeichert hat. Nicht auf dem Main-Thread. */
+    internal fun remove(context: Context, id: Long, recording: String?) {
+        val directory = RunRepository.directory(context)
+        RunRepository.shared(context).delete(id, recording)
+        ReportRunner.delete(context.applicationContext, directory, id)
+        WeatherStore.delete(directory, id)
+        RatingStore.delete(directory, id)
     }
 
     internal fun logout(context: Context) {
@@ -213,15 +244,17 @@ object ServerSync {
     }
 
     /** Meldet die App ab, wenn der Server ihren Schlüssel nicht mehr kennt. */
-    private fun uploader(app: Context): Uploader {
+    private fun syncer(app: Context): Syncer {
         val account = account(app)
         val token = account.token() ?: run {
             forget(app)
             throw ServerException("Die Anmeldung ist verloren gegangen. Bitte melde dich neu an.", Problem.LOGGED_OUT)
         }
-        return Uploader(client(account.address, token), RunRepository.shared(app), RunRepository.directory(app), uploadedFile(app)) {
-            scope.launch { forget(app) }
-        }
+        val recording = recording()
+        return Syncer(
+            client(account.address, token), RunRepository.shared(app), RunRepository.directory(app), memory(app),
+            remove = { remove(app, it, recording) }, loggedOut = { scope.launch { forget(app) } },
+        )
     }
 
     private fun schedule(context: Context) {
@@ -232,23 +265,31 @@ object ServerSync {
         context.getSystemService(JobScheduler::class.java).schedule(job)
     }
 
-    private fun describe(result: Uploader.Result) = listOfNotNull(
+    private fun describe(result: Syncer.Result) = listOfNotNull(
         "${count(result.added)} hochgeladen".takeIf { result.added > 0 },
-        "${count(result.updated)} aktualisiert".takeIf { result.updated > 0 },
+        "${count(result.fetched)} geholt".takeIf { result.fetched > 0 },
+        "${count(result.updated + result.updatedHere)} aktualisiert".takeIf { result.updated + result.updatedHere > 0 },
+        "${count(result.deletedThere + result.deletedHere)} gelöscht".takeIf { result.deletedThere + result.deletedHere > 0 },
         "${count(result.rejected)} nicht angenommen (${result.reason})".takeIf { result.rejected > 0 },
-    ).joinToString(", ").ifEmpty { "alles auf dem Server" }
+    ).joinToString(", ").ifEmpty { "alles auf dem gleichen Stand" }
 
     private fun count(runs: Int) = if (runs == 1) "1 Lauf" else "$runs Läufe"
     /** Die laufende Aufzeichnung bleibt außen vor, bis sie fertig ist. */
     private fun recording() = WatchService.recording.ifEmpty { null }
     private fun account(context: Context) = ServerAccount(context, vault)
-    private fun uploadedFile(context: Context) = File(context.filesDir, "hochgeladen.json")
+
+    /** Immer dieselbe, damit Löschen und Abgleich nicht aneinander vorbei schreiben. */
+    private fun memory(context: Context): SyncMemory = synchronized(this) {
+        // Der Name stammt aus App 0.34, die nur hochgeladen hat.
+        val file = File(context.filesDir, "hochgeladen.json")
+        memory?.takeIf { it.file == file } ?: SyncMemory(file).also { memory = it }
+    }
 
     private const val JOB_ID = 1
     private const val PAUSE_MS = 10 * 60_000L
 }
 
-/** Startet das Hochladen im Hintergrund, sobald Android Internet meldet. */
+/** Startet den Abgleich im Hintergrund, sobald Android Internet meldet. */
 class SyncJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         ServerSync.start(this) { retry -> jobFinished(params, retry) }

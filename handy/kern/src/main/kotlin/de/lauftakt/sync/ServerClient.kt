@@ -21,13 +21,19 @@ class ServerException(message: String, val problem: Problem) : IOException(messa
 }
 
 /** Ein Lauf auf dem Server; [hash] ist die SHA-256-Prüfsumme seiner CSV-Datei. */
-data class RemoteRun(val hash: String?, /** JSON von RunRating */ val rating: String?)
+data class RemoteRun(val hash: String?, /** JSON von RunRating */ val rating: String?, /** Letzte Änderung der Bewertung, 0 bei unbekannt. */ val ratingAt: Long = 0)
 
-class RemoteState(val user: String, val runs: Map<Long, RemoteRun>)
+class RemoteState(
+    val user: String, val runs: Map<Long, RemoteRun>,
+    /** Dort gelöschte Läufe; null bei Servern vor 0.5, die nur annehmen. */ val deleted: Set<Long>?,
+)
 
 /** Spricht mit dem eigenen Lauftakt-Server. Blockiert. [token] fehlt vor der Anmeldung. Offen nur für Tests. */
 open class ServerClient(private val address: String, private val token: String? = null) {
-    private class Answer(val status: Int, val body: String) {
+    enum class Uploaded { ADDED, KNOWN, /** Liegt dort im Papierkorb oder ist endgültig gelöscht. */ DELETED }
+
+    private class Answer(val status: Int, val bytes: ByteArray) {
+        val body get() = bytes.decodeToString()
         val error get() = try { JSONObject(body).optString("error") } catch (e: JSONException) { "" }
     }
 
@@ -54,19 +60,33 @@ open class ServerClient(private val address: String, private val token: String? 
             val runs = answer.getJSONArray("runs")
             return RemoteState(answer.getString("user"), (0 until runs.length()).associate { i ->
                 val run = runs.getJSONObject(i)
-                run.getLong("id") to RemoteRun(run.text("hash"), run.text("rating"))
-            })
+                run.getLong("id") to RemoteRun(run.text("hash"), run.text("rating"), run.optLong("ratingAt"))
+            }, answer.optJSONArray("deleted")?.let { ids -> (0 until ids.length()).mapTo(mutableSetOf(), ids::getLong) })
         } catch (e: JSONException) {
             throw unsuitable(WRONG_ADDRESS)
         }
     }
 
-    /** Wahr, wenn der Lauf dort neu ist. */
-    open fun upload(csv: ByteArray): Boolean = parse(call("POST", "/api/sync/runs", csv, "text/csv")).optString("result") == "added"
+    /** [restore] holt einen dort gelöschten Lauf zurück. */
+    open fun upload(csv: ByteArray, restore: Boolean = false): Uploaded =
+        when (parse(call("POST", "/api/sync/runs${if (restore) "?restore=1" else ""}", csv, "text/csv")).optString("result")) {
+            "added" -> Uploaded.ADDED
+            "deleted" -> Uploaded.DELETED
+            else -> Uploaded.KNOWN
+        }
+
+    /** Die CSV-Datei des Laufs. */
+    open fun download(id: Long): ByteArray = call("GET", "/api/sync/runs/$id").bytes
+
+    /** Legt den Lauf dort in den Papierkorb. */
+    open fun delete(id: Long) {
+        call("DELETE", "/api/sync/runs/$id")
+    }
 
     /** [json] kommt aus RunRating.toJson; null entfernt die Bewertung. */
-    open fun rate(id: Long, json: String?) {
-        call("PUT", "/api/sync/runs/$id/rating", JSONObject().put("rating", json ?: JSONObject.NULL).toString().toByteArray())
+    open fun rate(id: Long, json: String?, changedAt: Long? = null) {
+        val body = JSONObject().put("rating", json ?: JSONObject.NULL).putOpt("changedAt", changedAt)
+        call("PUT", "/api/sync/runs/$id/rating", body.toString().toByteArray())
     }
 
     open fun logout() {
@@ -110,7 +130,7 @@ open class ServerClient(private val address: String, private val token: String? 
             }
             val status = connection.responseCode
             val stream = if (status < 400) connection.inputStream else connection.errorStream
-            Answer(status, stream?.use { it.readBytes().decodeToString() }.orEmpty())
+            Answer(status, stream?.use { it.readBytes() } ?: ByteArray(0))
         } catch (e: SocketTimeoutException) {
             throw ServerException("Der Server antwortet nicht rechtzeitig.", ServerException.Problem.UNREACHABLE)
         } catch (e: SSLException) {

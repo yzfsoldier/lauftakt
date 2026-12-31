@@ -227,16 +227,21 @@ Knopfdruck einen Lauf aus. Adresse, API-Schlüssel und eigenes Ziel stehen unter
 ## Server (im Aufbau)
 
 Bisher gibt es Konten mit Anmeldung über Passwort oder Authentik, eine Verwaltung für Admins sowie Verlauf, Laufseite mit
-Karte und Statistik. Die App lädt Läufe und Bewertungen selbst hoch. Der Abgleich in die andere Richtung, Wetter, Ortsnamen,
-KI-Berichte und das Bearbeiten im Web folgen.
+Karte und Statistik. Läufe und Bewertungen gleichen sich mit der App ab, Gelöschtes liegt 30 Tage im Papierkorb. Wetter,
+Ortsnamen, KI-Berichte und das Bearbeiten im Web folgen.
 
-**App verbinden** (ab Server 0.4 und App 0.34): In der App unter „Einstellungen“ → „Eigener Server“ die Adresse
-eintragen und im Browser anmelden. Danach zeigt die App, wie viele Läufe sie hochladen würde; erst mit „Hochladen starten“ geht es los.
+**App verbinden** (ab Server 0.5 und App 0.35): In der App unter „Einstellungen“ → „Eigener Server“ die Adresse eintragen und im
+Browser anmelden. Danach zeigt die App, was sich auf beiden Seiten ändern würde; erst mit „Abgleich starten“ geht es los.
+App 0.34 konnte nur hochladen. Nach dem Update bleibt es dabei, bis man dort „Abgleich einrichten“ antippt.
 
-- Neue Läufe, Ergänzungen von der Uhr und Bewertungen folgen von selbst, sobald Internet da ist. Ein gerade laufender Lauf nie.
-- Der Server ändert auf dem Handy nichts. Ein in der App gelöschter Lauf bleibt auf dem Server.
-- Schon importierte Läufe erscheinen nicht doppelt.
-- Beim Anmelden legt die App eine Sicherung aller Läufe in ihrem eigenen Speicher an. Sie ersetzt keine Sicherung außerhalb des Handys.
+- Die App gleicht nach einem Lauf, nach Änderungen und beim Öffnen ab. Ohne Internet holt sie es nach. Ein gerade laufender Lauf
+  bleibt außen vor.
+- Löschen gilt auf beiden Seiten. Im Web liegt der Lauf dann im Papierkorb (unten im Verlauf). Von dort kommt er mit
+  „Wiederherstellen“ auch auf das Handy zurück, aber ohne KI-Bericht. Fehlt ein Lauf nur, löscht die App deshalb nichts.
+- Liest man einen gelöschten Lauf in der App wieder ein, kommt er auch auf dem Server zurück.
+- Weicht eine Aufzeichnung ab, gilt die vollständigere; die andere bleibt 30 Tage unter `laeufe/<Nutzer>/abweichend`. Bei
+  Bewertungen gilt die spätere Änderung.
+- Beim Einrichten legt die App eine Sicherung aller Läufe in ihrem eigenen Speicher an. Sie ersetzt keine Sicherung außerhalb des Handys.
 - Abmelden geht in der App oder im Web unter „Konto“. Ohne Benutzung endet die Anmeldung nach einem Jahr. Ein neues Passwort meldet auch die App ab.
 - Verlangt der Reverse Proxy selbst eine Anmeldung (etwa Forward Auth von Authentik), muss er `/api` ohne sie durchlassen.
 
@@ -333,6 +338,8 @@ stattdessen `OIDC_NEUE_KONTEN`.
 - `AppApi.kt` gehört der App: Ihr Schlüssel gilt nur unter `/api/sync`, das Cookie des Browsers dort nicht. Die Gegenseite ist
   `ServerClient.kt` in `handy/kern`; `AppTest.kt` prüft beide miteinander. Passt eine Änderung nicht mehr zu älteren Apps, die
   Protokollnummer auf beiden Seiten erhöhen.
+- `SyncPlan.kt` in `handy/kern` enthält alle Regeln des Abgleichs. Gelöscht wird nur nach einer ausdrücklichen Marke
+  (`SyncMemory.kt` auf dem Handy, `deleted_at` und die Tabelle `removed` auf dem Server).
 - `RunStore.kt` legt die Läufe als `laeufe/<Nutzer>/<Startzeit>.csv.gz` ab. Die Kennzahlen in der Datenbank sind nur daraus
   berechnet; ändert sich die Auswertung, `RunSummary.VERSION` erhöhen, dann rechnet der Server sie beim Start neu.
 - Umstellungen der Datenbank stehen als Liste in `Database.kt`; vorher legt der Server eine Kopie unter `sicherung/` an.

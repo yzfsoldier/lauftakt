@@ -11,9 +11,11 @@ import de.lauftakt.stats.Record
 import de.lauftakt.stats.Statistics
 import de.lauftakt.stats.Summary
 import io.ktor.http.HttpStatusCode
+import io.ktor.server.application.ApplicationCall
 import io.ktor.server.request.receiveStream
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
+import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import kotlinx.coroutines.Dispatchers
@@ -68,6 +70,13 @@ private const val MIN_DISTANCE_M = 200
 
 internal const val IMPORT_PATH = "/api/runs/import"
 
+@Serializable data class TrashRow(val run: RunRow, val deletedAt: Long, /** Ab dann endgültig weg. */ val until: Long)
+
+/** Wendet [action] auf den Lauf aus der Adresse an. Null heißt, dass der angemeldete Nutzer ihn nicht hat. */
+internal suspend fun <T : Any> ApplicationCall.onRun(action: (userId: Long, id: Long) -> T?): T =
+    parameters["id"]?.toLongOrNull()?.let { id -> withContext(Dispatchers.IO) { action(session.user.id, id) } }
+        ?: throw ApiError(HttpStatusCode.NotFound, "Diesen Lauf gibt es nicht.")
+
 /** Läufe des angemeldeten Nutzers. */
 internal fun Route.runs(store: RunStore, clock: Clock) {
     get("/runs") {
@@ -90,10 +99,17 @@ internal fun Route.runs(store: RunStore, clock: Clock) {
     }
     get("/runs/{id}") {
         val user = call.session.user
-        val (run, rating) = call.parameters["id"]?.toLongOrNull()?.let { id -> withContext(Dispatchers.IO) { store.load(user.id, id) } }
-            ?: throw ApiError(HttpStatusCode.NotFound, "Diesen Lauf gibt es nicht.")
+        val (run, rating) = call.onRun(store::load)
         call.respond(run.answer(rating, ZoneId.of(user.timezone)))
     }
+    delete("/runs/{id}") { call.done(store::delete) }
+    get("/trash") {
+        val user = call.session.user
+        val zone = ZoneId.of(user.timezone)
+        call.respond(withContext(Dispatchers.IO) { store.trash(user.id) }.map { TrashRow(it.row(zone), it.deletedAt!!, it.deletedAt + RunStore.KEEP.toMillis()) })
+    }
+    post("/trash/{id}/restore") { call.done(store::restore) }
+    delete("/trash/{id}") { call.done(store::purge) }
     get("/stats") {
         val user = call.session.user
         val period = Period.entries.find { it.name.lowercase() == call.request.queryParameters["period"] }
@@ -102,6 +118,11 @@ internal fun Route.runs(store: RunStore, clock: Clock) {
         val runs = withContext(Dispatchers.IO) { store.list(user.id) }.map { it.summary.toRecord() }.filter { it.distanceM >= MIN_DISTANCE_M }
         call.respond(statistics(runs, period, if (period == Period.TOTAL) 0 else offset, ZoneId.of(user.timezone), clock))
     }
+}
+
+private suspend fun ApplicationCall.done(action: (Long, Long) -> Boolean) {
+    onRun { user, id -> action(user, id).takeIf { it } }
+    respond(HttpStatusCode.NoContent)
 }
 
 private fun StoredRun.row(zone: ZoneId): RunRow {

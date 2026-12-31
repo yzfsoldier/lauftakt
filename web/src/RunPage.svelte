@@ -5,7 +5,7 @@
   import { dateTime, decimal, duration, km, pace } from './format'
   import Metric from './Metric.svelte'
   import RouteMap from './RouteMap.svelte'
-  import { follow } from './router.svelte'
+  import { follow, go } from './router.svelte'
   import RunChart from './RunChart.svelte'
   import type { Load } from './session'
 
@@ -15,6 +15,19 @@
   let error = $state('')
   let picked = $state<number | null>(null)
   let form = $state('contact')
+  let asking = $state(false)
+  let busy = $state(false)
+  let removeError = $state('')
+
+  async function remove() {
+    busy = true
+    removeError = ''
+    await load(async () => {
+      await api('DELETE', `/runs/${id}`)
+      go('/')
+    }, (text) => (removeError = text))
+    busy = false
+  }
 
   onMount(() => void load(async () => {
     const [found, map] = await Promise.all([api<Run>('GET', `/runs/${id}`), api<{ source: MapSource | null }>('GET', '/map')])
@@ -161,10 +174,24 @@
         </section>
       </div>
     </div>
+    <section class="panel remove">
+      {#if asking}
+        <p>Der Lauf verschwindet auch auf dem Handy, dort samt KI-Bericht. Im Papierkorb lässt er sich 30 Tage lang wiederherstellen.</p>
+        {#if removeError}<p class="error" role="alert">{removeError}</p>{/if}
+        <div>
+          <button class="main" onclick={remove} disabled={busy}>In den Papierkorb</button>
+          <button onclick={() => (asking = false)} disabled={busy}>Abbrechen</button>
+        </div>
+      {:else}
+        <button onclick={() => (asking = true)}>Lauf löschen</button>
+      {/if}
+    </section>
   {/if}
 </main>
 
 <style>
+  .remove { justify-items: start; }
+  .remove div { display: flex; flex-wrap: wrap; gap: 8px; }
   .back { justify-self: start; }
   .route { display: grid; gap: 12px; }
   .legend { display: flex; justify-content: space-between; gap: 8px; padding-top: 16px; background: linear-gradient(90deg, #1557c0, #12a06a, #d63a0f) top / 100% 8px no-repeat; }

@@ -29,12 +29,13 @@ object RatingStore {
     /** Eine leere Bewertung löscht die vorhandene. */
     @Synchronized
     @Throws(IOException::class)
-    fun save(directory: File, runId: Long, rating: RunRating) {
+    fun save(directory: File, runId: Long, rating: RunRating, /** Zeitpunkt der Änderung, falls nicht gerade eben. */ changedAt: Long = 0) {
         if (rating.isEmpty) return delete(directory, runId)
         // Erst vollständig schreiben, damit ein Abbruch die alte Notiz nicht zerstört.
         val temp = File(directory, "bewertung.tmp")
         temp.writeText(rating.toJson())
         if (!temp.renameTo(file(directory, runId))) throw IOException("Bewertung nicht gespeichert")
+        if (changedAt > 0) file(directory, runId).setLastModified(changedAt)
         ratings = ratings + (runId to rating)
     }
 

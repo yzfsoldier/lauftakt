@@ -4,6 +4,8 @@ import io.ktor.server.application.ApplicationStopped
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
 import org.slf4j.LoggerFactory
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.system.exitProcess
 
 /** Ohne Argumente startet der Server; die Befehle für den Notfall gehen auch neben dem laufenden Server. */
@@ -33,6 +35,10 @@ private fun serve(config: Config) {
         log.info("Noch kein Konto vorhanden. Zum Einrichten {} öffnen und diesen Code eingeben: {}", config.origin, setupCode)
     }
     log.info("Lauftakt-Server {} für {} auf Port {}", VERSION, config.origin, config.port)
+    // Beim Start und danach zweimal am Tag.
+    Executors.newSingleThreadScheduledExecutor { Thread(it, "papierkorb").apply { isDaemon = true } }.scheduleWithFixedDelay({
+        try { runs.purgeOld() } catch (e: Exception) { log.warn("Papierkorb nicht geleert", e) }
+    }, 0, 12, TimeUnit.HOURS)
     embeddedServer(Netty, port = config.port) {
         monitor.subscribe(ApplicationStopped) { db.close() }
         lauftakt(config, accounts, administration, Recovery(db), runs, setupCode)

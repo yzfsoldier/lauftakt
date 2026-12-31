@@ -44,7 +44,8 @@ export interface Stats {
   buckets: Bucket[]; records: RunningRecord[]
 }
 export interface MapSource { url: string; attribution: string; attributionUrl: string }
-export interface ImportResult { added: number; completed: number; known: number; unreadable: number; otherSports: number; ratings: number }
+export interface ImportResult { added: number; completed: number; known: number; unreadable: number; otherSports: number; ratings: number; trashed: number }
+export interface TrashRow { run: RunRow; deletedAt: number; until: number }
 
 /** Die Meldung ist für den Nutzer bestimmt. */
 export class ApiError extends Error {
