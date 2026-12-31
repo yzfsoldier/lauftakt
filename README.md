@@ -172,6 +172,17 @@ Zu Läufen mit GPS holt die App beim Öffnen des Verlaufs das Wetter zur Mitte d
   Wetter neu, für ältere Läufe aus dem Archiv.
 - Gespeichert wird es neben dem Lauf (`wetter_<id>.json`) und an KI-Berichte weitergegeben.
 
+## Namen der Läufe (ab 0.28)
+
+Jeder Lauf heißt nach Tageszeit und Startort, etwa „Mittagslauf in Bottrop“, ohne GPS nur nach der
+Tageszeit (Morgen ab 5, Vormittag ab 10, Mittag ab 12, Nachmittag ab 14, Abend ab 18, Nacht ab 22 Uhr).
+
+- Den Ort liefert [Nominatim](https://nominatim.org) von OpenStreetMap (ODbL). Gesendet wird nur der auf
+  0,01 Grad (etwa 1 km) gerundete Start; direkt an einer Ortsgrenze kann der Nachbarort erscheinen.
+- Je Gegend genügt eine Anfrage, das Ergebnis steht in `orte.json`. Die
+  [Nutzungsregeln](https://operations.osmfoundation.org/policies/nominatim/) erlauben höchstens eine Anfrage
+  pro Sekunde und nur wenige Nutzer. Abschaltbar unter „Einstellungen“ → „Namen der Läufe“.
+
 ## KI-Berichte (ab 0.13)
 
 Ein selbst betriebenes Sprachmodell (OpenAI-kompatible Schnittstelle, etwa Strata) wertet auf

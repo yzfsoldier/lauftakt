@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import de.lauftakt.test.map.MapSource
 import de.lauftakt.test.map.MapTile
 import de.lauftakt.test.rating.Feeling
+import de.lauftakt.test.place.PlaceStore
 import de.lauftakt.test.rating.RunRating
 import de.lauftakt.test.report.ReportRunner
 import de.lauftakt.test.report.RunReport
@@ -86,6 +87,7 @@ class ScreenTest {
         override fun deleteRun(id: Long) { calls += "delete $id" }
         override fun createReport(run: RunRecord) { calls += "report ${run.id}" }
         override fun testReportServer(server: String, key: String) { calls += "test $server|$key" }
+        override fun setPlaces(on: Boolean) { calls += "places $on" }
         override fun setWeather(on: Boolean) { calls += "weather $on" }
         override fun setMap(on: Boolean) { calls += "map $on" }
         override suspend fun mapTile(source: MapSource, tile: MapTile): ImageBitmap? {
@@ -270,10 +272,13 @@ class ScreenTest {
     private fun mapStaysBehind(dark: Boolean) {
         val run = RunParser.parse(RunParserTest.sensorRun().lineSequence())!!
         tileImage = { gridTile() }
-        show(idle.copy(history = listOf(run)), dark)
+        show(idle.copy(history = listOf(run), places = mapOf(PlaceStore.cell(run)!! to "Bottrop")), dark)
         compose.onNodeWithText("Verlauf").performClick()
+        compose.onNodeWithText("lauf in Bottrop", substring = true).assertIsDisplayed()
+        save("verlauf-namen")
         compose.onNodeWithText("1,80 km").performClick()
         compose.waitForIdle()
+        compose.onNodeWithText("lauf in Bottrop", substring = true).assertIsDisplayed()
         val name = if (dark) "dunkel" else "hell"
         save("karte-hinten-$name")
         val map = compose.onNodeWithContentDescription("Karte der Strecke")

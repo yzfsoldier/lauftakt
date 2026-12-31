@@ -49,12 +49,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import de.lauftakt.test.R
 import de.lauftakt.test.history.RunRecord
 import androidx.compose.ui.graphics.ImageBitmap
 import de.lauftakt.test.map.MapSource
 import de.lauftakt.test.map.MapTile
+import de.lauftakt.test.place.RunName
 import de.lauftakt.test.rating.RunRating
 import de.lauftakt.test.weather.Weather
 import java.time.Instant
@@ -126,7 +128,7 @@ private fun RunList(
                 }
             }
         }
-        items(runs, key = { it.id }) { RunRow(it, state.weather[it.id], state.ratings[it.id]) { onOpen(it.id) } }
+        items(runs, key = { it.id }) { RunRow(it, RunName.of(it, state.places), state.weather[it.id], state.ratings[it.id]) { onOpen(it.id) } }
         if (short > 0) {
             item {
                 Row(
@@ -146,13 +148,14 @@ private fun RunList(
 }
 
 @Composable
-private fun RunRow(run: RunRecord, weather: Weather?, rating: RunRating?, onClick: () -> Unit) {
+private fun RunRow(run: RunRecord, name: String, weather: Weather?, rating: RunRating?, onClick: () -> Unit) {
     val shape = RoundedCornerShape(20.dp)
     Surface(
         Modifier.fillMaxWidth().clip(shape).clickable(onClick = onClick), shape,
         MaterialTheme.colorScheme.surfaceContainer,
     ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(name, style = MaterialTheme.typography.titleMedium)
             Label(
                 listOfNotNull(
                     formatDate(run.startedAtMs), weather?.let { formatTemperature(it.temperature) }, rating?.feeling?.symbol,
@@ -176,6 +179,7 @@ private fun RunDetails(
 ) {
     var confirming by rememberSaveable { mutableStateOf(false) }
     if (confirming) DeleteDialog(run, onDelete) { confirming = false }
+    val name = remember(run, state.places) { RunName.of(run, state.places) }
     val located = run.points.count { it.latitude != null } > 1
     val wind = state.weather[run.id]?.windDirection
     if (!located || !state.settings.map) {
@@ -185,7 +189,7 @@ private fun RunDetails(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onBack) { Icon(painterResource(R.drawable.ic_back), "Zurück zum Verlauf") }
-                Text(formatDate(run.startedAtMs), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                RunTitle(name, run, Modifier.weight(1f))
                 RunMenu(onExport) { confirming = true }
             }
             RunContent(run, state, onRate, onReport)
@@ -215,10 +219,7 @@ private fun RunDetails(
                 RoundedCornerShape(topStart = SHEET_CORNER, topEnd = SHEET_CORNER), MaterialTheme.colorScheme.background,
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(
-                        formatDate(run.startedAtMs), Modifier.padding(horizontal = 4.dp).padding(top = 4.dp),
-                        style = MaterialTheme.typography.titleLarge,
-                    )
+                    RunTitle(name, run, Modifier.padding(horizontal = 4.dp).padding(top = 4.dp))
                     Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         RouteLegend(run.points)
                         Label("Ring: Start, Punkt: Ziel." + if (wind != null) " Pfeil: Windrichtung." else "")
@@ -228,7 +229,7 @@ private fun RunDetails(
                 }
             }
         }
-        // Sobald das Blatt die Leiste erreicht, braucht sie einen eigenen Hintergrund und das Datum.
+        // Sobald das Blatt die Leiste erreicht, braucht sie einen eigenen Hintergrund und den Namen.
         val edge = with(LocalDensity.current) { (free - bar).toPx() }
         val covered by remember(edge) { derivedStateOf { scroll.value >= edge } }
         Row(
@@ -242,11 +243,19 @@ private fun RunDetails(
                 IconButton(onBack) { Icon(painterResource(R.drawable.ic_back), "Zurück zum Verlauf") }
             }
             Text(
-                if (covered) formatDate(run.startedAtMs) else "", Modifier.weight(1f),
-                style = MaterialTheme.typography.titleMedium, maxLines = 1,
+                if (covered) name else "", Modifier.weight(1f),
+                style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             Surface(shape = CircleShape, color = plate) { RunMenu(onExport) { confirming = true } }
         }
+    }
+}
+
+@Composable
+private fun RunTitle(name: String, run: RunRecord, modifier: Modifier) {
+    Column(modifier) {
+        Text(name, style = MaterialTheme.typography.titleLarge)
+        Label(formatDate(run.startedAtMs))
     }
 }
 

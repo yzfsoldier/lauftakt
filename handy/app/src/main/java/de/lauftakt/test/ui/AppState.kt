@@ -27,6 +27,8 @@ data class AppState(
     val reportJob: ReportRunner.Job? = null,
     /** Wetter nach Kennung des Laufs. */
     val weather: Map<Long, Weather> = emptyMap(),
+    /** Ortsnamen nach Gegend, siehe PlaceStore. */
+    val places: Map<String, String> = emptyMap(),
     /** Eigene Bewertungen nach Kennung des Laufs. */
     val ratings: Map<Long, RunRating> = emptyMap(),
     val connectionTest: ConnectionTest? = null,
@@ -90,6 +92,8 @@ data class SettingsState(
     val liveProblem: String = "",
     /** Wetter zu Läufen mit GPS abrufen. */
     val weather: Boolean = true,
+    /** Ort für den Namen der Läufe abrufen. */
+    val places: Boolean = true,
     /** Strecken auf einer Karte aus dem Internet zeigen. */
     val map: Boolean = true,
     /** Mit Schlüssel kommt die Karte von CARTO, sonst von OpenStreetMap. */
@@ -117,6 +121,7 @@ interface AppActions {
     /** Die Messwerte sind gerade zu sehen; nur dann sendet die Uhr Echtzeit-Werte. */
     fun watchValues(on: Boolean)
     fun setWeather(on: Boolean)
+    fun setPlaces(on: Boolean)
     fun setMap(on: Boolean)
     /** Null, wenn die Kachel nicht verfügbar ist. */
     suspend fun mapTile(source: MapSource, tile: MapTile): ImageBitmap?

@@ -98,6 +98,15 @@ fun SettingsScreen(state: AppState, actions: AppActions, modifier: Modifier = Mo
                 settings.weather, actions::setWeather,
             )
         }
+        Panel {
+            Text("Namen der Läufe", style = MaterialTheme.typography.titleMedium)
+            SwitchRow(
+                "Ort im Namen abrufen",
+                "Fragt OpenStreetMap einmal je Gegend nach dem Ort. Der Startpunkt wird dafür auf etwa 1 km gerundet.",
+                settings.places, actions::setPlaces,
+            )
+            Label("Ortsnamen: © OpenStreetMap-Mitwirkende")
+        }
         MapSettings(settings, actions)
         ReportSettings(settings, state.connectionTest, actions)
         Panel {

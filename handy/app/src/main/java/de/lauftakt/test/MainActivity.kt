@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import de.lauftakt.test.map.MapSource
 import de.lauftakt.test.map.MapTile
 import de.lauftakt.test.map.TileClient
+import de.lauftakt.test.place.PlaceStore
 import de.lauftakt.test.rating.RatingStore
 import de.lauftakt.test.rating.RunRating
 import de.lauftakt.test.report.ReportClient
@@ -252,7 +253,13 @@ class MainActivity : ComponentActivity(), AppActions {
 
     override fun setWeather(on: Boolean) {
         settings.setWeather(on)
-        updateWeather()
+        fetchMissing()
+        refresh()
+    }
+
+    override fun setPlaces(on: Boolean) {
+        settings.setPlaces(on)
+        fetchMissing()
         refresh()
     }
 
@@ -271,11 +278,11 @@ class MainActivity : ComponentActivity(), AppActions {
     }
 
     /** Holt im Hintergrund nach, was zu den geladenen Läufen noch fehlt. */
-    private fun updateWeather() {
+    private fun fetchMissing() {
         val runs = history ?: return
-        if (!settings.weather()) return
         val directory = RunRepository.directory(this)
-        lifecycleScope.launch(Dispatchers.IO) { WeatherStore.update(directory, runs) }
+        if (settings.weather()) lifecycleScope.launch(Dispatchers.IO) { WeatherStore.update(directory, runs) }
+        if (settings.places()) lifecycleScope.launch(Dispatchers.IO) { PlaceStore.update(directory, runs) }
     }
 
     override fun openBatterySettings() {
@@ -381,12 +388,14 @@ class MainActivity : ComponentActivity(), AppActions {
                 val loaded = runs.load(recording)
                 ReportRunner.load(RunRepository.directory(this@MainActivity))
                 WeatherStore.load(RunRepository.directory(this@MainActivity))
+                PlaceStore.load(RunRepository.directory(this@MainActivity))
+                PlaceStore.prune(RunRepository.directory(this@MainActivity), loaded)
                 RatingStore.load(RunRepository.directory(this@MainActivity))
                 message to loaded
             }
             history = loaded
             refresh()
-            updateWeather()
+            fetchMissing()
             message?.let { Toast.makeText(this@MainActivity, it, Toast.LENGTH_LONG).show() }
         }
     }

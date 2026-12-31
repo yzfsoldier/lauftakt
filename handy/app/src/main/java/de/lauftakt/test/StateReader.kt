@@ -3,6 +3,7 @@ package de.lauftakt.test
 import android.content.Context
 import android.os.PowerManager
 import android.os.SystemClock
+import de.lauftakt.test.place.PlaceStore
 import de.lauftakt.test.rating.RatingStore
 import de.lauftakt.test.report.ReportRunner
 import de.lauftakt.test.ui.AppState
@@ -42,6 +43,7 @@ internal class StateReader(private val context: Context, private val settings: S
                 liveDirect = settings.liveDirect(),
                 liveProblem = WatchService.directProblem,
                 weather = settings.weather(),
+                places = settings.places(),
                 map = settings.map(),
                 mapKeySet = settings.mapKey().isNotEmpty(),
             ),
@@ -53,6 +55,7 @@ internal class StateReader(private val context: Context, private val settings: S
             reports = ReportRunner.reports,
             reportJob = ReportRunner.job,
             weather = WeatherStore.weather,
+            places = PlaceStore.places,
             ratings = RatingStore.ratings,
             diagnostics = diagnostics(now),
             receiving = WatchService.receiving(),

@@ -98,6 +98,14 @@ final class Settings {
         prefs.edit().putBoolean("wetter", on).apply();
     }
 
+    boolean places() {
+        return prefs.getBoolean("orte", true);
+    }
+
+    void setPlaces(boolean on) {
+        prefs.edit().putBoolean("orte", on).apply();
+    }
+
     boolean map() {
         return prefs.getBoolean("karte", true);
     }
