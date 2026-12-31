@@ -149,7 +149,7 @@ CARTO-Schlüssel nicht im Browser landet; vorher die Nutzungsregeln beider Anbie
 ```yaml
 services:
   lauftakt:
-    image: ghcr.io/yzfsoldier/lauftakt-server:1   # bis dahin baut deploy/compose.yaml das Image selbst
+    image: ghcr.io/yzfsoldier/lauftakt-server:latest
     restart: unless-stopped
     ports: ["127.0.0.1:8080:8080"]
     volumes: ["./daten:/daten"]

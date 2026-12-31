@@ -1,0 +1,81 @@
+name: Server
+
+on:
+  push:
+    branches: [main, "feature/**"]
+    paths:
+      - server/**
+      - web/**
+      - deploy/**
+      - handy/kern/**
+      - handy/json/**
+      - .dockerignore
+      - .github/workflows/server.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Ein neuer Push löst den noch laufenden Bau desselben Branches ab.
+concurrency:
+  group: server-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/lauftakt-server
+    steps:
+      # Actions sind auf ihren genauen Stand festgelegt, damit sich ihr Inhalt nicht unbemerkt ändert.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+          cache-dependency-path: server/**/*.gradle.kts
+      - name: Server und gemeinsamen Code testen
+        working-directory: server
+        run: ./gradlew --console=plain test
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Image bauen
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: deploy/Dockerfile
+          load: true
+          tags: lauftakt-server:test
+          # Verknüpft das Paket mit diesem privaten Repository.
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Image ausprobieren
+        run: deploy/image-test.sh lauftakt-server:test
+
+      - name: Image veröffentlichen
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          if [ "$BRANCH" = main ]; then tag=latest; else tag=$(printf %s "$BRANCH" | tr -c 'a-zA-Z0-9_.-' - | cut -c1-100); fi
+          printf %s "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag lauftakt-server:test "$IMAGE:$tag"
+          docker push "$IMAGE:$tag"
+          echo "Veröffentlicht: \`$IMAGE:$tag\`" >> "$GITHUB_STEP_SUMMARY"
+      # Jeder Bau übernimmt den Tag seines Branches, ältere Images bleiben ohne Tag zurück.
+      - name: Alte Images löschen
+        continue-on-error: true
+        uses: actions/delete-package-versions@e5bc658cc4c965c472efe991f8beea3981499c55 # v5.0.0
+        with:
+          package-name: lauftakt-server
+          package-type: container
+          delete-only-untagged-versions: true
+          min-versions-to-keep: 3

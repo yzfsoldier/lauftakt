@@ -228,11 +228,18 @@ Knopfdruck einen Lauf aus. Adresse, API-Schlüssel und eigenes Ziel stehen unter
 
 Bisher gibt es Konten, Anmeldung und angemeldete Geräte. Läufe, Authentik und der Abgleich mit der App folgen.
 
-**Starten**, auf dem Server im Ordner `deploy/`:
+**Image:** GitHub Actions testet und baut es bei jedem Push, der den Server betrifft, probiert es aus
+(`deploy/image-test.sh`) und legt es privat unter `ghcr.io/yzfsoldier/lauftakt-server` ab (nur x86-64). Der Tag `latest`
+kommt von `main`. Zum Herunterladen den Server einmal anmelden, mit einem GitHub-Token (classic), das nur `read:packages` darf:
+
+    docker login ghcr.io -u yzfsoldier
+
+**Starten:** `deploy/compose.yaml` und `deploy/.env.example` in einen Ordner auf dem Server kopieren, dann dort:
 
     cp .env.example .env        # darin die eigene Adresse eintragen
     mkdir daten                 # muss dem Nutzer mit der Nummer 1000 gehören (sudo chown 1000:1000 daten)
-    docker compose up -d --build
+    docker compose pull
+    docker compose up -d
     docker compose logs         # zeigt den Einrichtungscode
 
 - Der Container ist nur auf dem Rechner selbst unter Port 8080 erreichbar. HTTPS und den Zugang von außen übernimmt der
@@ -240,8 +247,9 @@ Bisher gibt es Konten, Anmeldung und angemeldete Geräte. Läufe, Authentik und 
 - Die Adresse im Browser muss genau `LAUFTAKT_URL` entsprechen, sonst lehnt der Server Änderungen ab.
 - Der Einrichtungscode legt das erste Konto an, das Admin ist. Bei jedem Start gibt es einen neuen.
 - Passwort vergessen: `docker compose exec lauftakt lauftakt passwort NAME` vergibt ein neues und meldet alle Geräte ab.
-- Aktualisieren: `git pull`, dann `docker compose up -d --build`. Alles Wichtige liegt in `deploy/daten`; zum Sichern den
+- Aktualisieren: `docker compose pull`, dann `docker compose up -d`. Alles Wichtige liegt im Ordner `daten`; zum Sichern den
   Container kurz anhalten und den ganzen Ordner kopieren.
+- Selbst bauen: im Repository im Ordner `deploy/` mit `docker compose up -d --build`.
 
 **Entwickeln** (JDK 17 oder neuer, Node 24):
 

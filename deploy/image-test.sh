@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Startet das Image mit leeren Daten und prüft Einrichtung, Neustart und Passwort-Befehl.
+# Aufruf: deploy/image-test.sh IMAGE
+set -euo pipefail
+image=${1:?Aufruf: $0 IMAGE}
+name=lauftakt-test-$$
+url=http://localhost:18080
+dir=$(mktemp -d)
+trap 'docker logs "$name" 2>&1 | tail -30 | sed "s/eingeben: .*/eingeben: …/"; docker rm -fv "$name" >/dev/null; docker volume rm "$name" >/dev/null; rm -rf "$dir"' EXIT
+fail() { echo "Fehler: $*" >&2; exit 1; }
+
+healthy() {
+    for _ in $(seq 60); do
+        [[ "$(docker inspect -f '{{.State.Health.Status}}' "$name")" == healthy ]] && return
+        sleep 1
+    done
+    fail "Der Container meldet sich nicht als gesund."
+}
+send() { # Pfad, JSON; gibt den Statuscode aus
+    curl -s -o "$dir/antwort" -w '%{http_code}' -b "$dir/cookies" -c "$dir/cookies" \
+        -H "Origin: $url" -H 'Content-Type: application/json' -d "$2" "$url/api/$1"
+}
+expect() { [[ "$2" == "$3" ]] || fail "$1: $2 statt $3, $(cat "$dir/antwort")"; echo "ok: $1"; }
+
+# Dieselben Einschränkungen wie in compose.yaml.
+docker run -d --name "$name" -p 127.0.0.1:18080:8080 -e LAUFTAKT_URL=$url -v "$name:/daten" \
+    --memory 512m --cap-drop ALL --security-opt no-new-privileges:true "$image" >/dev/null
+healthy
+[[ "$(docker exec "$name" id -u)" == 1000 ]] || fail "Der Container läuft nicht als Nutzer 1000."
+curl -sf "$url/" | grep -q '<div id="app">' || fail "Die Weboberfläche fehlt."
+echo "ok: Start und Weboberfläche"
+
+code=$(docker logs "$name" 2>&1 | sed -n 's/.*diesen Code eingeben: //p')
+password=$(head -c 18 /dev/urandom | base64)
+expect "Einrichtung" "$(send setup "{\"code\":\"$code\",\"name\":\"test\",\"password\":\"$password\",\"timezone\":\"Europe/Berlin\"}")" 200
+docker restart "$name" >/dev/null
+healthy
+expect "Anmeldung nach Neustart" "$(send login "{\"name\":\"test\",\"password\":\"$password\"}")" 200
+new=$(docker exec "$name" lauftakt passwort test | sed -n 's/^Neues Passwort: //p')
+expect "altes Passwort" "$(send login "{\"name\":\"test\",\"password\":\"$password\"}")" 401
+expect "neues Passwort" "$(send login "{\"name\":\"test\",\"password\":\"$new\"}")" 200

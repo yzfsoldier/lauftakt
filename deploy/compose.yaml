@@ -1,9 +1,11 @@
 services:
   lauftakt:
+    # GitHub Actions baut das Image, siehe .github/workflows/server.yml.
+    image: ghcr.io/yzfsoldier/lauftakt-server:${LAUFTAKT_TAG:-latest}
+    # Nur für „docker compose up --build“, um es selbst aus dem Quellcode zu bauen.
     build:
       context: ..
       dockerfile: deploy/Dockerfile
-    image: lauftakt-server
     restart: unless-stopped
     # Nur für den Reverse Proxy auf demselben Rechner erreichbar.
     ports: ["127.0.0.1:8080:8080"]
