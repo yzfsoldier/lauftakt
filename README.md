@@ -7,8 +7,8 @@ Handy, das Handy spielt den passenden Takt über die Musik.
 - `handy/app/` – Android-App: Dienst und Regelung in Java, Oberfläche in Kotlin mit Jetpack Compose
 - `handy/kern/` – Auswertung, Garmin-Import, Statistik, Wetter, Orte und KI-Anfragen ohne Android, damit der Server genauso
   rechnet wie die App; `handy/json/` liefert ihm dafür Androids `org.json`
-- `server/`, `web/`, `deploy/` – Server zum Selbstbetreiben, Weboberfläche und Docker-Dateien (im Aufbau,
-  [Plan](docs/server-plan.md))
+- `server/`, `web/`, `deploy/` – Server zum Selbstbetreiben, Weboberfläche und Docker-Dateien (siehe „Server“,
+  Entwurf im [Plan](docs/server-plan.md))
 
 ## 1. Garmin-SDK laden (einmalig)
 
@@ -27,7 +27,7 @@ Anmelden, Lizenz akzeptieren, das aktuelle SDK und unter „Devices“ die Forer
 ## 3. Installieren
 
 **Handy:** `handy/app/build/outputs/apk/debug/app-debug.apk` aufs Handy kopieren und öffnen.
-Android fragt, ob die Installation aus dieser Quelle erlaubt werden soll.
+Android fragt, ob die Installation aus dieser Quelle erlaubt werden soll. Danach aktualisiert sie sich selbst, siehe „Updates ohne Store“.
 Garmin Connect muss installiert und mit der Uhr verbunden sein.
 
 **Uhr:** Per USB anschließen und die `.prg` für die eigene Gehäusegröße aus `uhr/build/`
@@ -92,7 +92,7 @@ die Dateien dort bleiben unverändert liegen.
   „Einstellungen“ → „Datensicherung“ → „Sichern“.
 - **Importieren** (ebenfalls unter „Datensicherung“): CSV-Dateien und ZIP-Backups; schon vorhandene Läufe werden übersprungen.
 - Eine Deinstallation löscht alle Läufe in der App. Vorher und vor einem Handywechsel daher
-  sichern.
+  sichern oder mit dem eigenen Server abgleichen.
 
 ## Bewertung und Notizen (ab 0.18)
 
@@ -225,11 +225,12 @@ Server; in ihr stellt man nur noch das eigene Ziel ein. Vorhandene Berichte blei
 - `./gradlew testDebugUnitTest` bedient die Bildschirme und legt Bilder unter
   `handy/app/build/screens` ab.
 
-## Server (im Aufbau)
+## Server
 
-Bisher gibt es Konten mit Anmeldung über Passwort oder Authentik, eine Verwaltung für Admins sowie Verlauf, Laufseite mit
-Karte und Statistik. Läufe und Bewertungen gleichen sich mit der App ab, Gelöschtes liegt 30 Tage im Papierkorb. Wetter,
-Ortsnamen, KI-Berichte und das Bearbeiten im Web folgen.
+Der Server zeigt im Web, was auch die App zeigt: Verlauf, Laufseite mit Karte, Wetter, Bewertung und KI-Bericht sowie die
+Statistik. Dazu kommen Konten mit Anmeldung über Passwort oder Authentik und eine Verwaltung für Admins. Läufe, Bewertungen,
+Berichte und Trainingsziele gleichen sich mit der App ab, Gelöschtes liegt 30 Tage im Papierkorb. Ohne Server läuft die App
+auch allein, dann aber ohne neue KI-Berichte, CARTO-Karte und Updates.
 
 **App verbinden** (ab Server 0.5 und App 0.35): In der App unter „Einstellungen“ → „Eigener Server“ die Adresse eintragen und im
 Browser anmelden. Danach zeigt die App, was sich auf beiden Seiten ändern würde; erst mit „Abgleich starten“ geht es los.
@@ -363,7 +364,7 @@ Datenbank unter `sicherung/` im Datenordner an und behält die letzten 14. Wann 
 - **Nur die Datenbank:** In der Konsole des Containers zeigt `lauftakt wiederherstellen` die Kopien. `lauftakt wiederherstellen NAME`
   prüft eine und merkt sie vor, der nächste Neustart spielt sie ein. Startet der Container nicht mehr, geht es im Terminal von Unraid:
 
-      docker run --rm -v /mnt/user/appdata/lauftakt:/daten ghcr.io/yzfsoldier/lauftakt-server:TAG lauftakt wiederherstellen
+      docker run --rm -v /mnt/user/appdata/lauftakt:/daten ghcr.io/yzfsoldier/lauftakt-server:latest lauftakt wiederherstellen
 
 - Die bisherige Datenbank bleibt als `vor-wiederherstellung-…` erhalten. Läufe, die erst nach der Kopie dazukamen, ergänzt der Server
   aus ihren Dateien; Bewertungen, Berichte und Konten von danach fehlen.
@@ -393,7 +394,7 @@ Datenbank unter `sicherung/` im Datenordner an und behält die letzten 14. Wann 
   mit ihren Dateien ab. `deploy/image-test.sh` spielt den Ernstfall bei jedem Bau durch.
 - Passwörter liegen als Argon2id-Hash in der Datenbank, Sitzungen nur als Prüfsumme. Ohne Benutzung enden sie nach 30 Tagen.
 
-## Stand (30.12.2026)
+## Erfahrungen und Schlüssel
 
 - Lauf über 31 Minuten mit App 0.6 (Ziel 5:30): 1 % der Zeit zu schnell (mit 0.3 waren es
   15 %), im Schnitt 5:36, keine verlorenen Nachrichten. Automatischer Stopp funktioniert.
