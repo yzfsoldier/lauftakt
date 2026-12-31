@@ -155,12 +155,13 @@ private fun RunRow(run: RunRecord, name: String, weather: Weather?, rating: RunR
         MaterialTheme.colorScheme.surfaceContainer,
     ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(name, style = MaterialTheme.typography.titleMedium)
-            Label(
-                listOfNotNull(
-                    formatDate(run.startedAtMs), weather?.let { formatTemperature(it.temperature) }, rating?.feeling?.symbol,
-                ).joinToString(" · "),
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(name, style = MaterialTheme.typography.titleMedium)
+                    Label(listOfNotNull(formatDate(run.startedAtMs), rating?.feeling?.symbol).joinToString(" · "))
+                }
+                if (weather != null) WeatherBadge(run, weather, 28.dp)
+            }
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom,
@@ -189,7 +190,7 @@ private fun RunDetails(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onBack) { Icon(painterResource(R.drawable.ic_back), "Zurück zum Verlauf") }
-                RunTitle(name, run, Modifier.weight(1f))
+                RunTitle(name, run, state.weather[run.id], Modifier.weight(1f))
                 RunMenu(onExport) { confirming = true }
             }
             RunContent(run, state, onRate, onReport)
@@ -219,7 +220,7 @@ private fun RunDetails(
                 RoundedCornerShape(topStart = SHEET_CORNER, topEnd = SHEET_CORNER), MaterialTheme.colorScheme.background,
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    RunTitle(name, run, Modifier.padding(horizontal = 4.dp).padding(top = 4.dp))
+                    RunTitle(name, run, state.weather[run.id], Modifier.padding(horizontal = 4.dp).padding(top = 4.dp))
                     Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         RouteLegend(run.points)
                         Label("Ring: Start, Punkt: Ziel." + if (wind != null) " Pfeil: Windrichtung." else "")
@@ -252,10 +253,13 @@ private fun RunDetails(
 }
 
 @Composable
-private fun RunTitle(name: String, run: RunRecord, modifier: Modifier) {
-    Column(modifier) {
-        Text(name, style = MaterialTheme.typography.titleLarge)
-        Label(formatDate(run.startedAtMs))
+private fun RunTitle(name: String, run: RunRecord, weather: Weather?, modifier: Modifier) {
+    Row(modifier, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(name, style = MaterialTheme.typography.titleLarge)
+            Label(formatDate(run.startedAtMs))
+        }
+        if (weather != null) WeatherBadge(run, weather, 36.dp)
     }
 }
 

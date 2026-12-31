@@ -2,6 +2,8 @@ package de.lauftakt.test
 
 import de.lauftakt.test.history.RunParser
 import de.lauftakt.test.report.ReportRequest
+import de.lauftakt.test.ui.Sky
+import de.lauftakt.test.weather.Daylight
 import de.lauftakt.test.weather.Headwind
 import de.lauftakt.test.weather.Weather
 import de.lauftakt.test.weather.WeatherClient
@@ -97,6 +99,22 @@ class WeatherTest {
         assertEquals("Südwest", WeatherStore.weather.getValue(run.id).windOrigin)
         WeatherStore.delete(folder.root, run.id)
         assertEquals(listOf("Nord", "Nord", "Ost"), listOf(350, 10, 90).map { weather.copy(windDirection = it).windOrigin })
+    }
+
+    /** Auf- und Untergang in Berlin: 21.6. 4:43 und 21:33, 21.12. 8:15 und 15:54 Ortszeit. */
+    @Test fun daylightFollowsSeason() {
+        fun day(time: String) = Daylight.elevation(52.52, 13.40, Instant.parse(time).toEpochMilli()) > -0.83
+        assertEquals(listOf(false, true), listOf("2026-06-21T02:33:00Z", "2026-06-21T02:53:00Z").map(::day))
+        assertEquals(listOf(true, false), listOf("2026-06-21T19:23:00Z", "2026-06-21T19:43:00Z").map(::day))
+        assertEquals(listOf(false, true), listOf("2026-12-21T07:05:00Z", "2026-12-21T07:25:00Z").map(::day))
+        assertEquals(listOf(true, false), listOf("2026-12-21T14:44:00Z", "2026-12-21T15:04:00Z").map(::day))
+    }
+
+    @Test fun everyDescribedCodeHasAnIcon() {
+        val known = (0..99).filter { weather.copy(code = it).description != "Unbekannt" }
+        assertEquals(28, known.size)
+        assertEquals(emptyList<Int>(), known.filter { Sky.of(it) == null })
+        assertNull(Sky.of(10))
     }
 
     @Test fun reportReceivesWeather() {

@@ -170,6 +170,8 @@ Zu Läufen mit GPS holt die App beim Öffnen des Verlaufs das Wetter zur Mitte d
   Strecke, ab 8 km/h Wind. Die Werte gelten für freies Gelände.
 - Ohne Internet folgt der Abruf beim nächsten Öffnen. Nach einem Import holt die App das
   Wetter neu, für ältere Läufe aus dem Archiv.
+- Ab 0.29 erscheint es als Symbol im Verlauf und auf der Seite des Laufs. Ob Sonne oder Mond, folgt aus dem
+  Sonnenstand (`weather/Daylight.kt`).
 - Gespeichert wird es neben dem Lauf (`wetter_<id>.json`) und an KI-Berichte weitergegeben.
 
 ## Namen der Läufe (ab 0.28)

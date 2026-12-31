@@ -34,6 +34,9 @@ import de.lauftakt.test.rating.RunRating
 import de.lauftakt.test.report.ReportRunner
 import de.lauftakt.test.report.RunReport
 import de.lauftakt.test.ui.UpdateState
+import de.lauftakt.test.ui.WeatherIcon
+import de.lauftakt.test.ui.Sky
+import androidx.compose.ui.unit.dp
 import de.lauftakt.test.ui.AppActions
 import de.lauftakt.test.ui.AppState
 import de.lauftakt.test.ui.ConnectionTest
@@ -208,8 +211,11 @@ class ScreenTest {
         val weather = Weather(9.6, 6.0, 72, 0.4, 61, 16.5, 36.4, 230)
         show(idle.copy(history = listOf(run), weather = mapOf(run.id to weather)), dark = false)
         compose.onNodeWithText("Verlauf").performClick()
-        compose.onNodeWithText("· 10 °C", substring = true).assertExists()
+        compose.onNodeWithText("10 °C").assertExists()
+        compose.onNodeWithContentDescription("Leichter Regen").assertIsDisplayed()
+        save("verlauf-wetter")
         compose.onNodeWithText("1,80 km").performClick()
+        compose.onNodeWithContentDescription("Leichter Regen").assertExists()
         save("lauf-details-sensoren")
         compose.onNodeWithContentDescription("Diagramm Höhe über 1,80 km").assertExists()
         compose.onNodeWithContentDescription("Karte der Strecke").assertExists()
@@ -269,10 +275,34 @@ class ScreenTest {
         }
     }
 
+    @Test fun everySkyHasItsIcon() {
+        compose.setContent {
+            androidx.compose.foundation.layout.Column {
+                for (dark in listOf(false, true)) LauftaktTheme(dark) {
+                    androidx.compose.material3.Surface {
+                        androidx.compose.foundation.layout.Column {
+                            for (day in listOf(true, false)) androidx.compose.foundation.layout.Row {
+                                Sky.entries.forEach { WeatherIcon(it, day, "$it $day $dark", 45.dp) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        save("wetter-symbole")
+        compose.onNodeWithContentDescription("THUNDER true false").assertIsDisplayed()
+    }
+
     private fun mapStaysBehind(dark: Boolean) {
         val run = RunParser.parse(RunParserTest.sensorRun().lineSequence())!!
         tileImage = { gridTile() }
-        show(idle.copy(history = listOf(run), places = mapOf(PlaceStore.cell(run)!! to "Bottrop")), dark)
+        show(
+            idle.copy(
+                history = listOf(run), places = mapOf(PlaceStore.cell(run)!! to "Bottrop"),
+                weather = mapOf(run.id to Weather(9.6, 6.0, 72, 0.0, 2, 16.5, 36.4, 230)),
+            ),
+            dark,
+        )
         compose.onNodeWithText("Verlauf").performClick()
         compose.onNodeWithText("lauf in Bottrop", substring = true).assertIsDisplayed()
         save("verlauf-namen")
