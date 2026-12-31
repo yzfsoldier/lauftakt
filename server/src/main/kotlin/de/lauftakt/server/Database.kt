@@ -1,0 +1,123 @@
+package de.lauftakt.server
+
+import org.slf4j.LoggerFactory
+import org.sqlite.SQLiteConfig
+import java.io.Closeable
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.attribute.PosixFilePermissions
+import java.sql.Connection
+import java.sql.ResultSet
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
+
+/**
+ * SQLite-Datenbank mit einer Verbindung, die sich alle Anfragen teilen. In [transaction] gehört nur,
+ * was schnell geht, denn solange warten alle anderen.
+ */
+class Database(directory: Path) : Closeable {
+    private val lock = ReentrantLock()
+    private val connection: Connection
+
+    init {
+        try {
+            Files.createDirectories(directory)
+        } catch (e: IOException) {
+            throw ConfigException("Der Datenordner $directory lässt sich nicht anlegen.")
+        }
+        if (!Files.isWritable(directory)) {
+            throw ConfigException("Der Datenordner $directory ist nicht beschreibbar. Er muss dem Nutzer gehören, unter dem der Server läuft.")
+        }
+        val file = directory.resolve("lauftakt.db")
+        // Andere Nutzer des Rechners geht der Inhalt nichts an. SQLite übernimmt die Rechte für die Dateien daneben.
+        if (Files.notExists(file) && "posix" in file.fileSystem.supportedFileAttributeViews()) {
+            Files.createFile(file, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))
+        }
+        connection = SQLiteConfig().apply {
+            enforceForeignKeys(true)
+            setJournalMode(SQLiteConfig.JournalMode.WAL)
+            setTransactionMode(SQLiteConfig.TransactionMode.IMMEDIATE)
+            // Der Befehl zum Zurücksetzen des Passworts greift neben dem laufenden Server zu.
+            busyTimeout = 5000
+        }.createConnection("jdbc:sqlite:$file")
+        try {
+            migrate(directory)
+        } catch (e: Exception) {
+            connection.close()
+            throw e
+        }
+    }
+
+    /** Alles oder nichts: Bei einem Fehler bleibt die Datenbank, wie sie war. */
+    fun <T> transaction(block: Connection.() -> T): T = lock.withLock {
+        connection.autoCommit = false
+        try {
+            connection.block().also { connection.commit() }
+        } catch (e: Throwable) {
+            connection.rollback()
+            throw e
+        } finally {
+            connection.autoCommit = true
+        }
+    }
+
+    override fun close() = lock.withLock { connection.close() }
+
+    private fun migrate(directory: Path) {
+        val version = connection.query("PRAGMA user_version") { it.getInt(1) }.single()
+        if (version > MIGRATIONS.size) {
+            throw ConfigException("Die Datenbank stammt von einer neueren Version des Servers. Bitte den Server aktualisieren.")
+        }
+        if (version == MIGRATIONS.size) return
+        if (version > 0) {
+            val copy = Files.createDirectories(directory.resolve("sicherung")).resolve("vor-umstellung-$version.db")
+            Files.deleteIfExists(copy)
+            connection.update("VACUUM INTO ?", copy.toString())
+            LoggerFactory.getLogger(javaClass).info("Datenbank vor der Umstellung gesichert: {}", copy)
+        }
+        transaction {
+            for (step in MIGRATIONS.drop(version)) for (sql in step) update(sql)
+            update("PRAGMA user_version = ${MIGRATIONS.size}")
+        }
+    }
+
+    companion object {
+        /** Jede Version ein Eintrag. Veröffentlichte Einträge nie ändern, nur neue anhängen. */
+        internal val MIGRATIONS = listOf(
+            listOf(
+                """CREATE TABLE users (
+                    id INTEGER PRIMARY KEY,
+                    name TEXT NOT NULL UNIQUE,
+                    role TEXT NOT NULL CHECK (role IN ('user', 'admin')),
+                    password_hash TEXT,
+                    timezone TEXT NOT NULL,
+                    locked INTEGER NOT NULL DEFAULT 0,
+                    created_at INTEGER NOT NULL
+                ) STRICT""",
+                """CREATE TABLE sessions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    token_hash TEXT NOT NULL UNIQUE,
+                    device TEXT NOT NULL,
+                    created_at INTEGER NOT NULL,
+                    last_seen INTEGER NOT NULL,
+                    expires_at INTEGER NOT NULL
+                ) STRICT""",
+                "CREATE INDEX sessions_by_user ON sessions(user_id)",
+            ),
+        )
+    }
+}
+
+/** Führt eine Anweisung aus und liefert die Zahl geänderter Zeilen. Werte nur über [args], nie im Text. */
+fun Connection.update(sql: String, vararg args: Any?): Int = prepareStatement(sql).use { statement ->
+    args.forEachIndexed { i, value -> statement.setObject(i + 1, value) }
+    statement.execute()
+    statement.updateCount
+}
+
+fun <T> Connection.query(sql: String, vararg args: Any?, read: (ResultSet) -> T): List<T> = prepareStatement(sql).use { statement ->
+    args.forEachIndexed { i, value -> statement.setObject(i + 1, value) }
+    statement.executeQuery().use { rows -> buildList { while (rows.next()) add(read(rows)) } }
+}

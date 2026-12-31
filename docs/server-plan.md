@@ -1,6 +1,7 @@
 # Plan: Lauftakt-Server mit Weboberfläche und Sync
 
-Stand 31.12.2026, Grundlage ist App 0.32. Etappe 1 ist umgesetzt, der Test auf dem Handy steht aus.
+Stand 31.12.2026, Grundlage ist App 0.32. Etappe 1 ist mit App 0.33 veröffentlicht. Etappe 2 ist gebaut,
+der Test des Docker-Images steht aus.
 
 ## Ziel
 
@@ -148,7 +149,7 @@ CARTO-Schlüssel nicht im Browser landet; vorher die Nutzungsregeln beider Anbie
 ```yaml
 services:
   lauftakt:
-    image: ghcr.io/yzfsoldier/lauftakt-server:1
+    image: ghcr.io/yzfsoldier/lauftakt-server:1   # bis dahin baut deploy/compose.yaml das Image selbst
     restart: unless-stopped
     ports: ["127.0.0.1:8080:8080"]
     volumes: ["./daten:/daten"]

@@ -1,0 +1,15 @@
+services:
+  lauftakt:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: lauftakt-server
+    restart: unless-stopped
+    # Nur für den Reverse Proxy auf demselben Rechner erreichbar.
+    ports: ["127.0.0.1:8080:8080"]
+    environment:
+      LAUFTAKT_URL: ${LAUFTAKT_URL:?Bitte in deploy/.env eintragen, etwa LAUFTAKT_URL=https://lauf.example.de}
+    volumes: ["./daten:/daten"]
+    mem_limit: 512m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]

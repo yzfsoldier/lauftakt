@@ -4,3 +4,8 @@ local.properties
 *.prg
 *.der
 *.pem
+.kotlin/
+node_modules/
+web/dist/
+deploy/.env
+deploy/daten/

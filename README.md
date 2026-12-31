@@ -5,8 +5,10 @@ Handy, das Handy spielt den passenden Takt über die Musik.
 
 - `uhr/` – Connect-IQ-Datenfeld (Monkey C)
 - `handy/app/` – Android-App: Dienst und Regelung in Java, Oberfläche in Kotlin mit Jetpack Compose
-- `handy/kern/` – Auswertung, Garmin-Import, Statistik, Wetter, Orte und KI-Anfragen ohne Android, damit der geplante
-  Server ([Plan](docs/server-plan.md)) genauso rechnet wie die App
+- `handy/kern/` – Auswertung, Garmin-Import, Statistik, Wetter, Orte und KI-Anfragen ohne Android, damit der Server genauso
+  rechnet wie die App; `handy/json/` liefert ihm dafür Androids `org.json`
+- `server/`, `web/`, `deploy/` – Server zum Selbstbetreiben, Weboberfläche und Docker-Dateien (im Aufbau,
+  [Plan](docs/server-plan.md))
 
 ## 1. Garmin-SDK laden (einmalig)
 
@@ -221,6 +223,36 @@ Knopfdruck einen Lauf aus. Adresse, API-Schlüssel und eigenes Ziel stehen unter
   ist die des Systems meist die falsche.
 - `./gradlew testDebugUnitTest` bedient die Bildschirme und legt Bilder unter
   `handy/app/build/screens` ab.
+
+## Server (im Aufbau)
+
+Bisher gibt es Konten, Anmeldung und angemeldete Geräte. Läufe, Authentik und der Abgleich mit der App folgen.
+
+**Starten**, auf dem Server im Ordner `deploy/`:
+
+    cp .env.example .env        # darin die eigene Adresse eintragen
+    mkdir daten                 # muss dem Nutzer mit der Nummer 1000 gehören (sudo chown 1000:1000 daten)
+    docker compose up -d --build
+    docker compose logs         # zeigt den Einrichtungscode
+
+- Der Container ist nur auf dem Rechner selbst unter Port 8080 erreichbar. HTTPS und den Zugang von außen übernimmt der
+  Reverse Proxy; er muss `X-Forwarded-For` setzen, sonst zählen Fehlversuche aller Nutzer zusammen.
+- Die Adresse im Browser muss genau `LAUFTAKT_URL` entsprechen, sonst lehnt der Server Änderungen ab.
+- Der Einrichtungscode legt das erste Konto an, das Admin ist. Bei jedem Start gibt es einen neuen.
+- Passwort vergessen: `docker compose exec lauftakt lauftakt passwort NAME` vergibt ein neues und meldet alle Geräte ab.
+- Aktualisieren: `git pull`, dann `docker compose up -d --build`. Alles Wichtige liegt in `deploy/daten`; zum Sichern den
+  Container kurz anhalten und den ganzen Ordner kopieren.
+
+**Entwickeln** (JDK 17 oder neuer, Node 24):
+
+    cd server && ./gradlew test
+    cd server && LAUFTAKT_URL=http://localhost:8080 LAUFTAKT_DATEN=/tmp/lauftakt ./gradlew run
+    cd web && npm ci && npm run dev     # leitet /api an Port 8080 weiter
+    cd web && npm run check
+
+- `Api.kt` trennt offene Adressen von denen, die eine Anmeldung brauchen. Neue gehören in den geschützten Zweig.
+- Umstellungen der Datenbank stehen als Liste in `Database.kt`; vorher legt der Server eine Kopie unter `sicherung/` an.
+- Passwörter liegen als Argon2id-Hash in der Datenbank, Sitzungen nur als Prüfsumme. Ohne Benutzung enden sie nach 30 Tagen.
 
 ## Stand (30.12.2026)
 

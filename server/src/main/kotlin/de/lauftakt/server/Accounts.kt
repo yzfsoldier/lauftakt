@@ -1,0 +1,152 @@
+package de.lauftakt.server
+
+import java.security.MessageDigest
+import java.sql.Connection
+import java.time.Clock
+import java.time.DateTimeException
+import java.time.Duration
+import java.time.ZoneId
+import java.util.HexFormat
+
+enum class Role { USER, ADMIN }
+
+data class User(val id: Long, val name: String, val role: Role, val timezone: String)
+
+data class Session(val id: Long, val user: User, /** Das Cookie braucht eine neue Laufzeit. */ val renewed: Boolean)
+
+data class Device(val id: Long, val name: String, val createdAt: Long, val lastSeen: Long)
+
+/** Die Meldung ist für den Nutzer bestimmt. */
+class InvalidInput(message: String) : Exception(message)
+
+/** Konten und Sitzungen. Alle Methoden greifen auf die Datenbank zu und blockieren. */
+class Accounts(private val db: Database, private val clock: Clock = Clock.systemUTC()) {
+    fun hasUsers(): Boolean = db.transaction { exists() }
+
+    /** Null, wenn es schon ein Konto gibt. */
+    fun createFirstAdmin(name: String, password: String, timezone: String): User? = create(name, password, timezone, Role.ADMIN, first = true)
+
+    fun createUser(name: String, password: String, timezone: String, role: Role): User =
+        create(name, password, timezone, role, first = false)!!
+
+    private fun create(name: String, password: String, timezone: String, role: Role, first: Boolean): User? {
+        val clean = normalize(name)
+        if (!NAME.matches(clean)) {
+            throw InvalidInput("Der Name braucht 2 bis 40 Zeichen: Buchstaben, Ziffern, Punkt, Bindestrich oder Unterstrich.")
+        }
+        checkPassword(password)
+        try { ZoneId.of(timezone) } catch (e: DateTimeException) { throw InvalidInput("Diese Zeitzone gibt es nicht.") }
+        if (first && hasUsers()) return null
+        val hash = Passwords.hash(password)
+        return db.transaction {
+            // Noch einmal prüfen, denn in der Zwischenzeit kann ein Konto entstanden sein.
+            if (first && exists()) return@transaction null
+            if (query("SELECT 1 FROM users WHERE name = ?", clean) {}.isNotEmpty()) throw InvalidInput("Diesen Namen gibt es schon.")
+            val id = query(
+                "INSERT INTO users (name, role, password_hash, timezone, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id",
+                clean, role.name.lowercase(), hash, timezone, clock.millis(),
+            ) { it.getLong(1) }.single()
+            User(id, clean, role, timezone)
+        }
+    }
+
+    /** Null bei falschen Angaben und gesperrten Konten, ohne den Grund zu verraten. */
+    fun login(name: String, password: String): User? {
+        val found = db.transaction {
+            query("SELECT id, name, role, timezone, password_hash, locked FROM users WHERE name = ?", normalize(name)) {
+                Triple(user(it), it.getString(5), it.getInt(6) != 0)
+            }.singleOrNull()
+        }
+        val correct = password.length <= Passwords.MAX_LENGTH && Passwords.verify(password, found?.second)
+        return found?.first?.takeIf { correct && !found.third }
+    }
+
+    /** Liefert den Schlüssel der Sitzung; gespeichert wird nur sein Hash. */
+    fun startSession(user: User, device: String): String {
+        val token = Passwords.randomToken()
+        val now = clock.millis()
+        db.transaction {
+            update("DELETE FROM sessions WHERE expires_at <= ?", now)
+            update(
+                "INSERT INTO sessions (user_id, token_hash, device, created_at, last_seen, expires_at) VALUES (?, ?, ?, ?, ?, ?)",
+                user.id, digest(token), device, now, now, now + LIFETIME.toMillis(),
+            )
+        }
+        return token
+    }
+
+    /** Verlängert die Sitzung bei Benutzung. Null, wenn sie abgelaufen, beendet oder das Konto gesperrt ist. */
+    fun session(token: String): Session? {
+        val now = clock.millis()
+        return db.transaction {
+            val (session, lastSeen) = query(
+                """SELECT u.id, u.name, u.role, u.timezone, s.id, s.last_seen FROM sessions s JOIN users u ON u.id = s.user_id
+                   WHERE s.token_hash = ? AND s.expires_at > ? AND u.locked = 0""", digest(token), now,
+            ) { Session(it.getLong(5), user(it), false) to it.getLong(6) }.singleOrNull() ?: return@transaction null
+            if (now - lastSeen < TOUCH_EVERY.toMillis()) return@transaction session
+            update("UPDATE sessions SET last_seen = ?, expires_at = ? WHERE id = ?", now, now + LIFETIME.toMillis(), session.id)
+            session.copy(renewed = true)
+        }
+    }
+
+    fun devices(user: User): List<Device> = db.transaction {
+        query(
+            "SELECT id, device, created_at, last_seen FROM sessions WHERE user_id = ? AND expires_at > ? ORDER BY last_seen DESC, id DESC",
+            user.id, clock.millis(),
+        ) { Device(it.getLong(1), it.getString(2), it.getLong(3), it.getLong(4)) }
+    }
+
+    /** False, wenn es die Sitzung nicht gibt oder sie jemand anderem gehört. */
+    fun endSession(user: User, sessionId: Long): Boolean = db.transaction {
+        update("DELETE FROM sessions WHERE id = ? AND user_id = ?", sessionId, user.id) > 0
+    }
+
+    /** Beendet alle anderen Sitzungen. False, wenn das bisherige Passwort nicht stimmt. */
+    fun changePassword(session: Session, current: String, new: String): Boolean {
+        checkPassword(new)
+        val old = db.transaction { query("SELECT password_hash FROM users WHERE id = ?", session.user.id) { it.getString(1) }.singleOrNull() }
+        if (current.length > Passwords.MAX_LENGTH || !Passwords.verify(current, old)) return false
+        val hash = Passwords.hash(new)
+        return db.transaction {
+            val changed = update("UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ?", hash, session.user.id, old) > 0
+            if (changed) update("DELETE FROM sessions WHERE user_id = ? AND id <> ?", session.user.id, session.id)
+            changed
+        }
+    }
+
+    /** Vergibt ein zufälliges Passwort und beendet alle Sitzungen. Null, wenn es den Namen nicht gibt. */
+    fun resetPassword(name: String): String? {
+        val password = Passwords.randomCode()
+        val hash = Passwords.hash(password)
+        return db.transaction {
+            val clean = normalize(name)
+            if (update("UPDATE users SET password_hash = ? WHERE name = ?", hash, clean) == 0) return@transaction null
+            update("DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE name = ?)", clean)
+            password
+        }
+    }
+
+    private fun Connection.exists() = query("SELECT 1 FROM users LIMIT 1") {}.isNotEmpty()
+
+    private fun user(row: java.sql.ResultSet) =
+        User(row.getLong(1), row.getString(2), Role.valueOf(row.getString(3).uppercase()), row.getString(4))
+
+    private fun checkPassword(password: String) {
+        if (password.length !in Passwords.MIN_LENGTH..Passwords.MAX_LENGTH) {
+            throw InvalidInput("Das Passwort braucht mindestens ${Passwords.MIN_LENGTH} und höchstens ${Passwords.MAX_LENGTH} Zeichen.")
+        }
+    }
+
+    companion object {
+        /** So lange bleibt man ohne Benutzung angemeldet. */
+        val LIFETIME: Duration = Duration.ofDays(30)
+        private val TOUCH_EVERY = Duration.ofHours(1)
+        private val NAME = Regex("[\\p{L}\\p{N}._-]{2,40}")
+
+        /** Groß- und Kleinschreibung zählt bei Namen nicht. */
+        fun normalize(name: String) = java.text.Normalizer.normalize(name.trim(), java.text.Normalizer.Form.NFC).lowercase(java.util.Locale.ROOT)
+
+        private fun digest(token: String): String =
+            HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(token.toByteArray()))
+    }
+}

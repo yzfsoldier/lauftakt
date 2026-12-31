@@ -1,0 +1,273 @@
+package de.lauftakt.server
+
+import io.ktor.http.CacheControl
+import io.ktor.http.ContentType
+import io.ktor.http.Cookie
+import io.ktor.http.CookieEncoding
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.defaultForFile
+import io.ktor.serialization.kotlinx.json.json
+import io.ktor.server.application.Application
+import io.ktor.server.application.ApplicationCall
+import io.ktor.server.application.createApplicationPlugin
+import io.ktor.server.application.createRouteScopedPlugin
+import io.ktor.server.application.install
+import io.ktor.server.http.content.staticFiles
+import io.ktor.server.plugins.BadRequestException
+import io.ktor.server.plugins.PayloadTooLargeException
+import io.ktor.server.plugins.autohead.AutoHeadResponse
+import io.ktor.server.plugins.bodylimit.RequestBodyLimit
+import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.server.plugins.origin
+import io.ktor.server.plugins.statuspages.StatusPages
+import io.ktor.server.request.header
+import io.ktor.server.request.httpMethod
+import io.ktor.server.request.path
+import io.ktor.server.request.receive
+import io.ktor.server.response.header
+import io.ktor.server.response.respond
+import io.ktor.server.routing.Route
+import io.ktor.server.routing.RouteSelector
+import io.ktor.server.routing.RouteSelectorEvaluation
+import io.ktor.server.routing.RoutingResolveContext
+import io.ktor.server.routing.delete
+import io.ktor.server.routing.get
+import io.ktor.server.routing.post
+import io.ktor.server.routing.route
+import io.ktor.server.routing.routing
+import io.ktor.util.AttributeKey
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import org.slf4j.LoggerFactory
+import java.security.MessageDigest
+import java.time.Clock
+
+@Serializable data class ErrorAnswer(val error: String)
+@Serializable data class StatusAnswer(val version: String, val setupNeeded: Boolean)
+@Serializable data class SetupRequest(val code: String, val name: String, val password: String, val timezone: String)
+@Serializable data class LoginRequest(val name: String, val password: String)
+@Serializable data class PasswordRequest(val current: String, val new: String)
+@Serializable data class UserAnswer(val name: String, val admin: Boolean, val timezone: String)
+@Serializable data class DeviceAnswer(val id: Long, val name: String, val createdAt: Long, val lastSeen: Long, val current: Boolean)
+
+/** Antwort mit Fehler; die Meldung ist für den Nutzer bestimmt. */
+class ApiError(val status: HttpStatusCode, message: String) : Exception(message)
+
+private val log = LoggerFactory.getLogger("de.lauftakt.server.Api")
+private val SessionKey = AttributeKey<Session>("session")
+
+/** Nur innerhalb von [LoginRequired] verfügbar. */
+private val ApplicationCall.session: Session get() = attributes[SessionKey]
+
+val VERSION: String = Config::class.java.getResource("/version.txt")!!.readText().trim()
+
+/** [setupCode] schützt die Einrichtung, solange es noch kein Konto gibt. */
+fun Application.lauftakt(config: Config, accounts: Accounts, setupCode: String, clock: Clock = Clock.systemUTC()) {
+    val cookies = SessionCookie(config)
+    install(ContentNegotiation) { json() }
+    install(AutoHeadResponse)
+    install(RequestBodyLimit) { bodyLimit { 64 * 1024 } }
+    install(StatusPages) {
+        exception<ApiError> { call, e -> call.respond(e.status, ErrorAnswer(e.message!!)) }
+        exception<InvalidInput> { call, e -> call.respond(HttpStatusCode.UnprocessableEntity, ErrorAnswer(e.message!!)) }
+        exception<BadRequestException> { call, _ -> call.respond(HttpStatusCode.BadRequest, ErrorAnswer("Die Anfrage ist unvollständig oder fehlerhaft.")) }
+        exception<PayloadTooLargeException> { call, _ -> call.respond(HttpStatusCode.PayloadTooLarge, ErrorAnswer("Die Anfrage ist zu groß.")) }
+        exception<Throwable> { call, e ->
+            log.error("Fehler bei {} {}", call.request.httpMethod.value, call.request.path(), e)
+            call.respond(HttpStatusCode.InternalServerError, ErrorAnswer("Auf dem Server ist ein Fehler aufgetreten."))
+        }
+    }
+    install(SafeHeaders)
+    install(SameOrigin) { origin = config.origin }
+
+    routing {
+        get("/health") {
+            withContext(Dispatchers.IO) { accounts.hasUsers() }
+            call.respond(mapOf("status" to "ok"))
+        }
+        route("/api") {
+            open(accounts, cookies, setupCode, clock)
+            protected {
+                install(LoginRequired) {
+                    this.accounts = accounts
+                    this.cookies = cookies
+                }
+                account(accounts, cookies, clock)
+            }
+            route("{...}") { handle { throw ApiError(HttpStatusCode.NotFound, "Das gibt es hier nicht.") } }
+        }
+        config.web?.let { directory ->
+            staticFiles("/", directory.toFile()) {
+                // Alle übrigen Adressen gehören der Weboberfläche.
+                default("index.html")
+                contentType { file -> if (file.extension == "js") ContentType.Text.JavaScript else ContentType.defaultForFile(file) }
+                cacheControl { file ->
+                    // Diese Dateinamen enthalten eine Prüfsumme ihres Inhalts.
+                    if (file.parentFile.name == "assets") listOf(CacheControl.MaxAge(365 * 24 * 3600, visibility = CacheControl.Visibility.Public))
+                    else listOf(CacheControl.NoCache(null))
+                }
+            }
+        }
+    }
+}
+
+/** Eigener Zweig, damit der Anmeldeschutz nicht auf die offenen Adressen daneben wirkt. */
+private fun Route.protected(build: Route.() -> Unit) {
+    val transparent = object : RouteSelector() {
+        override suspend fun evaluate(context: RoutingResolveContext, segmentIndex: Int) = RouteSelectorEvaluation.Transparent
+        override fun toString() = "(angemeldet)"
+    }
+    createChild(transparent).build()
+}
+
+/** Ohne Anmeldung erreichbar. Hier gehört sonst nichts hin. */
+private fun Route.open(accounts: Accounts, cookies: SessionCookie, setupCode: String, clock: Clock) {
+    val setupAttempts = Throttle(10, clock)
+    val loginsByName = Throttle(100, clock)
+    val loginsByAddress = Throttle(50, clock)
+    val loginsByBoth = Throttle(10, clock)
+
+    get("/status") {
+        call.respond(StatusAnswer(VERSION, withContext(Dispatchers.IO) { !accounts.hasUsers() }))
+    }
+    post("/setup") {
+        val request = call.receive<SetupRequest>()
+        withContext(Dispatchers.IO) {
+            if (accounts.hasUsers()) throw ApiError(HttpStatusCode.Conflict, "Der Server ist schon eingerichtet.")
+            if (!setupAttempts.allow(call.address())) tooMany()
+            if (!MessageDigest.isEqual(request.code.trim().lowercase().toByteArray(), setupCode.toByteArray())) {
+                throw ApiError(HttpStatusCode.Forbidden, "Der Einrichtungscode stimmt nicht. Er steht im Log des Servers.")
+            }
+            val user = accounts.createFirstAdmin(request.name, request.password, request.timezone)
+                ?: throw ApiError(HttpStatusCode.Conflict, "Der Server ist schon eingerichtet.")
+            cookies.set(call, accounts.startSession(user, call.device()))
+            call.respond(user.answer())
+        }
+    }
+    post("/login") {
+        val request = call.receive<LoginRequest>()
+        val name = Accounts.normalize(request.name).take(100)
+        val address = call.address()
+        // Beide Grenzen je Name: die enge trifft nur eine Adresse, damit niemand andere aussperren kann.
+        if (!loginsByAddress.allow(address) || !loginsByBoth.allow("$address $name") || !loginsByName.allow(name)) tooMany()
+        withContext(Dispatchers.IO) {
+            val user = accounts.login(name, request.password)
+                ?: throw ApiError(HttpStatusCode.Unauthorized, "Name oder Passwort stimmt nicht.")
+            loginsByBoth.reset("$address $name")
+            loginsByName.reset(name)
+            cookies.set(call, accounts.startSession(user, call.device()))
+            call.respond(user.answer())
+        }
+    }
+}
+
+/** Eigenes Konto. Jeder Zugriff ist an den angemeldeten Nutzer gebunden. */
+private fun Route.account(accounts: Accounts, cookies: SessionCookie, clock: Clock) {
+    val passwordAttempts = Throttle(10, clock)
+
+    get("/me") { call.respond(call.session.user.answer()) }
+    post("/logout") {
+        withContext(Dispatchers.IO) { accounts.endSession(call.session.user, call.session.id) }
+        cookies.clear(call)
+        call.respond(HttpStatusCode.NoContent)
+    }
+    post("/me/password") {
+        val request = call.receive<PasswordRequest>()
+        val key = "${call.session.user.id}"
+        if (!passwordAttempts.allow(key)) tooMany()
+        val changed = withContext(Dispatchers.IO) { accounts.changePassword(call.session, request.current, request.new) }
+        if (!changed) throw ApiError(HttpStatusCode.UnprocessableEntity, "Das bisherige Passwort stimmt nicht.")
+        passwordAttempts.reset(key)
+        call.respond(HttpStatusCode.NoContent)
+    }
+    get("/me/devices") {
+        val devices = withContext(Dispatchers.IO) { accounts.devices(call.session.user) }
+        call.respond(devices.map { DeviceAnswer(it.id, it.name, it.createdAt, it.lastSeen, it.id == call.session.id) })
+    }
+    delete("/me/devices/{id}") {
+        val id = call.parameters["id"]?.toLongOrNull()
+        if (id == null || !withContext(Dispatchers.IO) { accounts.endSession(call.session.user, id) }) {
+            throw ApiError(HttpStatusCode.NotFound, "Dieses Gerät ist nicht mehr angemeldet.")
+        }
+        if (id == call.session.id) cookies.clear(call)
+        call.respond(HttpStatusCode.NoContent)
+    }
+}
+
+private fun User.answer() = UserAnswer(name, role == Role.ADMIN, timezone)
+
+private fun tooMany(): Nothing =
+    throw ApiError(HttpStatusCode.TooManyRequests, "Zu viele Versuche. Bitte warte 15 Minuten.")
+
+/** Den letzten Eintrag setzt der eigene Reverse Proxy, die davor kann der Absender erfinden. */
+private fun ApplicationCall.address(): String =
+    request.header(HttpHeaders.XForwardedFor)?.substringAfterLast(',')?.trim()?.take(60)?.ifEmpty { null } ?: request.origin.remoteAddress
+
+private fun ApplicationCall.device(): String = deviceName(request.header(HttpHeaders.UserAgent).orEmpty())
+
+/** Reicht, um eigene Geräte in der Liste wiederzuerkennen. */
+internal fun deviceName(agent: String): String {
+    fun find(vararg names: Pair<String, String>) = names.firstOrNull { it.first in agent }?.second
+    val browser = find("Edg/" to "Edge", "OPR/" to "Opera", "Firefox/" to "Firefox", "SamsungBrowser/" to "Samsung Internet", "Chrome/" to "Chrome", "Safari/" to "Safari")
+    val system = find("Android" to "Android", "iPhone" to "iPhone", "iPad" to "iPad", "Windows" to "Windows", "Mac OS X" to "Mac", "Linux" to "Linux")
+    return listOfNotNull(browser ?: "Unbekannter Browser", system).joinToString(" auf ")
+}
+
+private class SessionCookie(private val config: Config) {
+    /** Das Präfix verbietet dem Browser, das Cookie von einer anderen Subdomain anzunehmen. */
+    private val name = if (config.secure) "__Host-lauftakt" else "lauftakt"
+
+    fun get(call: ApplicationCall): String? = call.request.cookies[name, CookieEncoding.RAW]
+
+    fun set(call: ApplicationCall, token: String) = append(call, token, Accounts.LIFETIME.toSeconds().toInt())
+
+    fun clear(call: ApplicationCall) = append(call, "", 0)
+
+    private fun append(call: ApplicationCall, value: String, maxAge: Int) = call.response.cookies.append(
+        Cookie(name, value, CookieEncoding.RAW, maxAge, path = "/", secure = config.secure, httpOnly = true, extensions = mapOf("SameSite" to "Lax")),
+    )
+}
+
+private class LoginConfig {
+    lateinit var accounts: Accounts
+    lateinit var cookies: SessionCookie
+}
+
+private val LoginRequired = createRouteScopedPlugin("LoginRequired", ::LoginConfig) {
+    val accounts = pluginConfig.accounts
+    val cookies = pluginConfig.cookies
+    onCall { call ->
+        val token = cookies.get(call)
+        val session = token?.let { withContext(Dispatchers.IO) { accounts.session(it) } }
+            ?: throw ApiError(HttpStatusCode.Unauthorized, "Bitte melde dich an.")
+        if (session.renewed) cookies.set(call, token)
+        call.attributes.put(SessionKey, session)
+    }
+}
+
+private class OriginConfig {
+    var origin = ""
+}
+
+/** Änderungen nimmt der Server nur von der eigenen Seite an, nicht von Formularen fremder Seiten (CSRF). */
+private val SameOrigin = createApplicationPlugin("SameOrigin", ::OriginConfig) {
+    val origin = pluginConfig.origin
+    onCall { call ->
+        val reading = call.request.httpMethod in setOf(HttpMethod.Get, HttpMethod.Head, HttpMethod.Options)
+        if (!reading && call.request.header(HttpHeaders.Origin) != origin) {
+            throw ApiError(HttpStatusCode.Forbidden, "Die Anfrage kommt nicht von $origin. Stimmt LAUFTAKT_URL mit der Adresse im Browser überein?")
+        }
+    }
+}
+
+private val SafeHeaders = createApplicationPlugin("SafeHeaders") {
+    onCall { call ->
+        call.response.header("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+        call.response.header("X-Content-Type-Options", "nosniff")
+        call.response.header("Referrer-Policy", "same-origin")
+        if (call.request.path().startsWith("/api")) call.response.header(HttpHeaders.CacheControl, "no-store")
+    }
+}

@@ -1,0 +1,14 @@
+# Nur was das Image braucht, vor allem keine Schlüssel und Daten
+*
+!web
+!server
+!handy
+handy/*
+!handy/kern
+!handy/json
+**/build
+**/.gradle
+**/.kotlin
+web/node_modules
+web/dist
+**/.env*
