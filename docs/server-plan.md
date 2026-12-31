@@ -1,10 +1,7 @@
 # Plan: Lauftakt-Server mit Weboberfläche und Sync
 
-Stand 31.12.2026, Grundlage ist App 0.32. Etappe 1 ist mit App 0.33 veröffentlicht. Etappe 2 läuft auf
-dem eigenen Server. Etappe 3 ebenso, ein erster Vergleich mit der App passt.
-Etappe 4 ist gebaut und mit dem echten Authentik bestätigt.
-Etappe 5 ist gebaut: Schritt 1 (nur hochladen) mit App 0.34, Schritt 2 (beide Richtungen, Papierkorb) mit 0.35. Der Test auf dem
-Handy steht aus. Etappe 6 ist gebaut (Server 0.6, App 0.36), Test mit echtem Sprachmodell und Handy steht aus.
+Stand 31.12.2026: Alle sieben Etappen sind gebaut und auf dem eigenen Server und dem Handy bestätigt (Server 0.7, App 0.37).
+Grundlage war App 0.32.
 
 ## Ziel
 
@@ -201,7 +198,7 @@ Jede Etappe endet mit etwas, das du ausprobieren kannst.
 6. **Dienste auf dem Server.** Wetter, Orte und KI-Berichte, Bewertungen und Bearbeiten im Web.
    *Fertig, wenn* ein im Web gestarteter Bericht auch in der App erscheint.
 7. **Feinschliff.** Suche und Filter im Verlauf, Export und Zeitzone im Web, eigenes Konto löschen, nächtliche Kopie der Datenbank und Wiederherstellung.
-   *Gebaut* am 31.12.2026 (Server 0.7), Sicherung und Wiederherstellung sind einmal echt durchgespielt, Anleitung im README. Test auf Unraid steht aus.
+   *Gebaut* am 31.12.2026 (Server 0.7), Sicherung und Wiederherstellung sind einmal echt durchgespielt, Anleitung im README.
 
 Der Kern kommt zuerst, weil alles darauf aufbaut. Das Web kommt vor dem Abgleich, weil sich mit importierten
 Läufen die Auswertung prüfen lässt, bevor die App Daten anfasst.
