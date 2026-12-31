@@ -233,7 +233,7 @@ Ortsnamen, KI-Berichte und das Bearbeiten im Web folgen.
 Browser anmelden. Danach zeigt die App, was sich auf beiden Seiten ändern würde; erst mit „Abgleich starten“ geht es los.
 App 0.34 konnte nur hochladen. Nach dem Update bleibt es dabei, bis man dort „Abgleich einrichten“ antippt.
 
-- Die App gleicht nach einem Lauf, nach Änderungen und beim Öffnen ab. Ohne Internet holt sie es nach. Ein gerade laufender Lauf
+- Die App gleicht nach einem Lauf, nach Änderungen und beim Öffnen ab, ab 0.37 auch beim Herunterziehen des Verlaufs. Ohne Internet holt sie es nach. Ein gerade laufender Lauf
   bleibt außen vor.
 - Löschen gilt auf beiden Seiten. Im Web liegt der Lauf dann im Papierkorb (unten im Verlauf). Von dort kommt er mit
   „Wiederherstellen“ auch auf das Handy zurück, ab Server 0.6 samt KI-Bericht. Fehlt ein Lauf nur, löscht die App deshalb nichts.
@@ -342,6 +342,32 @@ stattdessen `OIDC_NEUE_KONTEN`.
 - Die Anmeldung mit Passwort lässt sich in der Verwaltung ausschalten. Fällt Authentik aus, schaltet sie dieser Befehl im
   Container wieder ein: `lauftakt passwort-anmeldung an`
 
+**Suchen, exportieren, Konto** (ab Server 0.7):
+
+- Die Suche im Verlauf findet Name, Ort, Datum, Wetter und Notizen; alle Wörter müssen vorkommen. Dazu gibt es Filter nach Jahr und Länge.
+- „Alle exportieren“ liefert ein ZIP wie die Datensicherung der App, mit Aufzeichnungen und Bewertungen, aber ohne KI-Berichte. App und
+  Web können es importieren. Einen einzelnen Lauf gibt es als CSV unten auf seiner Seite.
+- Unter „Konto“ lassen sich die Zeitzone ändern und das eigene Konto samt allen Läufen löschen. Der letzte Admin kann sein Konto nicht
+  löschen. In den Kopien der Datenbank bleiben gelöschte Konten, bis diese verschwinden.
+
+**Sichern und wiederherstellen** (ab Server 0.7): Jede Nacht kurz nach 3 Uhr (Zeitzone des Containers) legt der Server eine geprüfte Kopie der
+Datenbank unter `sicherung/` im Datenordner an und behält die letzten 14. Wann die letzte entstand, steht in der Verwaltung. Mit
+`lauftakt sicherung` entsteht sofort eine.
+
+- Die Kopien enthalten Konten, Bewertungen, Berichte und Einstellungen, aber **nicht die Aufzeichnungen** unter `laeufe/`. Sie helfen
+  bei einer beschädigten Datenbank oder einem Versehen, nicht bei einer kaputten Festplatte. Sichere deshalb den ganzen Datenordner
+  zusätzlich an einen anderen Ort, auf Unraid `/mnt/user/appdata/lauftakt`, und halte den Container dabei kurz an.
+- **Alles verloren:** Den gesicherten Ordner bei angehaltenem Container zurückkopieren (Eigentümer 1000:1000) und starten.
+- **Nur die Datenbank:** In der Konsole des Containers zeigt `lauftakt wiederherstellen` die Kopien. `lauftakt wiederherstellen NAME`
+  prüft eine und merkt sie vor, der nächste Neustart spielt sie ein. Startet der Container nicht mehr, geht es im Terminal von Unraid:
+
+      docker run --rm -v /mnt/user/appdata/lauftakt:/daten ghcr.io/yzfsoldier/lauftakt-server:TAG lauftakt wiederherstellen
+
+- Die bisherige Datenbank bleibt als `vor-wiederherstellung-…` erhalten. Läufe, die erst nach der Kopie dazukamen, ergänzt der Server
+  aus ihren Dateien; Bewertungen, Berichte und Konten von danach fehlen.
+- Alle Geräte müssen sich neu anmelden. Die App zeigt dann vor dem Abgleich eine Vorschau. **Lies sie genau:** Seit der Kopie gelöschte
+  Läufe können wieder da sein, seitdem aus dem Papierkorb geholte wieder darin liegen.
+
 **Entwickeln** (JDK 17 oder neuer, Node 24):
 
     cd server && ./gradlew test
@@ -361,6 +387,8 @@ stattdessen `OIDC_NEUE_KONTEN`.
 - `RunStore.kt` legt die Läufe als `laeufe/<Nutzer>/<Startzeit>.csv.gz` ab. Die Kennzahlen in der Datenbank sind nur daraus
   berechnet; ändert sich die Auswertung, `RunSummary.VERSION` erhöhen, dann rechnet der Server sie beim Start neu.
 - Umstellungen der Datenbank stehen als Liste in `Database.kt`; vorher legt der Server eine Kopie unter `sicherung/` an.
+- `Backup.kt` legt die nächtlichen Kopien an, `Restoration.kt` spielt sie beim Start ein, `RunStore.reconcile` gleicht danach die Läufe
+  mit ihren Dateien ab. `deploy/image-test.sh` spielt den Ernstfall bei jedem Bau durch.
 - Passwörter liegen als Argon2id-Hash in der Datenbank, Sitzungen nur als Prüfsumme. Ohne Benutzung enden sie nach 30 Tagen.
 
 ## Stand (30.12.2026)

@@ -10,6 +10,7 @@
   import Login from './Login.svelte'
   import MailRequest from './MailRequest.svelte'
   import ResetPassword from './ResetPassword.svelte'
+  import { resetFilter } from './filter.svelte'
   import { follow, go, route } from './router.svelte'
   import RunPage from './RunPage.svelte'
   import { loader } from './session'
@@ -64,7 +65,10 @@
   const ENTRY = ['/einladung', '/passwort', '/passwort-vergessen', '/registrieren']
   /** Ziele von Links aus Mails, die auch angemeldet gelten. */
   const fromMail = $derived(['/bestaetigen', '/passwort'].includes(route.path))
-  const leave = () => (user = null)
+  const leave = () => {
+    user = null
+    resetFilter()
+  }
   const request = loader(leave)
   const run = $derived(/^\/laeufe\/(\d+)$/.exec(route.path)?.[1])
   const links = [['/', 'Verlauf'], ['/statistik', 'Statistik'], ['/konto', 'Konto']]
@@ -93,7 +97,7 @@
   {:else if route.path === '/papierkorb'}
     <Trash timezone={user.timezone} load={request} />
   {:else if route.path === '/konto'}
-    <Account {user} version={status?.version ?? ''} oidc={status?.oidc ?? null} passwordLogin={status?.passwordLogin ?? true} mail={status?.mail ?? false} onleave={leave} load={request} />
+    <Account {user} version={status?.version ?? ''} oidc={status?.oidc ?? null} passwordLogin={status?.passwordLogin ?? true} mail={status?.mail ?? false} onleave={leave} onchange={(changed) => (user = changed)} load={request} />
   {:else if route.path === '/verwaltung' && user.admin}
     <Admin timezone={user.timezone} version={status?.version ?? ''} oidc={status?.oidc ?? null} mail={status?.mail ?? false} load={request} />
   {:else}

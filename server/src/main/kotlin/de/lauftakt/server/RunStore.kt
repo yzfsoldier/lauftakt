@@ -11,25 +11,31 @@ import de.lauftakt.sync.SharedSetting
 import de.lauftakt.sync.Training
 import de.lauftakt.weather.Daylight
 import de.lauftakt.weather.Weather
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
-import org.slf4j.LoggerFactory
 import java.io.BufferedInputStream
 import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
 import java.nio.file.Files
+import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.sql.Connection
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.locks.ReentrantLock
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
+import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 import kotlin.concurrent.withLock
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import org.slf4j.LoggerFactory
 
 /** Kennzahlen eines Laufs für Listen und Statistik, damit dafür nicht jede Datei gelesen werden muss. */
 @Serializable
@@ -114,6 +120,32 @@ class RunStore(private val db: Database, private val directory: Path, private va
         }
     }
 
+    class Reconciled(val added: Int, val dropped: Int)
+
+    /** Gleicht nach dem Wiederherstellen die Datenbank an die Dateien an, denn die können neuer sein als die Kopie. */
+    fun reconcile(): Reconciled {
+        var added = 0
+        var dropped = 0
+        for (userId in db.transaction { query("SELECT id FROM users") { it.getLong(1) } }) locked(userId) {
+            val known = db.transaction { query("SELECT id, csv_hash FROM runs WHERE user_id = ?", userId) { it.getLong(1) to it.getString(2) } }.toMap()
+            val files = folder(userId).toFile().list().orEmpty().mapNotNull { CSV_FILE.matchEntire(it)?.groupValues?.get(1)?.toLongOrNull() }.toSet()
+            for (id in files) try {
+                val csv = readCsv(userId, id)
+                val hash = Accounts.digest(csv)
+                if (hash == known[id]) continue
+                val record = RunParser.parse(csv.lineSequence())?.takeIf { it.id == id } ?: throw IOException("nicht auswertbar")
+                val garmin = readFit(userId, id)?.let { GarminRun.read(it).toCsv() == csv } ?: false
+                db.transaction { insert(userId, record, hash, garmin) }
+                if (id !in known) added++
+            } catch (e: IOException) {
+                log.warn("Lauf {} von Nutzer {} nicht aus der Datei ergänzt", id, userId, e)
+            }
+            // Ohne Löschmarke, damit ein Handy, das den Lauf noch hat, ihn wieder hochlädt statt ihn zu löschen.
+            for (id in known.keys - files) dropped += db.transaction { update("DELETE FROM runs WHERE user_id = ? AND id = ?", userId, id) }
+        }
+        return Reconciled(added, dropped)
+    }
+
     /** Liest CSV-Dateien und Datensicherungen der App sowie FIT-Dateien von Garmin, auch im ZIP. */
     fun import(userId: Long, file: Path): ImportResult = importing(userId) {
         BufferedInputStream(Files.newInputStream(file)).use { input ->
@@ -143,6 +175,33 @@ class RunStore(private val db: Database, private val directory: Path, private va
     fun csv(userId: Long, id: Long): ByteArray? = locked(userId) {
         val there = db.transaction { query("SELECT 1 FROM runs WHERE user_id = ? AND id = ? AND deleted_at IS NULL", userId, id) {}.isNotEmpty() }
         if (there) read(csvFile(userId, id)) else null
+    }
+
+    /** Schreibt alle Läufe samt Bewertungen in ein ZIP wie die Datensicherung der App. Beide Seiten können es importieren. */
+    fun export(userId: Long, zone: ZoneId, output: OutputStream) {
+        val missing = mutableListOf<String>()
+        ZipOutputStream(output).use { zip ->
+            fun add(name: String, bytes: ByteArray) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(bytes)
+                zip.closeEntry()
+            }
+            val names = mutableSetOf<String>()
+            for (run in list(userId)) {
+                val id = run.summary.startedAtMs
+                // Bei der Umstellung auf Winterzeit gibt es eine Stunde zweimal.
+                val name = exportName(id, zone).let { if (names.add(it)) it else it.replace(".csv", "_$id.csv") }
+                try {
+                    add(name, csv(userId, id) ?: continue)
+                } catch (e: NoSuchFileException) {
+                    log.warn("Lauf {} von Nutzer {} fehlt beim Export", id, userId)
+                    missing += name
+                }
+                run.rating?.let { add("bewertung_$id.json", it.toJson().toByteArray()) }
+            }
+            // Eine unvollständige Sicherung soll auffallen.
+            if (missing.isNotEmpty()) add("FEHLENDE_LAEUFE.txt", missing.joinToString("\n", "Diese Aufzeichnungen fehlen auf dem Server:\n").toByteArray())
+        }
     }
 
     /** Legt den Lauf in den Papierkorb. False, wenn dieser Nutzer ihn nicht hat. */
@@ -508,6 +567,12 @@ class RunStore(private val db: Database, private val directory: Path, private va
         private const val MAX_RATING = 64 * 1024
         private val LATEST = Instant.parse("2100-01-01T00:00:00Z").toEpochMilli()
         /** Wie RatingStore in der App. */
+        private val EXPORT_NAME = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss")
+
+        /** Wie in der App. */
+        fun exportName(id: Long, zone: ZoneId) = "lauftakt_${Instant.ofEpochMilli(id).atZone(zone).format(EXPORT_NAME)}.csv"
+
+        private val CSV_FILE = Regex("""(\d+)\.csv\.gz""")
         private val RATING_FILE = Regex("bewertung_(\\d+)\\.json")
         private val log = LoggerFactory.getLogger(RunStore::class.java)
     }

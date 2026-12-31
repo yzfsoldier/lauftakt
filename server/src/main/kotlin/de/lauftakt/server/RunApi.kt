@@ -10,10 +10,16 @@ import de.lauftakt.stats.Period
 import de.lauftakt.stats.Record
 import de.lauftakt.stats.Statistics
 import de.lauftakt.stats.Summary
+import io.ktor.http.ContentDisposition
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.request.receiveStream
+import io.ktor.server.response.header
 import io.ktor.server.response.respond
+import io.ktor.server.response.respondBytes
+import io.ktor.server.response.respondOutputStream
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
@@ -23,6 +29,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import java.nio.file.Files
 import java.time.Clock
+import java.time.LocalDate
 import java.time.ZoneId
 
 @Serializable data class RatingAnswer(val effort: Int?, val effortLabel: String?, val feeling: String?, val symbol: String?, /** 1–5 */ val level: Int?, val note: String)
@@ -30,7 +37,7 @@ import java.time.ZoneId
 @Serializable
 data class RunRow(
     val id: Long, val name: String, val distanceM: Int, val durationMs: Long, val pace: Int, val symbol: String?, val hasRoute: Boolean,
-    val weather: WeatherBadge?,
+    val weather: WeatherBadge?, /** Für die Suche. */ val note: String? = null,
 )
 
 @Serializable data class SplitAnswer(val label: String, val pace: Int)
@@ -99,6 +106,18 @@ internal fun Route.runs(store: RunStore, surroundings: Surroundings, clock: Cloc
         surroundings.request()
         call.respond(result)
     }
+    get("/runs/export") {
+        val user = call.session.user
+        val zone = ZoneId.of(user.timezone)
+        call.download("lauftakt_${LocalDate.now(clock.withZone(zone))}.zip")
+        call.respondOutputStream(ContentType.Application.Zip) { withContext(Dispatchers.IO) { store.export(user.id, zone, this@respondOutputStream) } }
+    }
+    get("/runs/{id}/csv") {
+        val zone = ZoneId.of(call.session.user.timezone)
+        val (id, csv) = call.onRun { userId, id -> store.csv(userId, id)?.let { id to it } }
+        call.download(RunStore.exportName(id, zone))
+        call.respondBytes(csv, ContentType.Text.CSV)
+    }
     get("/runs/{id}") {
         val user = call.session.user
         call.respond(call.onRun { userId, id ->
@@ -123,6 +142,9 @@ internal fun Route.runs(store: RunStore, surroundings: Surroundings, clock: Cloc
     }
 }
 
+private fun ApplicationCall.download(name: String) =
+    response.header(HttpHeaders.ContentDisposition, ContentDisposition.Attachment.withParameter(ContentDisposition.Parameters.FileName, name).toString())
+
 private suspend fun ApplicationCall.done(action: (Long, Long) -> Boolean) {
     onRun { user, id -> action(user, id).takeIf { it } }
     respond(HttpStatusCode.NoContent)
@@ -131,7 +153,7 @@ private suspend fun ApplicationCall.done(action: (Long, Long) -> Boolean) {
 private fun StoredRun.row(places: Map<String, String>, zone: ZoneId): RunRow {
     val run = summary.toRecord()
     return RunRow(
-        run.id, RunName.of(run.id, summary.cell?.let(places::get), zone), run.distanceM, run.durationMs, run.paceSeconds, rating?.feeling?.symbol, summary.hasRoute, badge(),
+        run.id, RunName.of(run.id, summary.cell?.let(places::get), zone), run.distanceM, run.durationMs, run.paceSeconds, rating?.feeling?.symbol, summary.hasRoute, badge(), rating?.note?.ifEmpty { null },
     )
 }
 

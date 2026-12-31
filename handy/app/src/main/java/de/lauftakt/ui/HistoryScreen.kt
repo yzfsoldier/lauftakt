@@ -36,12 +36,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -64,6 +66,7 @@ import de.lauftakt.map.MapTile
 import de.lauftakt.place.RunName
 import de.lauftakt.rating.RunRating
 import de.lauftakt.weather.Weather
+import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -98,13 +101,40 @@ fun HistoryScreen(state: AppState, actions: AppActions, modifier: Modifier = Mod
             modifier,
         )
     } else {
-        RunList(state, showShort, { showShort = !showShort }, { selected = it }, modifier.statusBarsPadding())
+        // Vor der Zustimmung zum Abgleich gibt es nichts zu tun.
+        if (state.server.confirmed) PullToSync(state.server, actions::syncRuns, modifier.statusBarsPadding()) { status ->
+            RunList(state, status, showShort, { showShort = !showShort }, { selected = it }, Modifier)
+        } else RunList(state, "", showShort, { showShort = !showShort }, { selected = it }, modifier.statusBarsPadding())
     }
+}
+
+/** Herunterziehen startet den Abgleich. Danach erfährt [content], wie er steht; Abgleiche im Hintergrund bleiben unsichtbar. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PullToSync(server: ServerState, onSync: () -> Unit, modifier: Modifier, content: @Composable (status: String) -> Unit) {
+    var pulled by remember { mutableStateOf(false) }
+    var asked by remember { mutableStateOf(false) }
+    LaunchedEffect(pulled, server.busy) {
+        if (pulled && !server.busy) {
+            // Auch ein sehr schneller Abgleich soll kurz zu sehen sein.
+            delay(400)
+            pulled = false
+        }
+    }
+    PullToRefreshBox(
+        pulled,
+        {
+            pulled = true
+            asked = true
+            onSync()
+        },
+        modifier.fillMaxSize(),
+    ) { content(if (asked) server.status else "") }
 }
 
 @Composable
 private fun RunList(
-    state: AppState, showShort: Boolean, onToggleShort: () -> Unit, onOpen: (Long) -> Unit, modifier: Modifier,
+    state: AppState, /** Ergebnis des Abgleichs, leer ohne. */ status: String, showShort: Boolean, onToggleShort: () -> Unit, onOpen: (Long) -> Unit, modifier: Modifier,
 ) {
     val history = state.history
     val short = history.orEmpty().count { it.distanceM < MIN_DISTANCE_M }
@@ -120,6 +150,7 @@ private fun RunList(
                     val count = if (runs.size == 1) "1 Lauf" else "${runs.size} Läufe"
                     Label("$count, zusammen ${formatKm(runs.sumOf { it.distanceM })} km")
                 }
+                if (status.isNotEmpty()) Label(status)
             }
         }
         if (runs.isEmpty()) {

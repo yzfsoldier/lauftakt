@@ -175,7 +175,7 @@ secrets:
 - Der Container läuft ohne Root-Rechte und meldet seinen Zustand über `/health`.
 - GitHub Actions testet und baut das Image. Da das Repository privat ist, braucht der Server dafür einmal
   einen Lesezugang; alternativ baut man das Image direkt auf dem Server.
-- Jede Nacht entsteht eine geprüfte Kopie der Datenbank unter `/daten/sicherung`. Den ganzen Ordner `/daten`
+- Jede Nacht entsteht eine geprüfte Kopie der Datenbank unter `/daten/sicherung`, die letzten 14 bleiben. Den ganzen Ordner `/daten`
   musst du zusätzlich an einen anderen Ort sichern.
 - Datenbank-Umstellungen laufen beim Start, vorher wird eine Kopie angelegt.
 - App und Server nennen einander ihre Version. Passt sie nicht, pausiert nur der Abgleich, mit klarer Meldung.
@@ -200,7 +200,8 @@ Jede Etappe endet mit etwas, das du ausprobieren kannst.
    *Fertig, wenn* ein echter Lauf ohne Zutun im Web erscheint und die Fälle der Tabelle oben getestet sind.
 6. **Dienste auf dem Server.** Wetter, Orte und KI-Berichte, Bewertungen und Bearbeiten im Web.
    *Fertig, wenn* ein im Web gestarteter Bericht auch in der App erscheint.
-7. **Feinschliff.** Suche und Filter im Verlauf, Export und Zeitzone im Web, nächtliche Kopie der Datenbank. Sicherung und Wiederherstellung einmal echt durchspielen, Anleitung im README.
+7. **Feinschliff.** Suche und Filter im Verlauf, Export und Zeitzone im Web, eigenes Konto löschen, nächtliche Kopie der Datenbank und Wiederherstellung.
+   *Gebaut* am 31.12.2026 (Server 0.7), Sicherung und Wiederherstellung sind einmal echt durchgespielt, Anleitung im README. Test auf Unraid steht aus.
 
 Der Kern kommt zuerst, weil alles darauf aufbaut. Das Web kommt vor dem Abgleich, weil sich mit importierten
 Läufen die Auswertung prüfen lässt, bevor die App Daten anfasst.

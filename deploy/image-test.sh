@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Startet das Image mit leeren Daten und prüft Einrichtung, Neustart und Passwort-Befehl.
+# Startet das Image mit leeren Daten und prüft Einrichtung, Neustart, Passwort-Befehl und Wiederherstellung.
 # Aufruf: deploy/image-test.sh IMAGE
 set -euo pipefail
 image=${1:?Aufruf: $0 IMAGE}
@@ -39,3 +39,17 @@ expect "Anmeldung nach Neustart" "$(send login "{\"name\":\"test\",\"password\":
 new=$(docker exec "$name" lauftakt passwort test | sed -n 's/^Neues Passwort: //p')
 expect "altes Passwort" "$(send login "{\"name\":\"test\",\"password\":\"$password\"}")" 401
 expect "neues Passwort" "$(send login "{\"name\":\"test\",\"password\":\"$new\"}")" 200
+
+# Ernstfall: Die Datenbank ist zerstört, der Container startet nicht mehr.
+tool() { docker run --rm --user 1000:1000 -v "$name:/daten" "$image" "$@"; }
+copy=$(docker exec "$name" lauftakt sicherung | sed -n 's/^Gesichert: //p')
+[[ -n "$copy" ]] || fail "Es entstand keine Kopie."
+docker kill "$name" >/dev/null
+tool sh -c 'rm -f /daten/lauftakt.db-wal /daten/lauftakt.db-shm; head -c 9000 /dev/urandom > /daten/lauftakt.db'
+docker start "$name" >/dev/null
+[[ "$(timeout 60 docker wait "$name")" == 1 ]] || fail "Der Container startet mit zerstörter Datenbank."
+tool lauftakt wiederherstellen "$copy" >/dev/null
+docker start "$name" >/dev/null
+healthy
+[[ "$(curl -s -o /dev/null -w '%{http_code}' -b "$dir/cookies" "$url/api/runs")" == 401 ]] || fail "Eine alte Anmeldung gilt noch."
+expect "Anmeldung nach Wiederherstellung" "$(send login "{\"name\":\"test\",\"password\":\"$new\"}")" 200

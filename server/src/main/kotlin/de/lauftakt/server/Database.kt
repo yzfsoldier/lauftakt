@@ -9,6 +9,7 @@ import java.nio.file.Path
 import java.nio.file.attribute.PosixFilePermissions
 import java.sql.Connection
 import java.sql.ResultSet
+import java.sql.SQLException
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
@@ -34,13 +35,11 @@ class Database(directory: Path) : Closeable {
         if (Files.notExists(file) && "posix" in file.fileSystem.supportedFileAttributeViews()) {
             Files.createFile(file, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))
         }
-        connection = SQLiteConfig().apply {
-            enforceForeignKeys(true)
-            setJournalMode(SQLiteConfig.JournalMode.WAL)
-            setTransactionMode(SQLiteConfig.TransactionMode.IMMEDIATE)
-            // Der Befehl zum Zurücksetzen des Passworts greift neben dem laufenden Server zu.
-            busyTimeout = 5000
-        }.createConnection("jdbc:sqlite:$file")
+        connection = try {
+            open(file)
+        } catch (e: SQLException) {
+            throw ConfigException("Die Datenbank ist nicht lesbar (${e.message}). Ist sie beschädigt, zeigt „lauftakt wiederherstellen“ die vorhandenen Kopien.")
+        }
         try {
             migrate(directory)
         } catch (e: Exception) {
@@ -48,6 +47,14 @@ class Database(directory: Path) : Closeable {
             throw e
         }
     }
+
+    private fun open(file: Path): Connection = SQLiteConfig().apply {
+        enforceForeignKeys(true)
+        setJournalMode(SQLiteConfig.JournalMode.WAL)
+        setTransactionMode(SQLiteConfig.TransactionMode.IMMEDIATE)
+        // Der Befehl zum Zurücksetzen des Passworts greift neben dem laufenden Server zu.
+        busyTimeout = 5000
+    }.createConnection("jdbc:sqlite:$file")
 
     /** Alles oder nichts: Bei einem Fehler bleibt die Datenbank, wie sie war. */
     fun <T> transaction(block: Connection.() -> T): T = lock.withLock {
@@ -62,6 +69,9 @@ class Database(directory: Path) : Closeable {
         }
     }
 
+    /** Vollständige Kopie zu einem Zeitpunkt, auch während der Server läuft. */
+    fun copyTo(file: Path) = lock.withLock { Backup.copy(connection, file) }
+
     override fun close() = lock.withLock { connection.close() }
 
     private fun migrate(directory: Path) {
@@ -71,9 +81,8 @@ class Database(directory: Path) : Closeable {
         }
         if (version == MIGRATIONS.size) return
         if (version > 0) {
-            val copy = Files.createDirectories(directory.resolve("sicherung")).resolve("vor-umstellung-$version.db")
-            Files.deleteIfExists(copy)
-            connection.update("VACUUM INTO ?", copy.toString())
+            val copy = Backup.folder(directory).resolve("vor-umstellung-$version.db")
+            Backup.copy(connection, copy)
             LoggerFactory.getLogger(javaClass).info("Datenbank vor der Umstellung gesichert: {}", copy)
         }
         transaction {

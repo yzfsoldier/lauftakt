@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { api, type ImportResult, type RunRow } from './api'
+  import { filter, LENGTHS, resetFilter, select, year } from './filter.svelte'
   import { dateTime, duration, km, month, pace } from './format'
   import { follow } from './router.svelte'
   import type { Load } from './session'
@@ -17,7 +18,10 @@
   let dragging = $state(false)
   let input = $state<HTMLInputElement>()
 
-  const shown = $derived((runs ?? []).filter((r) => showShort || r.distanceM >= MIN_DISTANCE_M))
+  const normal = $derived((runs ?? []).filter((r) => showShort || r.distanceM >= MIN_DISTANCE_M))
+  const filtered = $derived(!!(filter.text.trim() || filter.year || filter.length))
+  const shown = $derived(filtered ? select(normal, timezone) : normal)
+  const years = $derived([...new Set([...normal.map((r) => year(r.id, timezone)), ...(filter.year ? [filter.year] : [])])].sort().reverse())
   const short = $derived((runs ?? []).filter((r) => r.distanceM < MIN_DISTANCE_M).length)
   const sum = (list: RunRow[]) => list.reduce((total, r) => total + r.distanceM, 0)
   const count = (n: number) => (n === 1 ? '1 Lauf' : `${n} Läufe`)
@@ -62,9 +66,12 @@
   <div class="head">
     <div>
       <h1>Verlauf</h1>
-      {#if shown.length}<p class="soft">{count(shown.length)}, zusammen {km(sum(shown))} km</p>{/if}
+      {#if normal.length}<p class="soft" role="status">{count(shown.length)}{filtered ? ` von ${normal.length}` : ''}, zusammen {km(sum(shown))} km</p>{/if}
     </div>
-    <button onclick={() => input?.click()} disabled={!!progress}>Läufe importieren</button>
+    <div class="actions">
+      <button onclick={() => input?.click()} disabled={!!progress}>Läufe importieren</button>
+      {#if runs?.length}<a class="button" href="/api/runs/export" download>Alle exportieren</a>{/if}
+    </div>
     <input
       bind:this={input} type="file" multiple accept=".zip,.csv,.fit" hidden
       onchange={(e) => { importFiles([...(e.currentTarget.files ?? [])]); e.currentTarget.value = '' }}
@@ -77,7 +84,7 @@
 
   {#if !runs}
     {#if !error}<p class="soft">Läufe werden geladen …</p>{/if}
-  {:else if !shown.length}
+  {:else if !normal.length}
     <section class="panel">
       <h2>Noch keine Läufe</h2>
       <p class="soft">
@@ -85,6 +92,26 @@
         FIT-Dateien von Garmin gehen auch.
       </p>
     </section>
+  {:else}
+    <div class="filter" role="search">
+      <label>Suche <input bind:value={filter.text} type="search" placeholder="Ort, Monat, Wetter, Notiz" autocomplete="off" /></label>
+      <label>
+        Jahr
+        <select bind:value={filter.year}>
+          <option value="">Alle</option>
+          {#each years as y (y)}<option value={y}>{y}</option>{/each}
+        </select>
+      </label>
+      <label>
+        Länge
+        <select bind:value={filter.length}>
+          <option value="">Alle</option>
+          {#each LENGTHS as l (l.key)}<option value={l.key}>{l.label}</option>{/each}
+        </select>
+      </label>
+      {#if filtered}<button onclick={resetFilter}>Zurücksetzen</button>{/if}
+    </div>
+    {#if !shown.length}<section class="panel"><p>Kein Lauf passt zu dieser Auswahl.</p></section>{/if}
   {/if}
   {#each months as [name, list] (name)}
     <section>
@@ -120,6 +147,9 @@
 
 <style>
   .head { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+  .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+  .filter { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: end; }
+  .filter label:first-child, .filter button { grid-column: 1 / -1; }
   .trash { justify-self: start; padding: 10px 4px; }
   .drop { padding: 32px; border: 2px dashed var(--accent); border-radius: 20px; text-align: center; font-weight: 600; }
   section { display: grid; gap: 12px; }
@@ -139,6 +169,8 @@
   @media (min-width: 720px) {
     li a { grid-template-columns: 1fr 7em 5em 7em; }
     .name { grid-row: auto; }
+    .filter { grid-template-columns: 1fr 9em 12em auto; }
+    .filter label:first-child, .filter button { grid-column: auto; }
     .time { display: block; text-align: right; }
   }
 </style>

@@ -8,13 +8,15 @@ export interface ManagedUser {
 export interface Administration {
   users: ManagedUser[]; invites: { id: number; createdBy: string; expiresAt: number; email: string | null }[]; log: { at: number; actor: string; action: string }[]
   freeBytes: number; passwordLogin: boolean; canDisablePasswords: boolean
+  /** Letzte nächtliche Kopie der Datenbank. */
+  backupAt: number | null
 }
 export interface User { name: string; admin: boolean; timezone: string }
 export interface Device { id: number; name: string; createdAt: number; lastSeen: number; current: boolean }
 
 export interface RunRow {
   id: number; name: string; distanceM: number; durationMs: number; pace: number; symbol: string | null; hasRoute: boolean
-  weather: WeatherBadge | null
+  weather: WeatherBadge | null; note: string | null
 }
 
 /** [sky] ist das Symbol, null bei unbekanntem Wetter. */

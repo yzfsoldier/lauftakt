@@ -153,7 +153,7 @@ data class Config(
 
         fun fromEnvironment(env: Map<String, String> = System.getenv()) = Config(
             parseOrigin(env["LAUFTAKT_URL"].orEmpty()),
-            Path.of(env["LAUFTAKT_DATEN"] ?: "/daten"),
+            dataFolder(env),
             env["LAUFTAKT_WEB"]?.let(Path::of),
             (env["LAUFTAKT_PORT"] ?: "8080").toIntOrNull() ?: throw ConfigException("LAUFTAKT_PORT ist keine Zahl."),
             if (!switch(env, "LAUFTAKT_KARTE", default = true)) null
@@ -167,6 +167,8 @@ data class Config(
             AiConfig.fromEnvironment(env),
             env.secret("LAUFTAKT_UPDATE_KEY"),
         )
+
+        fun dataFolder(env: Map<String, String> = System.getenv()): Path = Path.of(env["LAUFTAKT_DATEN"] ?: "/daten")
 
         internal fun switch(env: Map<String, String>, name: String, default: Boolean) = when (env[name].orEmpty().trim().lowercase()) {
             "" -> default

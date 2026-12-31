@@ -25,6 +25,7 @@ import java.time.Clock
 @Serializable data class AdminAnswer(
     val users: List<ManagedUserAnswer>, val invites: List<InviteAnswer>, val log: List<LogAnswer>, val freeBytes: Long,
     val passwordLogin: Boolean, /** Dieser Admin ist über den Anbieter angemeldet und sperrt sich nicht aus. */ val canDisablePasswords: Boolean,
+    /** Letzte nächtliche Kopie der Datenbank. */ val backupAt: Long?,
 )
 @Serializable data class NewUserRequest(val name: String)
 @Serializable data class SwitchRequest(val on: Boolean)
@@ -66,6 +67,7 @@ internal fun Route.administration(config: Config, administration: Administration
                     administration.invites().map { InviteAnswer(it.id, it.createdBy, it.expiresAt, it.email) },
                     administration.log().map { LogAnswer(it.at, it.actor, it.action) },
                     runs.freeSpace(), config.oidc == null || administration.passwordLogin, config.oidc != null && session.oidc,
+                    Backup.last(config.data),
                 )
             },
         )

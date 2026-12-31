@@ -1,11 +1,13 @@
 <script lang="ts">
   import { api, type Device, type OwnLogin, type User } from './api'
+  import DeleteAccount from './DeleteAccount.svelte'
   import { follow } from './router.svelte'
   import type { Load } from './session'
+  import Timezone from './Timezone.svelte'
   import Training from './Training.svelte'
 
-  let { user, version, oidc, passwordLogin, mail, onleave, load: request }: {
-    user: User; version: string; oidc: string | null; passwordLogin: boolean; mail: boolean; onleave: () => void; load: Load
+  let { user, version, oidc, passwordLogin, mail, onleave, onchange, load: request }: {
+    user: User; version: string; oidc: string | null; passwordLogin: boolean; mail: boolean; onleave: () => void; onchange: (user: User) => void; load: Load
   } = $props()
   let devices = $state<Device[]>([])
   let current = $state('')
@@ -92,7 +94,7 @@
   <div class="head">
     <div>
       <h1>{user.name}</h1>
-      <p class="soft">{user.admin ? 'Admin' : 'Nutzer'} · Zeitzone {user.timezone} · Server {version}</p>
+      <p class="soft">{user.admin ? 'Admin' : 'Nutzer'} · Server {version}</p>
     </div>
     <button onclick={leave} disabled={busy}>Abmelden</button>
   </div>
@@ -106,6 +108,7 @@
     </section>
   {/if}
   <Training load={request} />
+  <Timezone {user} load={request} {onchange} />
   <section class="panel">
     <h2>Angemeldete Geräte</h2>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
@@ -177,10 +180,10 @@
       </form>
     </section>
   {/if}
+  {#if login}<DeleteAccount {user} hasPassword={login.hasPassword} load={request} {onleave} />{/if}
 </main>
 
 <style>
-  .button { display: flex; align-items: center; min-height: 44px; padding: 0 20px; border-radius: 22px; background: var(--field); color: var(--ink); font-weight: 600; text-decoration: none; }
   .head { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
   li { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line); }
   li:first-child { padding-top: 0; border-top: 0; }

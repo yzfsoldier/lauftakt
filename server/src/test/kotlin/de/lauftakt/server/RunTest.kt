@@ -159,6 +159,40 @@ class RunTest {
         assertTrue(Files.exists(old.resolve("sicherung/vor-umstellung-1.db")))
     }
 
+    @Test fun exportComesBackComplete() {
+        import(FitSamples.fit())
+        import(RunSamples.file(900, 1_000_000).toByteArray())
+        // Dieselbe Uhrzeit vor und nach der Umstellung auf Winterzeit.
+        val autumn = Instant.parse("2026-10-25T00:30:00Z").toEpochMilli()
+        for (id in listOf(autumn, autumn + 3_600_000)) import(RunSamples.file(900, id).toByteArray())
+        val rating = RunRating(7, Feeling.GOOD, "Beine schwer")
+        store.rate(anna.id, 1_000_000, rating.toJson())
+        store.delete(anna.id, import(RunSamples.file(900, 7_000_000).toByteArray()).let { 7_000_000L })
+        fun export(user: User) = ByteArrayOutputStream().also { store.export(user.id, java.time.ZoneId.of("Europe/Berlin"), it) }.toByteArray()
+        assertEquals(ImportResult(added = 4, ratings = 1), import(export(anna), bert))
+        assertEquals(ids(), ids(bert))
+        for (id in ids()) assertEquals(String(store.csv(anna.id, id)!!), String(store.csv(bert.id, id)!!))
+        assertEquals(rating, store.find(bert.id, 1_000_000)!!.rating)
+        Files.delete(data.resolve("laeufe/${anna.id}/1000000.csv.gz"))
+        val names = java.util.zip.ZipInputStream(export(anna).inputStream()).use { zip -> generateSequence { zip.nextEntry?.name }.toList() }
+        assertTrue("FEHLENDE_LAEUFE.txt" in names)
+    }
+
+    @Test fun exportsBelongToTheUser() {
+        import(RunSamples.file(900, 1_000_000).toByteArray())
+        server {
+            suspend fun load(path: String, user: User?) = get(path) { user?.let { header(HttpHeaders.Cookie, "__Host-lauftakt=${accounts.startSession(it, "Test")}") } }
+            val one = load("/api/runs/1000000/csv", anna)
+            assertEquals(String(store.csv(anna.id, 1_000_000)!!), one.bodyAsText())
+            assertTrue(one.headers[HttpHeaders.ContentDisposition]!!.let { it.startsWith("attachment") && "lauftakt_1970-01-01_01-16-40.csv" in it })
+            assertEquals(HttpStatusCode.NotFound, load("/api/runs/1000000/csv", bert).status)
+            assertEquals(HttpStatusCode.Unauthorized, load("/api/runs/export", null).status)
+            val all = load("/api/runs/export", anna)
+            assertEquals(HttpStatusCode.OK, all.status)
+            assertTrue("lauftakt_2026-12-31.zip" in all.headers[HttpHeaders.ContentDisposition]!!)
+        }
+    }
+
     private fun server(map: MapSource? = MapSource.openStreetMap(), block: suspend HttpClient.() -> Unit) = testApplication {
         application { lauftakt(Config(URL, data, null, map = map), accounts, Administration(db, clock), Recovery(db, clock), store, "code", clock) }
         client.block()

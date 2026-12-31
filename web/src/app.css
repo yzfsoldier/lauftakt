@@ -29,7 +29,7 @@ dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 form { display: grid; gap: 16px; }
 label { display: grid; gap: 6px; font-size: 15px; font-weight: 500; }
 label small { font-weight: 400; font-size: 14px; color: var(--soft); }
-input {
+input, select {
   width: 100%; min-height: 48px; padding: 0 14px; border: 1px solid transparent; border-radius: 12px;
   background: var(--field); color: inherit; font: inherit;
 }
@@ -39,6 +39,7 @@ button {
   min-height: 44px; padding: 0 20px; border: 0; border-radius: 22px; background: var(--field); color: var(--ink);
   font: inherit; font-weight: 600; cursor: pointer;
 }
+a.button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 20px; border-radius: 22px; background: var(--field); color: var(--ink); font-weight: 600; text-decoration: none; }
 button.main { min-height: 48px; background: var(--accent); color: var(--on-accent); }
 button[aria-pressed='true'] { background: var(--accent); color: var(--on-accent); }
 button:disabled { opacity: 0.6; cursor: default; }

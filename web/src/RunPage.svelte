@@ -185,7 +185,10 @@
           <button onclick={() => (asking = false)} disabled={busy}>Abbrechen</button>
         </div>
       {:else}
-        <button onclick={() => (asking = true)}>Lauf löschen</button>
+        <div>
+          <a class="button" href="/api/runs/{id}/csv" download>Als CSV exportieren</a>
+          <button onclick={() => (asking = true)}>Lauf löschen</button>
+        </div>
       {/if}
     </section>
   {/if}

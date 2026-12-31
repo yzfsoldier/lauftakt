@@ -147,6 +147,11 @@ class Accounts(private val db: Database, private val clock: Clock = Clock.system
         }
     }
 
+    fun changeTimezone(user: User, timezone: String) {
+        if (timezone !in ZoneId.getAvailableZoneIds()) throw InvalidInput("Diese Zeitzone gibt es nicht.")
+        db.transaction { update("UPDATE users SET timezone = ? WHERE id = ?", timezone, user.id) }
+    }
+
     fun email(user: User): String? = db.transaction { query("SELECT email FROM users WHERE id = ?", user.id) { it.getString(1) }.singleOrNull() }
 
     private fun Connection.exists() = query("SELECT 1 FROM users LIMIT 1") {}.isNotEmpty()

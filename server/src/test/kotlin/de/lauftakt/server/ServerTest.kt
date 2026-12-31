@@ -179,6 +179,34 @@ class ServerTest {
         assertNull(accounts.login("anna", PASSWORD))
     }
 
+    @Test fun timezoneCanBeChanged() = server {
+        val cookie = cookie(send("/api/setup", setup()))
+        assertEquals(HttpStatusCode.UnprocessableEntity, send("/api/me/timezone", """{"timezone":"Mond/Krater"}""", cookie).status)
+        assertTrue("Asia/Tokyo" in send("/api/me/timezone", """{"timezone":"Asia/Tokyo"}""", cookie).bodyAsText())
+        assertTrue("Asia/Tokyo" in read("/api/me", cookie).bodyAsText())
+    }
+
+    @Test fun ownAccountCanBeDeletedButNotTheLastAdmin() = server {
+        val admin = cookie(send("/api/setup", setup()))
+        fun confirm(text: String) = """{"confirmation":"$text"}"""
+        assertTrue("einzige Admin" in send("/api/me/delete", confirm(PASSWORD), admin).bodyAsText())
+        val anna = accounts.createUser("anna", PASSWORD, "Europe/Berlin", Role.USER)
+        val files = java.nio.file.Files.createDirectories(folder.root.toPath().resolve("daten/laeufe/${anna.id}"))
+        val cookie = cookie(send("/api/login", login("anna")))
+        assertEquals(HttpStatusCode.UnprocessableEntity, send("/api/me/delete", confirm("anna"), cookie).status)
+        assertEquals(HttpStatusCode.NoContent, send("/api/me/delete", confirm(PASSWORD), cookie).status)
+        assertEquals(HttpStatusCode.Unauthorized, read("/api/me", cookie).status)
+        assertEquals(HttpStatusCode.Unauthorized, send("/api/login", login("anna")).status)
+        assertFalse(java.nio.file.Files.exists(files))
+        assertEquals(HttpStatusCode.OK, read("/api/me", admin).status)
+        // Ohne Passwort, etwa nur über Authentik angemeldet: der eigene Name bestätigt.
+        val bert = accounts.createUser("bert", PASSWORD, "Europe/Berlin", Role.USER)
+        db.transaction { update("UPDATE users SET password_hash = NULL WHERE id = ?", bert.id) }
+        val session = "lauftakt=${accounts.startSession(bert, "Test")}".let { if (admin.startsWith("__Host-")) "__Host-$it" else it }
+        assertEquals(HttpStatusCode.UnprocessableEntity, send("/api/me/delete", confirm("anna"), session).status)
+        assertEquals(HttpStatusCode.NoContent, send("/api/me/delete", confirm(" Bert "), session).status)
+    }
+
     @Test fun forgottenPasswordCanBeReset() {
         val anna = accounts.createUser("anna", PASSWORD, "UTC", Role.USER)
         val token = accounts.startSession(anna, "a")

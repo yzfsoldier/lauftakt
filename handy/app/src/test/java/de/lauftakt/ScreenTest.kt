@@ -23,6 +23,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import de.lauftakt.history.GarminRun
@@ -607,6 +608,49 @@ class ScreenTest {
     @Test fun runsWithoutPositionShowNoWeather() {
         openRun(withServer)
         compose.onNodeWithText("Wetter").assertDoesNotExist()
+    }
+
+    @Test fun pullingTheHistoryDownSyncs() {
+        val server = ServerState("lauf.example.de", "anna", confirmed = true, twoWay = true, status = "Zuletzt um 14:58: 1 Lauf geholt")
+        var state by mutableStateOf(idle.copy(history = listOf(reportRun)))
+        compose.setContent { LauftaktTheme(false) { LauftaktApp(state, actions) } }
+        fun pull() = compose.onRoot().performTouchInput { swipeDown(startY = height * 0.3f, endY = height * 0.8f) }
+        compose.onNodeWithText("Verlauf").performClick()
+        pull()
+        assertTrue("ohne Server", "upload" !in calls)
+        state = state.copy(server = server)
+        compose.onNodeWithText("Zuletzt um", substring = true).assertDoesNotExist()
+        pull()
+        compose.waitForIdle()
+        assertEquals(1, calls.count { it == "upload" })
+        compose.onNodeWithText("Zuletzt um 14:58: 1 Lauf geholt").assertIsDisplayed()
+        // Der Kreis verschwindet erst nach einem Moment, so lange zählt Ziehen nicht.
+        compose.mainClock.advanceTimeBy(1_000)
+        pull()
+        compose.waitForIdle()
+        assertEquals("beliebig oft", 2, calls.count { it == "upload" })
+        compose.mainClock.advanceTimeBy(1_000)
+        // Während des Abgleichs zeigt sich der Kreis, ein weiteres Ziehen startet nichts Neues.
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        pull()
+        compose.mainClock.advanceTimeBy(200)
+        assertEquals(3, calls.count { it == "upload" })
+        state = state.copy(server = server.copy(busy = true, status = "Gleiche ab …"))
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.onNodeWithText("Gleiche ab …").assertIsDisplayed()
+        compose.runOnUiThread {
+            val view = compose.activity.window.decorView
+            val picture = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(picture))
+            File("build/screens").apply { mkdirs() }.resolve("verlauf-abgleich.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        pull()
+        compose.mainClock.advanceTimeBy(1_000)
+        assertEquals(3, calls.count { it == "upload" })
+        state = state.copy(server = server.copy(status = "Der Server ist gerade nicht erreichbar."))
+        compose.mainClock.autoAdvance = true
+        compose.onNodeWithText("Der Server ist gerade nicht erreichbar.").assertIsDisplayed()
     }
 
     @Test fun shortRunsCanBeShownTemporarily() {

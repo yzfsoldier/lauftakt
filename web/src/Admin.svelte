@@ -99,6 +99,15 @@
   <div>
     <h1>Verwaltung</h1>
     <p class="soft">Server {version}{data ? ` · ${bytes(data.freeBytes)} frei` : ''}</p>
+    {#if data}
+      {#if data.backupAt !== null && Date.now() - data.backupAt < 2 * 86_400_000}
+        <p class="soft">Datenbank zuletzt gesichert: {time(data.backupAt)}</p>
+      {:else}
+        <p class="error" role="alert">
+          {data.backupAt === null ? 'Die Datenbank ist noch nicht gesichert.' : `Die letzte Kopie der Datenbank ist vom ${time(data.backupAt)}.`} Der Grund steht im Log des Containers.
+        </p>
+      {/if}
+    {/if}
   </div>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if secret}

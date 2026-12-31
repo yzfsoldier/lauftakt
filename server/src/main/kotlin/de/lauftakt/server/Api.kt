@@ -57,6 +57,9 @@ import java.time.Clock
 @Serializable data class SetupRequest(val code: String, val name: String, val password: String, val timezone: String)
 @Serializable data class LoginRequest(val name: String, val password: String)
 @Serializable data class PasswordRequest(val current: String, val new: String)
+@Serializable data class TimezoneRequest(val timezone: String)
+/** [confirmation] ist das Passwort oder, wenn es keines gibt, der eigene Name. */
+@Serializable data class LeaveRequest(val confirmation: String)
 @Serializable data class UserAnswer(val name: String, val admin: Boolean, val timezone: String)
 @Serializable data class DeviceAnswer(val id: Long, val name: String, val createdAt: Long, val lastSeen: Long, val current: Boolean)
 
@@ -132,7 +135,7 @@ fun Application.lauftakt(
                     this.cookies = cookies
                 }
                 appCode(codes)
-                account(accounts, administration, cookies, clock)
+                account(accounts, administration, runs, cookies, clock)
                 if (oidc != null) oidcLink(config, config.oidc, oidc, accounts, administration, flowCookie, clock)
                 if (letters != null) ownEmail(accounts, recovery, letters, clock)
                 administration(config, administration, runs, letters)
@@ -214,7 +217,7 @@ private fun Route.open(config: Config, accounts: Accounts, administration: Admin
 }
 
 /** Eigenes Konto. Jeder Zugriff ist an den angemeldeten Nutzer gebunden. */
-private fun Route.account(accounts: Accounts, administration: Administration, cookies: SafeCookie, clock: Clock) {
+private fun Route.account(accounts: Accounts, administration: Administration, runs: RunStore, cookies: SafeCookie, clock: Clock) {
     val passwordAttempts = Throttle(10, clock)
 
     get("/me") { call.respond(call.session.user.answer()) }
@@ -234,6 +237,25 @@ private fun Route.account(accounts: Accounts, administration: Administration, co
         val changed = withContext(Dispatchers.IO) { accounts.changePassword(call.session, request.current, request.new) }
         if (!changed) throw ApiError(HttpStatusCode.UnprocessableEntity, "Das bisherige Passwort stimmt nicht.")
         passwordAttempts.reset(key)
+        call.respond(HttpStatusCode.NoContent)
+    }
+    post("/me/timezone") {
+        val request = call.receive<TimezoneRequest>()
+        val user = call.session.user
+        withContext(Dispatchers.IO) { accounts.changeTimezone(user, request.timezone) }
+        call.respond(user.copy(timezone = request.timezone).answer())
+    }
+    post("/me/delete") {
+        val request = call.receive<LeaveRequest>()
+        val user = call.session.user
+        if (!passwordAttempts.allow("${user.id}")) tooMany()
+        withContext(Dispatchers.IO) {
+            if (accounts.hasPassword(user)) {
+                if (!accounts.knowsPassword(user, request.confirmation)) throw InvalidInput("Das Passwort stimmt nicht.")
+            } else if (Accounts.normalize(request.confirmation) != user.name) throw InvalidInput("Der eingegebene Name stimmt nicht.")
+            runs.remove(user.id) { administration.leave(user) }
+        }
+        cookies.clear(call)
         call.respond(HttpStatusCode.NoContent)
     }
     get("/me/devices") {

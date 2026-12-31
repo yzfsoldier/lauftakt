@@ -73,6 +73,13 @@ class Administration(private val db: Database, private val clock: Clock = Clock.
         log(admin.name, "Konto „${target.name}“ gelöscht")
     }
 
+    /** Das eigene Konto. Wie bei [delete] löscht [RunStore.remove] die Dateien. */
+    fun leave(user: User) = db.transaction {
+        if (user.role == Role.ADMIN && isLastAdmin(user.id)) throw InvalidInput("Du bist der einzige Admin. Mach zuerst jemand anderen zum Admin.")
+        update("DELETE FROM users WHERE id = ?", user.id)
+        log(user.name, "Eigenes Konto gelöscht")
+    }
+
     /** Gilt einmal und [INVITE_LIFETIME] lang. Liefert den Schlüssel, gespeichert wird nur sein Hash. */
     fun invite(admin: User, email: String? = null): String = db.transaction {
         requireAdmin(admin)
