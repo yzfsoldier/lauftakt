@@ -17,21 +17,24 @@ data class PlacedTile(val tile: MapTile, val left: Float, val top: Float)
 
 /**
  * Passt eine Strecke in eine Fläche ein (Web-Mercator, Norden oben).
- * [places] sind Breite und Länge in Grad, alle Maße Pixel.
+ * [places] sind Breite und Länge in Grad, alle Maße Pixel. Oben und unten bleiben [top] und
+ * [bottom] frei, weil dort etwas die Karte verdeckt.
  */
 class RouteProjection(
     places: List<Pair<Double, Double>>, private val width: Float, private val height: Float, margin: Float, density: Float,
+    top: Float = 0f, bottom: Float = 0f,
 ) {
     // Weltkoordinaten von 0 bis 1, y wächst nach Süden.
     private val xs = places.map { worldX(it.second) }
     private val ys = places.map { worldY(it.first) }
+    private val middle = (top + height - bottom) / 2
     private val centerX = (xs.min() + xs.max()) / 2
     private val centerY = (ys.min() + ys.max()) / 2
 
     /** Pixel für die ganze Welt. Sehr kurze Strecken werden nicht beliebig vergrößert. */
     private val world = minOf(
         (width - 2 * margin) / max(xs.max() - xs.min(), 1e-12),
-        (height - 2 * margin) / max(ys.max() - ys.min(), 1e-12),
+        (height - top - bottom - 2 * margin) / max(ys.max() - ys.min(), 1e-12),
         TILE * density / SHARPNESS * 2.0.pow(MAX_ZOOM),
     )
 
@@ -42,13 +45,13 @@ class RouteProjection(
     val tileSize: Float = (world / 2.0.pow(zoom)).toFloat()
 
     fun x(longitude: Double) = (width / 2 + (worldX(longitude) - centerX) * world).toFloat()
-    fun y(latitude: Double) = (height / 2 + (worldY(latitude) - centerY) * world).toFloat()
+    fun y(latitude: Double) = (middle + (worldY(latitude) - centerY) * world).toFloat()
 
     /** Nur die sichtbaren Kacheln; mehr abzurufen erlaubt OpenStreetMap nicht. */
     fun tiles(): List<PlacedTile> {
         val count = 1 shl zoom
         val left = width / 2 - centerX * world
-        val top = height / 2 - centerY * world
+        val top = middle - centerY * world
         val size = world / count
         fun range(offset: Double, length: Float) =
             floor(-offset / size).toInt().coerceAtLeast(0)..floor((length - 1 - offset) / size).toInt().coerceAtMost(count - 1)

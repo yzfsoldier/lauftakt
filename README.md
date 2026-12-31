@@ -95,6 +95,10 @@ Datensicherung und gehen an KI-Berichte. Der CSV-Export eines einzelnen Laufs en
 
 ## Karte (ab 0.19)
 
+Ab 0.27 liegt die Karte beim Öffnen eines Laufs fest im Hintergrund, die übrigen Elemente gleiten beim
+Scrollen darüber. Die Strecke läuft beim Öffnen einmal ab, 2 bis 4 Sekunden lang und im Verhältnis zum
+echten Tempo. Ist die Karte ausgeschaltet, erscheint stattdessen der Umriss weiter unten.
+
 Läufe mit GPS erscheinen auf einer Karte aus Kacheln von
 [OpenStreetMap](https://www.openstreetmap.org/copyright), im dunklen Design abgedunkelt.
 Mit einem [Schlüssel von CARTO](https://carto.com/basemaps/apikey) (ab 0.20, für private Nutzung

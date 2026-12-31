@@ -11,6 +11,8 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performScrollTo
@@ -251,6 +253,81 @@ class ScreenTest {
         compose.onNodeWithText("Strecken auf einer Karte zeigen").performScrollTo().performClick()
         assertEquals("map true", calls.last())
     }
+
+    /** Kachel mit Rand, damit die Karte auf den Bildern zu erkennen ist. */
+    private fun gridTile() = ImageBitmap(256, 256).also { image ->
+        val canvas = androidx.compose.ui.graphics.Canvas(image)
+        val paint = androidx.compose.ui.graphics.Paint()
+        paint.color = androidx.compose.ui.graphics.Color(0xFFD9E3D2)
+        canvas.drawRect(0f, 0f, 256f, 256f, paint)
+        paint.color = androidx.compose.ui.graphics.Color.White
+        for (i in 0..3) {
+            canvas.drawRect(i * 64f, 0f, i * 64f + 6, 256f, paint)
+            canvas.drawRect(0f, i * 64f, 256f, i * 64f + 6, paint)
+        }
+    }
+
+    private fun mapStaysBehind(dark: Boolean) {
+        val run = RunParser.parse(RunParserTest.sensorRun().lineSequence())!!
+        tileImage = { gridTile() }
+        show(idle.copy(history = listOf(run)), dark)
+        compose.onNodeWithText("Verlauf").performClick()
+        compose.onNodeWithText("1,80 km").performClick()
+        compose.waitForIdle()
+        val name = if (dark) "dunkel" else "hell"
+        save("karte-hinten-$name")
+        val map = compose.onNodeWithContentDescription("Karte der Strecke")
+        val before = map.fetchSemanticsNode().boundsInRoot
+        val label = compose.onNodeWithText("Distanz").fetchSemanticsNode().boundsInRoot.top
+        assertTrue("Karte füllt die Breite bis oben: $before", before.top == 0f && before.left == 0f)
+        compose.onRoot().performTouchInput { swipeUp(startY = height * 0.7f, endY = height * 0.45f) }
+        compose.waitForIdle()
+        save("karte-halb-$name")
+        assertEquals("Karte bleibt stehen", before, map.fetchSemanticsNode().boundsInRoot)
+        assertTrue(compose.onNodeWithText("Distanz").fetchSemanticsNode().boundsInRoot.top < label)
+        compose.onNodeWithText("Kilometer").performScrollTo()
+        compose.waitForIdle()
+        save("karte-verdeckt-$name")
+        compose.onNodeWithContentDescription("Weitere Optionen").performClick()
+        compose.onNodeWithText("Als CSV exportieren").performClick()
+        compose.onNodeWithContentDescription("Zurück zum Verlauf").performClick()
+        compose.onNodeWithText("1,80 km").assertIsDisplayed()
+    }
+
+    @Test fun routeIsDrawnLikeTheRun() {
+        val run = RunParser.parse(RunParserTest.sensorRun().lineSequence())!!
+        tileImage = { gridTile() }
+        show(idle.copy(history = listOf(run)), dark = false)
+        compose.onNodeWithText("Verlauf").performClick()
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithText("1,80 km").performClick()
+        val drawn = ArrayList<Int>()
+        fun step(name: String, ms: Long) {
+            compose.mainClock.advanceTimeBy(ms)
+            save("ablauf-$name")
+            val image = android.graphics.BitmapFactory.decodeFile("build/screens/ablauf-$name.png")
+            // Nur die Linie ist auf der Testkarte kräftig gefärbt.
+            drawn += (0 until image.height / 2).sumOf { y ->
+                (0 until image.width).count { x ->
+                    val c = image.getPixel(x, y)
+                    val parts = listOf(c shr 16 and 255, c shr 8 and 255, c and 255)
+                    parts.max() - parts.min() > 80
+                }
+            }
+        }
+        step("1", 300)
+        step("2", 600)
+        step("3", 600)
+        step("4", 3000)
+        step("5", 3000)
+        assertTrue("Linie wächst: $drawn", drawn.take(4).zipWithNext().all { (a, b) -> b > a })
+        assertEquals("danach bleibt sie stehen", drawn[3], drawn[4])
+        compose.mainClock.autoAdvance = true
+    }
+
+    @Test fun mapStaysBehindContentLight() = mapStaysBehind(dark = false)
+    @Test fun mapStaysBehindContentDark() = mapStaysBehind(dark = true)
 
     private fun cartoSource(dark: Boolean) {
         val run = RunParser.parse(RunParserTest.sensorRun().lineSequence())!!

@@ -1,6 +1,19 @@
 package de.lauftakt.test.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.coerceIn
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -78,7 +91,7 @@ fun HistoryScreen(state: AppState, actions: AppActions, modifier: Modifier = Mod
             modifier,
         )
     } else {
-        RunList(state, showShort, { showShort = !showShort }, { selected = it }, modifier)
+        RunList(state, showShort, { showShort = !showShort }, { selected = it }, modifier.statusBarsPadding())
     }
 }
 
@@ -163,88 +176,156 @@ private fun RunDetails(
 ) {
     var confirming by rememberSaveable { mutableStateOf(false) }
     if (confirming) DeleteDialog(run, onDelete) { confirming = false }
-    Column(
-        modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onBack) { Icon(painterResource(R.drawable.ic_back), "Zurück zum Verlauf") }
-            Text(formatDate(run.startedAtMs), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-            RunMenu(onExport) { confirming = true }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Metric("Distanz", formatKm(run.distanceM), "km", Modifier.weight(1f))
-            Metric("Laufzeit", formatDuration(run.durationMs), "", Modifier.weight(1f))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Metric("Tempo", formatPace(run.paceSeconds), "min/km", Modifier.weight(1f))
-            Metric("Schritte", run.cadence?.toString() ?: "–", "/min", Modifier.weight(1f))
-        }
-        if (run.heartRate != null || run.ascentM != null) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Metric("Puls im Schnitt", run.heartRate?.toString() ?: "–", "/min", Modifier.weight(1f))
-                Metric("Anstieg", run.ascentM?.toString() ?: "–", "m", Modifier.weight(1f))
+    val located = run.points.count { it.latitude != null } > 1
+    val wind = state.weather[run.id]?.windDirection
+    if (!located || !state.settings.map) {
+        Column(
+            modifier.statusBarsPadding().fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onBack) { Icon(painterResource(R.drawable.ic_back), "Zurück zum Verlauf") }
+                Text(formatDate(run.startedAtMs), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                RunMenu(onExport) { confirming = true }
             }
+            RunContent(run, state, onRate, onReport)
         }
-        RatingPanel(state.ratings[run.id], onRate)
-        ReportPanel(run.id, state, onReport)
-        Panel {
-            Text("Tempoverlauf", style = MaterialTheme.typography.titleMedium)
-            PaceChart(run.points)
-        }
-        if (run.heartRate != null) {
-            Panel {
-                Text("Pulsverlauf", style = MaterialTheme.typography.titleMedium)
-                HeartRateChart(run.points)
-            }
-        }
-        RunningForm(run)
-        if (run.points.any { it.altitudeM != null }) {
-            Panel {
-                Text("Höhenprofil", style = MaterialTheme.typography.titleMedium)
-                AltitudeChart(run.points)
-            }
-        }
-        if (run.points.count { it.latitude != null } > 1) {
-            Panel {
-                Text("Strecke", style = MaterialTheme.typography.titleMedium)
-                RouteView(
-                    run.points, state.weather[run.id]?.windDirection, state.settings.mapKeySet, onTile.takeIf { state.settings.map },
-                )
-            }
-        }
-        WeatherPanel(run, state)
-        val more = listOfNotNull(
-            run.maxHeartRate?.let { "Höchster Puls" to "$it/min" },
-            run.descentM?.let { "Abstieg" to "$it m" },
-            run.calories?.let { "Kalorien" to "$it kcal" },
-            run.powerW?.let { "Leistung im Schnitt" to "$it W" },
-            run.trainingEffect?.let { "Training Effect (1–5)" to String.format(Locale.GERMANY, "%.1f", it) },
+        return
+    }
+    val source = mapSource(state.settings.mapKeySet)
+    var incomplete by remember(run.id) { mutableStateOf(false) }
+    // Beim Drehen des Handys nicht noch einmal abspielen.
+    var played by rememberSaveable(run.id) { mutableStateOf(false) }
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val bar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + BAR_HEIGHT
+        val free = (maxHeight * 0.55f).coerceIn(minOf(260.dp, maxHeight), 520.dp)
+        RouteMap(
+            run.points, wind, source, onTile, Modifier.fillMaxWidth().height(free + SHEET_CORNER),
+            top = bar, bottom = SHEET_CORNER, onIncomplete = { incomplete = it },
+            animate = !played, onPlayed = { played = true },
         )
-        if (more.isNotEmpty()) {
-            Panel {
-                Text("Weitere Werte", style = MaterialTheme.typography.titleMedium)
-                more.forEach { (name, value) -> ValueRow(name, value) }
+        val scroll = rememberScrollState()
+        Column(Modifier.fillMaxSize().imePadding().verticalScroll(scroll)) {
+            // Durch diese Lücke ist die Karte zu sehen, bis das Blatt darüber gescrollt ist.
+            Box(Modifier.fillMaxWidth().height(free)) {
+                MapAttribution(source, Modifier.align(Alignment.BottomEnd))
+            }
+            Surface(
+                Modifier.fillMaxWidth().heightIn(min = this@BoxWithConstraints.maxHeight - bar),
+                RoundedCornerShape(topStart = SHEET_CORNER, topEnd = SHEET_CORNER), MaterialTheme.colorScheme.background,
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        formatDate(run.startedAtMs), Modifier.padding(horizontal = 4.dp).padding(top = 4.dp),
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                    Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        RouteLegend(run.points)
+                        Label("Ring: Start, Punkt: Ziel." + if (wind != null) " Pfeil: Windrichtung." else "")
+                        if (incomplete) Label("Die Karte ist unvollständig. Öffne den Lauf mit Internetverbindung noch einmal.")
+                    }
+                    RunContent(run, state, onRate, onReport)
+                }
             }
         }
-        val onTarget = run.onTarget
-        val tooFast = run.tooFast
-        val target = run.targetPaceSeconds
-        if (onTarget != null && tooFast != null && target != null) {
-            val fast = (tooFast * 100).roundToInt()
-            val good = (onTarget * 100).roundToInt()
-            Panel {
-                Text("Zieltempo ${formatPace(target)} min/km", style = MaterialTheme.typography.titleMedium)
-                ValueRow("Tempo passt (±3 %)", "$good %")
-                ValueRow("Zu schnell", "$fast %")
-                ValueRow("Zu langsam", "${(100 - good - fast).coerceAtLeast(0)} %")
+        // Sobald das Blatt die Leiste erreicht, braucht sie einen eigenen Hintergrund und das Datum.
+        val edge = with(LocalDensity.current) { (free - bar).toPx() }
+        val covered by remember(edge) { derivedStateOf { scroll.value >= edge } }
+        Row(
+            Modifier.fillMaxWidth()
+                .then(if (covered) Modifier.background(MaterialTheme.colorScheme.background) else Modifier)
+                .statusBarsPadding().height(BAR_HEIGHT).padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val plate = if (covered) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.9f)
+            Surface(shape = CircleShape, color = plate) {
+                IconButton(onBack) { Icon(painterResource(R.drawable.ic_back), "Zurück zum Verlauf") }
             }
+            Text(
+                if (covered) formatDate(run.startedAtMs) else "", Modifier.weight(1f),
+                style = MaterialTheme.typography.titleMedium, maxLines = 1,
+            )
+            Surface(shape = CircleShape, color = plate) { RunMenu(onExport) { confirming = true } }
         }
-        if (run.splits.isNotEmpty()) {
-            Panel {
-                Text("Kilometer", style = MaterialTheme.typography.titleMedium)
-                run.splits.forEach { ValueRow(it.label, "${formatPace(it.paceSeconds)} min/km") }
-            }
+    }
+}
+
+private val BAR_HEIGHT = 64.dp
+private val SHEET_CORNER = 24.dp
+
+/** Alles zu einem Lauf unterhalb von Datum und Karte. */
+@Composable
+private fun RunContent(run: RunRecord, state: AppState, onRate: (RunRating) -> Unit, onReport: () -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Metric("Distanz", formatKm(run.distanceM), "km", Modifier.weight(1f))
+        Metric("Laufzeit", formatDuration(run.durationMs), "", Modifier.weight(1f))
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Metric("Tempo", formatPace(run.paceSeconds), "min/km", Modifier.weight(1f))
+        Metric("Schritte", run.cadence?.toString() ?: "–", "/min", Modifier.weight(1f))
+    }
+    if (run.heartRate != null || run.ascentM != null) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Metric("Puls im Schnitt", run.heartRate?.toString() ?: "–", "/min", Modifier.weight(1f))
+            Metric("Anstieg", run.ascentM?.toString() ?: "–", "m", Modifier.weight(1f))
+        }
+    }
+    RatingPanel(state.ratings[run.id], onRate)
+    ReportPanel(run.id, state, onReport)
+    Panel {
+        Text("Tempoverlauf", style = MaterialTheme.typography.titleMedium)
+        PaceChart(run.points)
+    }
+    if (run.heartRate != null) {
+        Panel {
+            Text("Pulsverlauf", style = MaterialTheme.typography.titleMedium)
+            HeartRateChart(run.points)
+        }
+    }
+    RunningForm(run)
+    if (run.points.any { it.altitudeM != null }) {
+        Panel {
+            Text("Höhenprofil", style = MaterialTheme.typography.titleMedium)
+            AltitudeChart(run.points)
+        }
+    }
+    if (!state.settings.map && run.points.count { it.latitude != null } > 1) {
+        Panel {
+            Text("Strecke", style = MaterialTheme.typography.titleMedium)
+            RouteOutline(run.points, state.weather[run.id]?.windDirection)
+        }
+    }
+    WeatherPanel(run, state)
+    val more = listOfNotNull(
+        run.maxHeartRate?.let { "Höchster Puls" to "$it/min" },
+        run.descentM?.let { "Abstieg" to "$it m" },
+        run.calories?.let { "Kalorien" to "$it kcal" },
+        run.powerW?.let { "Leistung im Schnitt" to "$it W" },
+        run.trainingEffect?.let { "Training Effect (1–5)" to String.format(Locale.GERMANY, "%.1f", it) },
+    )
+    if (more.isNotEmpty()) {
+        Panel {
+            Text("Weitere Werte", style = MaterialTheme.typography.titleMedium)
+            more.forEach { (name, value) -> ValueRow(name, value) }
+        }
+    }
+    val onTarget = run.onTarget
+    val tooFast = run.tooFast
+    val target = run.targetPaceSeconds
+    if (onTarget != null && tooFast != null && target != null) {
+        val fast = (tooFast * 100).roundToInt()
+        val good = (onTarget * 100).roundToInt()
+        Panel {
+            Text("Zieltempo ${formatPace(target)} min/km", style = MaterialTheme.typography.titleMedium)
+            ValueRow("Tempo passt (±3 %)", "$good %")
+            ValueRow("Zu schnell", "$fast %")
+            ValueRow("Zu langsam", "${(100 - good - fast).coerceAtLeast(0)} %")
+        }
+    }
+    if (run.splits.isNotEmpty()) {
+        Panel {
+            Text("Kilometer", style = MaterialTheme.typography.titleMedium)
+            run.splits.forEach { ValueRow(it.label, "${formatPace(it.paceSeconds)} min/km") }
         }
     }
 }
