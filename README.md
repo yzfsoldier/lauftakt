@@ -253,7 +253,9 @@ kommt von `main`. Zum Herunterladen den Server einmal anmelden, mit einem GitHub
 - Uploads dürfen bis zu 200 MB groß sein. Viele Reverse Proxys erlauben weniger, bei nginx hilft `client_max_body_size 200m;`.
 - Karte: Der Browser lädt die Kacheln direkt von OpenStreetMap, der Anbieter sieht also den Kartenausschnitt und die
   IP-Adresse. `LAUFTAKT_KARTE=aus` zeigt stattdessen nur den Umriss der Strecke. Mit `LAUFTAKT_CARTO_KEY` kommt die Karte von
-  CARTO; der Schlüssel ist für angemeldete Nutzer sichtbar und sollte bei CARTO auf die eigene Domain beschränkt sein.
+  CARTO; der Schlüssel ist für angemeldete Nutzer sichtbar und sollte bei CARTO auf die eigene Domain beschränkt sein. Die App
+  braucht einen eigenen ohne diese Beschränkung. Zeigen die Kacheln einen Hinweis statt der Karte, stimmt der Schlüssel nicht.
+- Unraid: Beide Variablen im Container über „Add another Path, Port, Variable …“ als „Variable“ anlegen.
 - Der Einrichtungscode legt das erste Konto an, das Admin ist. Bei jedem Start gibt es einen neuen.
 - Passwort vergessen: `docker compose exec lauftakt lauftakt passwort NAME` vergibt ein neues und meldet alle Geräte ab.
 - Aktualisieren: `docker compose pull`, dann `docker compose up -d`. Alles Wichtige liegt im Ordner `daten`; zum Sichern den

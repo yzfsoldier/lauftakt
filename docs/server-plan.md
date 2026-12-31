@@ -1,7 +1,7 @@
 # Plan: Lauftakt-Server mit Weboberfläche und Sync
 
 Stand 31.12.2026, Grundlage ist App 0.32. Etappe 1 ist mit App 0.33 veröffentlicht. Etappe 2 läuft auf
-dem eigenen Server. Etappe 3 ist gebaut, der Vergleich mit den echten Läufen in der App steht aus.
+dem eigenen Server. Etappe 3 ebenso, ein erster Vergleich mit der App passt.
 
 ## Ziel
 

@@ -20,28 +20,73 @@
     // Erst nach einem Klick, sonst bleibt man beim Scrollen der Seite in der Karte hängen.
     map.on('click', () => map.scrollWheelZoom.enable())
     map.on('mouseout', () => map.scrollWheelZoom.disable())
+    let tiles: L.TileLayer | undefined
     if (source) {
       const link = document.createElement('a')
       Object.assign(link, { href: source.attributionUrl, textContent: source.attribution, target: '_blank', rel: 'noopener' })
       L.control.attribution({ prefix: false }).addAttribution(link.outerHTML).addTo(map)
       // OpenStreetMap verlangt von Webseiten die Angabe, von welcher Seite der Abruf kommt.
-      L.tileLayer(source.url, { maxZoom: 19, referrerPolicy: 'strict-origin-when-cross-origin' }).addTo(map)
+      tiles = L.tileLayer(source.url, { maxZoom: 19, referrerPolicy: 'strict-origin-when-cross-origin' }).addTo(map)
     }
 
     const stops = course.distanceM.map((_, i) => i).filter((i) => place(i))
     const route = stops.map((i) => place(i)!)
     const scale = paceScale(course)
-    if (source) L.polyline(route, { color: '#fff', weight: 9, interactive: false }).addTo(map)
+    const last = route.length - 1
     // Je Teilstück die Farbe des Tempos an seinem Ende, grau im Stehen.
-    stops.slice(1).forEach((i, n) => {
-      L.polyline([route[n], route[n + 1]], { color: scale?.color(course.pace[i]) ?? '#7b8186', weight: 5, interactive: false }).addTo(map)
-    })
+    const piece = (n: number, to: L.LatLngTuple) =>
+      L.polyline([route[n], to], { color: scale?.color(course.pace[stops[n + 1]]) ?? '#7b8186', weight: 5, interactive: false }).addTo(map)
+    const edge = source ? L.polyline([], { color: '#fff', weight: 9, interactive: false }).addTo(map) : undefined
     // Start und Ziel liegen oft aufeinander: Der Ring bleibt um den Punkt sichtbar.
-    L.circleMarker(route[0], { radius: 9, color: '#1b1d1f', weight: 3, fillColor: '#fff', fillOpacity: 1, interactive: false }).addTo(map)
-    L.circleMarker(route[route.length - 1], { radius: 5, stroke: false, fillColor: '#1b1d1f', fillOpacity: 1, interactive: false }).addTo(map)
+    const start = L.circleMarker(route[0], { radius: 9, color: '#1b1d1f', weight: 3, fillColor: '#fff', fillOpacity: 1, interactive: false }).addTo(map)
+    const finish = L.circleMarker(route[0], { radius: 6.5, color: '#fff', weight: 3, fillColor: '#1b1d1f', fillOpacity: 1, interactive: false }).addTo(map)
     const runner = L.circleMarker(route[0], { radius: 8, color: '#fff', weight: 3, fillColor: '#1b1d1f', fillOpacity: 1, interactive: false })
     const whole = L.latLngBounds(route)
     map.fitBounds(whole, { padding: [32, 32], maxZoom: 17 })
+
+    let drawn = 0
+    let tip: L.Polyline | undefined
+    /** Zeichnet den Anteil [progress] der Strecke; der Punkt steht dort, wo der Läufer gerade ist. */
+    function draw(progress: number) {
+      const position = progress * last
+      const reached = Math.min(Math.floor(position), last)
+      const from = route[reached]
+      const to = route[Math.min(reached + 1, last)]
+      const at: L.LatLngTuple = [from[0] + (to[0] - from[0]) * (position - reached), from[1] + (to[1] - from[1]) * (position - reached)]
+      edge?.setLatLngs([...route.slice(0, reached + 1), at])
+      tip?.remove()
+      for (; drawn < reached; drawn++) piece(drawn, route[drawn + 1])
+      tip = reached < last ? piece(reached, at) : undefined
+      start.bringToFront()
+      finish.setLatLng(at).bringToFront()
+      if (reached === last) finish.setRadius(5).setStyle({ stroke: false })
+      if (map.hasLayer(runner)) runner.bringToFront()
+    }
+
+    // Wie in der App läuft die Strecke beim Öffnen einmal ab. Die Punkte haben gleiche Zeitabstände, der Läufer ist also
+    // dort schneller, wo er es wirklich war. Längere Läufe dauern etwas länger, aber nie so lange, dass es stört.
+    const playMs = Math.max(1800, Math.min(4000, course.distanceM[course.distanceM.length - 1] / 5 + 1500))
+    let frame = 0
+    let waiting: ReturnType<typeof setTimeout> | undefined
+    function play() {
+      if (frame) return
+      clearTimeout(waiting)
+      let began: number | undefined
+      const next = (now: number) => {
+        began ??= now
+        const progress = Math.min(1, (now - began) / playMs)
+        draw(progress)
+        if (progress < 1) frame = requestAnimationFrame(next)
+      }
+      frame = requestAnimationFrame(next)
+    }
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) draw(1)
+    else {
+      draw(0)
+      // Erst die Karte, dann der Lauf; bei langsamem Netz aber nicht lange warten.
+      tiles?.once('load', play)
+      waiting = setTimeout(play, tiles ? 800 : 0)
+    }
 
     map.on('mousemove', (event) => {
       let best = -1
@@ -63,6 +108,8 @@
       else runner.remove()
     })
     return () => {
+      clearTimeout(waiting)
+      cancelAnimationFrame(frame)
       resize.disconnect()
       map.remove()
     }
