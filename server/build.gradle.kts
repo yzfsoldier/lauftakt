@@ -5,7 +5,7 @@ plugins {
     application
 }
 
-version = "0.2"
+version = "0.3"
 
 // Die App baut dieselben Module mit einer anderen Kotlin-Version, die Ergebnisse dürfen sich nicht mischen.
 subprojects { layout.buildDirectory = rootProject.layout.buildDirectory.dir(name) }
@@ -33,9 +33,12 @@ dependencies {
     implementation("io.ktor:ktor-server-auto-head-response:$ktor")
     implementation("org.xerial:sqlite-jdbc:3.55.0.0")
     implementation("org.bouncycastle:bcprov-jdk18on:1.87")
+    implementation("com.nimbusds:oauth2-oidc-sdk:11.39.1")
+    implementation("org.eclipse.angus:angus-mail:2.0.5")
     implementation("ch.qos.logback:logback-classic:1.6.10")
     testImplementation("io.ktor:ktor-server-test-host:$ktor")
     testImplementation(testFixtures(project(":kern")))
+    testImplementation("com.icegreen:greenmail:2.1.19")
     testImplementation("junit:junit:4.13.2")
 }
 

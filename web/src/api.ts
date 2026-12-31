@@ -1,4 +1,14 @@
-export interface Status { version: string; setupNeeded: boolean }
+/** [oidc] ist der Name des Anbieters, etwa Authentik; null, wenn es keinen gibt. */
+export interface Status { version: string; setupNeeded: boolean; passwordLogin: boolean; oidc: string | null; mail: boolean; registration: boolean }
+export interface OwnLogin { hasPassword: boolean; linked: boolean; email: string | null }
+export interface ManagedUser {
+  id: number; name: string; admin: boolean; locked: boolean; self: boolean; createdAt: number; lastSeen: number | null; devices: number
+  bytes: number; hasPassword: boolean; linked: boolean; email: string | null
+}
+export interface Administration {
+  users: ManagedUser[]; invites: { id: number; createdBy: string; expiresAt: number; email: string | null }[]; log: { at: number; actor: string; action: string }[]
+  freeBytes: number; passwordLogin: boolean; canDisablePasswords: boolean
+}
 export interface User { name: string; admin: boolean; timezone: string }
 export interface Device { id: number; name: string; createdAt: number; lastSeen: number; current: boolean }
 

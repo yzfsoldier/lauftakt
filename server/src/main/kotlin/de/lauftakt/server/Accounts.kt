@@ -12,7 +12,10 @@ enum class Role { USER, ADMIN }
 
 data class User(val id: Long, val name: String, val role: Role, val timezone: String)
 
-data class Session(val id: Long, val user: User, /** Das Cookie braucht eine neue Laufzeit. */ val renewed: Boolean)
+data class Session(
+    val id: Long, val user: User, /** Das Cookie braucht eine neue Laufzeit. */ val renewed: Boolean,
+    /** Angemeldet über den Anbieter, etwa Authentik. */ val oidc: Boolean = false,
+)
 
 data class Device(val id: Long, val name: String, val createdAt: Long, val lastSeen: Long)
 
@@ -30,23 +33,13 @@ class Accounts(private val db: Database, private val clock: Clock = Clock.system
         create(name, password, timezone, role, first = false)!!
 
     private fun create(name: String, password: String, timezone: String, role: Role, first: Boolean): User? {
-        val clean = normalize(name)
-        if (!NAME.matches(clean)) {
-            throw InvalidInput("Der Name braucht 2 bis 40 Zeichen: Buchstaben, Ziffern, Punkt, Bindestrich oder Unterstrich.")
-        }
-        checkPassword(password)
-        try { ZoneId.of(timezone) } catch (e: DateTimeException) { throw InvalidInput("Diese Zeitzone gibt es nicht.") }
+        checkNew(name, password, timezone)
         if (first && hasUsers()) return null
         val hash = Passwords.hash(password)
         return db.transaction {
             // Noch einmal prüfen, denn in der Zwischenzeit kann ein Konto entstanden sein.
             if (first && exists()) return@transaction null
-            if (query("SELECT 1 FROM users WHERE name = ?", clean) {}.isNotEmpty()) throw InvalidInput("Diesen Namen gibt es schon.")
-            val id = query(
-                "INSERT INTO users (name, role, password_hash, timezone, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id",
-                clean, role.name.lowercase(), hash, timezone, clock.millis(),
-            ) { it.getLong(1) }.single()
-            User(id, clean, role, timezone)
+            insertUser(name, role, hash, timezone, clock.millis())
         }
     }
 
@@ -62,15 +55,16 @@ class Accounts(private val db: Database, private val clock: Clock = Clock.system
     }
 
     /** Liefert den Schlüssel der Sitzung; gespeichert wird nur sein Hash. */
-    fun startSession(user: User, device: String): String {
+    fun startSession(user: User, device: String, oidc: Boolean = false): String {
         val token = Passwords.randomToken()
         val now = clock.millis()
         db.transaction {
             update("DELETE FROM sessions WHERE expires_at <= ?", now)
             update(
-                "INSERT INTO sessions (user_id, token_hash, device, created_at, last_seen, expires_at) VALUES (?, ?, ?, ?, ?, ?)",
-                user.id, digest(token), device, now, now, now + LIFETIME.toMillis(),
+                "INSERT INTO sessions (user_id, token_hash, device, created_at, last_seen, expires_at, oidc) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                user.id, digest(token), device, now, now, now + LIFETIME.toMillis(), if (oidc) 1 else 0,
             )
+            update("UPDATE users SET last_seen = ? WHERE id = ?", now, user.id)
         }
         return token
     }
@@ -80,11 +74,12 @@ class Accounts(private val db: Database, private val clock: Clock = Clock.system
         val now = clock.millis()
         return db.transaction {
             val (session, lastSeen) = query(
-                """SELECT u.id, u.name, u.role, u.timezone, s.id, s.last_seen FROM sessions s JOIN users u ON u.id = s.user_id
+                """SELECT u.id, u.name, u.role, u.timezone, s.id, s.last_seen, s.oidc FROM sessions s JOIN users u ON u.id = s.user_id
                    WHERE s.token_hash = ? AND s.expires_at > ? AND u.locked = 0""", digest(token), now,
-            ) { Session(it.getLong(5), user(it), false) to it.getLong(6) }.singleOrNull() ?: return@transaction null
+            ) { Session(it.getLong(5), user(it), false, it.getInt(7) != 0) to it.getLong(6) }.singleOrNull() ?: return@transaction null
             if (now - lastSeen < TOUCH_EVERY.toMillis()) return@transaction session
             update("UPDATE sessions SET last_seen = ?, expires_at = ? WHERE id = ?", now, now + LIFETIME.toMillis(), session.id)
+            update("UPDATE users SET last_seen = ? WHERE id = ?", now, session.user.id)
             session.copy(renewed = true)
         }
     }
@@ -101,6 +96,15 @@ class Accounts(private val db: Database, private val clock: Clock = Clock.system
         update("DELETE FROM sessions WHERE id = ? AND user_id = ?", sessionId, user.id) > 0
     }
 
+    /** Vor Änderungen an der Anmeldung: Eine offen gelassene Sitzung allein soll dafür nicht reichen. */
+    fun knowsPassword(user: User, password: String): Boolean {
+        val hash = db.transaction { query("SELECT password_hash FROM users WHERE id = ?", user.id) { it.getString(1) }.singleOrNull() }
+        return password.length <= Passwords.MAX_LENGTH && Passwords.verify(password, hash)
+    }
+
+    fun hasPassword(user: User): Boolean =
+        db.transaction { query("SELECT 1 FROM users WHERE id = ? AND password_hash IS NOT NULL", user.id) {}.isNotEmpty() }
+
     /** Beendet alle anderen Sitzungen. False, wenn das bisherige Passwort nicht stimmt. */
     fun changePassword(session: Session, current: String, new: String): Boolean {
         checkPassword(new)
@@ -109,7 +113,10 @@ class Accounts(private val db: Database, private val clock: Clock = Clock.system
         val hash = Passwords.hash(new)
         return db.transaction {
             val changed = update("UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ?", hash, session.user.id, old) > 0
-            if (changed) update("DELETE FROM sessions WHERE user_id = ? AND id <> ?", session.user.id, session.id)
+            if (changed) {
+                update("DELETE FROM sessions WHERE user_id = ? AND id <> ?", session.user.id, session.id)
+                update("DELETE FROM mail_tokens WHERE user_id = ?", session.user.id)
+            }
             changed
         }
     }
@@ -122,31 +129,65 @@ class Accounts(private val db: Database, private val clock: Clock = Clock.system
             val clean = normalize(name)
             if (update("UPDATE users SET password_hash = ? WHERE name = ?", hash, clean) == 0) return@transaction null
             update("DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE name = ?)", clean)
+            update("DELETE FROM mail_tokens WHERE user_id = (SELECT id FROM users WHERE name = ?)", clean)
             password
         }
     }
 
+    fun email(user: User): String? = db.transaction { query("SELECT email FROM users WHERE id = ?", user.id) { it.getString(1) }.singleOrNull() }
+
     private fun Connection.exists() = query("SELECT 1 FROM users LIMIT 1") {}.isNotEmpty()
-
-    private fun user(row: java.sql.ResultSet) =
-        User(row.getLong(1), row.getString(2), Role.valueOf(row.getString(3).uppercase()), row.getString(4))
-
-    private fun checkPassword(password: String) {
-        if (password.length !in Passwords.MIN_LENGTH..Passwords.MAX_LENGTH) {
-            throw InvalidInput("Das Passwort braucht mindestens ${Passwords.MIN_LENGTH} und höchstens ${Passwords.MAX_LENGTH} Zeichen.")
-        }
-    }
 
     companion object {
         /** So lange bleibt man ohne Benutzung angemeldet. */
         val LIFETIME: Duration = Duration.ofDays(30)
         private val TOUCH_EVERY = Duration.ofHours(1)
-        private val NAME = Regex("[\\p{L}\\p{N}._-]{2,40}")
+        val NAME = Regex("[\\p{L}\\p{N}._-]{2,40}")
 
         /** Groß- und Kleinschreibung zählt bei Namen nicht. */
         fun normalize(name: String) = java.text.Normalizer.normalize(name.trim(), java.text.Normalizer.Form.NFC).lowercase(java.util.Locale.ROOT)
 
-        private fun digest(token: String): String =
+        /** Prüft, was vor dem teuren Berechnen des Hashes feststehen kann. */
+        fun checkNew(name: String, password: String, timezone: String) {
+            if (!NAME.matches(normalize(name))) {
+                throw InvalidInput("Der Name braucht 2 bis 40 Zeichen: Buchstaben, Ziffern, Punkt, Bindestrich oder Unterstrich.")
+            }
+            checkPassword(password)
+            try { ZoneId.of(timezone) } catch (e: DateTimeException) { throw InvalidInput("Diese Zeitzone gibt es nicht.") }
+        }
+
+        fun checkPassword(password: String) {
+            if (password.length !in Passwords.MIN_LENGTH..Passwords.MAX_LENGTH) {
+                throw InvalidInput("Das Passwort braucht mindestens ${Passwords.MIN_LENGTH} und höchstens ${Passwords.MAX_LENGTH} Zeichen.")
+            }
+        }
+
+        /** Erwartet id, name, role und timezone als erste Spalten. */
+        fun user(row: java.sql.ResultSet) =
+            User(row.getLong(1), row.getString(2), Role.valueOf(row.getString(3).uppercase()), row.getString(4))
+
+        fun digest(token: String): String =
             HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(token.toByteArray()))
     }
 }
+
+/**
+ * Legt ein Konto an; [hash] fehlt bei Konten, die nur der Anbieter kennt. Nummern gelöschter Konten kommen nie wieder vor,
+ * sonst könnte ein neues Konto deren übrig gebliebene Dateien erben.
+ */
+internal fun Connection.insertUser(name: String, role: Role, hash: String?, timezone: String, now: Long): User {
+    val clean = Accounts.normalize(name)
+    if (query("SELECT 1 FROM users WHERE name = ?", clean) {}.isNotEmpty()) throw InvalidInput("Diesen Namen gibt es schon.")
+    val id = 1 + query(
+        "SELECT MAX(COALESCE((SELECT MAX(id) FROM users), 0), COALESCE((SELECT CAST(value AS INTEGER) FROM settings WHERE name = 'last_user_id'), 0))",
+    ) { it.getLong(1) }.single()
+    update(
+        "INSERT INTO users (id, name, role, password_hash, timezone, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+        id, clean, role.name.lowercase(), hash, timezone, now,
+    )
+    setSetting("last_user_id", "$id")
+    return User(id, clean, role, timezone)
+}
+
+internal fun Connection.setSetting(name: String, value: String) =
+    update("INSERT INTO settings (name, value) VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value", name, value)

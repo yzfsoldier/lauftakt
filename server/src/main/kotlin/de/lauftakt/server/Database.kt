@@ -119,6 +119,40 @@ class Database(directory: Path) : Closeable {
                     PRIMARY KEY (user_id, id)
                 ) STRICT, WITHOUT ROWID""",
             ),
+            listOf(
+                "ALTER TABLE users ADD COLUMN last_seen INTEGER",
+                "UPDATE users SET last_seen = (SELECT MAX(last_seen) FROM sessions WHERE user_id = users.id)",
+                // Nur bestätigte Adressen.
+                "ALTER TABLE users ADD COLUMN email TEXT",
+                "CREATE UNIQUE INDEX users_by_email ON users(email)",
+                "ALTER TABLE sessions ADD COLUMN oidc INTEGER NOT NULL DEFAULT 0",
+                // Konto beim Anbieter, etwa Authentik. Höchstens eines je Nutzer.
+                """CREATE TABLE identities (
+                    issuer TEXT NOT NULL,
+                    subject TEXT NOT NULL,
+                    user_id INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+                    PRIMARY KEY (issuer, subject)
+                ) STRICT, WITHOUT ROWID""",
+                """CREATE TABLE invites (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    token_hash TEXT NOT NULL UNIQUE,
+                    -- null bei der Registrierung
+                    created_by INTEGER REFERENCES users(id) ON DELETE CASCADE,
+                    -- Empfänger des Links; wer ihn öffnet, hat die Adresse damit bestätigt
+                    email TEXT,
+                    created_at INTEGER NOT NULL,
+                    expires_at INTEGER NOT NULL
+                ) STRICT""",
+                """CREATE TABLE mail_tokens (
+                    token_hash TEXT PRIMARY KEY,
+                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    purpose TEXT NOT NULL CHECK (purpose IN ('password', 'email')),
+                    email TEXT NOT NULL,
+                    expires_at INTEGER NOT NULL
+                ) STRICT, WITHOUT ROWID""",
+                "CREATE TABLE admin_log (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL) STRICT",
+                "CREATE TABLE settings (name TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT, WITHOUT ROWID",
+            ),
         )
     }
 }

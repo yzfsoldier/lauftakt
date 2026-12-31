@@ -1,9 +1,14 @@
 <script lang="ts">
   import Account from './Account.svelte'
+  import Admin from './Admin.svelte'
   import { api, ApiError, message, type Status, type User } from './api'
+  import ConfirmEmail from './ConfirmEmail.svelte'
   import History from './History.svelte'
+  import Invite from './Invite.svelte'
   import Login from './Login.svelte'
-  import { follow, route } from './router.svelte'
+  import MailRequest from './MailRequest.svelte'
+  import ResetPassword from './ResetPassword.svelte'
+  import { follow, go, route } from './router.svelte'
   import RunPage from './RunPage.svelte'
   import { loader } from './session'
   import Setup from './Setup.svelte'
@@ -12,6 +17,19 @@
   let status = $state<Status>()
   let user = $state<User | null>(null)
   let error = $state('')
+
+  /** Gründe, mit denen der Server nach einer Anmeldung beim Anbieter zurückleitet, siehe OidcProblem. */
+  const PROBLEMS: Record<string, string> = {
+    abgelehnt: 'Die Anmeldung wurde abgebrochen.',
+    abgelaufen: 'Die Anmeldung hat zu lange gedauert oder wurde in einem anderen Browser begonnen. Bitte versuche es noch einmal.',
+    fehlgeschlagen: 'Die Anmeldung ist fehlgeschlagen. Den Grund findet der Admin im Log des Servers.',
+    gesperrt: 'Dieses Konto ist gesperrt.',
+    'kein-konto': 'Für dich gibt es hier noch kein Konto. Bitte wende dich an den Admin.',
+    vergeben: 'Diese Anmeldung gehört schon zu einem anderen Konto.',
+  }
+  const problem = new URLSearchParams(location.search).get('fehler')
+  let notice = $state(problem === null ? '' : (PROBLEMS[problem] ?? PROBLEMS.fehlgeschlagen))
+  if (problem !== null) history.replaceState(null, '', location.pathname)
 
   async function load() {
     error = ''
@@ -33,36 +51,46 @@
   function enter(entered: User) {
     user = entered
     if (status) status.setupNeeded = false
+    notice = ''
+    if (ENTRY.includes(route.path)) go('/')
   }
 
+  /** Seiten, auf denen man ein Konto anlegt oder wieder hineinkommt. */
+  const ENTRY = ['/einladung', '/passwort', '/passwort-vergessen', '/registrieren']
+  /** Ziele von Links aus Mails, die auch angemeldet gelten. */
+  const fromMail = $derived(['/bestaetigen', '/passwort'].includes(route.path))
   const leave = () => (user = null)
   const request = loader(leave)
   const run = $derived(/^\/laeufe\/(\d+)$/.exec(route.path)?.[1])
   const links = [['/', 'Verlauf'], ['/statistik', 'Statistik'], ['/konto', 'Konto']]
-  const current = (href: string) => (href === route.path || (href === '/' && run) ? 'page' : undefined)
+  const current = (href: string) => (href === route.path || (href === '/' && run) || (href === '/konto' && route.path === '/verwaltung') ? 'page' : undefined)
 
   load()
 </script>
 
-{#if user}
+{#if user && !fromMail}
   <header>
     <a class="brand" href="/" onclick={follow}><img src="/icon.svg" alt="" width="32" height="32" /> <span>Lauftakt</span></a>
     <nav>
       {#each links as [href, label] (href)}<a {href} onclick={follow} aria-current={current(href)}>{label}</a>{/each}
     </nav>
   </header>
+  {#if notice}<p class="notice error" role="alert">{notice}</p>{/if}
   {#if run}
     {#key run}<RunPage id={run} timezone={user.timezone} load={request} />{/key}
   {:else if route.path === '/statistik'}
     <Statistics load={request} />
   {:else if route.path === '/konto'}
-    <Account {user} version={status?.version ?? ''} onleave={leave} load={request} />
+    <Account {user} version={status?.version ?? ''} oidc={status?.oidc ?? null} passwordLogin={status?.passwordLogin ?? true} mail={status?.mail ?? false} onleave={leave} load={request} />
+  {:else if route.path === '/verwaltung' && user.admin}
+    <Admin timezone={user.timezone} version={status?.version ?? ''} oidc={status?.oidc ?? null} mail={status?.mail ?? false} load={request} />
   {:else}
     <History timezone={user.timezone} load={request} />
   {/if}
 {:else}
   <main class="entry">
     <p class="brand"><img src="/icon.svg" alt="" width="40" height="40" /> Lauftakt</p>
+    {#if notice}<p class="error" role="alert">{notice}</p>{/if}
     {#if error}
       <div class="panel">
         <p class="error" role="alert">{error}</p>
@@ -70,8 +98,18 @@
       </div>
     {:else if status?.setupNeeded}
       <Setup onenter={enter} />
+    {:else if status && route.path === '/bestaetigen'}
+      <ConfirmEmail />
+    {:else if status && route.path === '/passwort'}
+      <ResetPassword onenter={enter} />
+    {:else if status?.mail && route.path === '/passwort-vergessen'}
+      <MailRequest purpose="password" />
+    {:else if status?.registration && route.path === '/registrieren'}
+      {#if status.mail}<MailRequest purpose="account" />{:else}<Invite open onenter={enter} />{/if}
+    {:else if status && route.path === '/einladung'}
+      <Invite onenter={enter} />
     {:else if status}
-      <Login onenter={enter} />
+      <Login {status} onenter={enter} />
     {/if}
   </main>
 {/if}
@@ -82,6 +120,7 @@
   nav a { display: flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 22px; color: var(--soft); text-decoration: none; font-weight: 600; }
   nav a[aria-current] { background: var(--field); color: var(--ink); }
   .brand { display: flex; align-items: center; gap: 12px; color: inherit; font-size: 20px; font-weight: 700; text-decoration: none; }
+  .notice { max-width: 1120px; margin: 0 auto; padding: 0 16px; }
   .entry { max-width: 432px; padding-top: clamp(32px, 12vh, 120px); }
   @media (max-width: 480px) {
     header .brand span { display: none; }

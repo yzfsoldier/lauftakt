@@ -92,12 +92,26 @@ class RunStore(private val db: Database, private val directory: Path, private va
 
     /** Liest CSV-Dateien und Datensicherungen der App sowie FIT-Dateien von Garmin, auch im ZIP. */
     fun import(userId: Long, file: Path): ImportResult = locks.computeIfAbsent(userId) { ReentrantLock() }.withLock {
+        // Das Konto kann gelöscht worden sein, während der Import wartete.
+        if (db.transaction { query("SELECT 1 FROM users WHERE id = ?", userId) {}.isEmpty() }) throw InvalidInput("Dieses Konto gibt es nicht mehr.")
         val import = Import(userId)
         BufferedInputStream(Files.newInputStream(file)).use { input ->
             if (!isZip(input)) import.add(input) else import.addAll(ZipInputStream(input))
         }
         import.finish()
     }
+
+    /** Löscht das Konto mit [deleteAccount] und danach seine Läufe. Ein Import desselben Nutzers wartet so lange. */
+    fun remove(userId: Long, deleteAccount: () -> Unit) = locks.computeIfAbsent(userId) { ReentrantLock() }.withLock {
+        deleteAccount()
+        val folder = folder(userId).toFile()
+        if (!folder.deleteRecursively() && folder.exists()) throw IOException("Der Ordner $folder ließ sich nicht ganz löschen")
+    }
+
+    /** Belegter Speicher in Bytes. */
+    fun size(userId: Long): Long = folder(userId).toFile().listFiles()?.sumOf { it.length() } ?: 0
+
+    fun freeSpace(): Long = Files.getFileStore(directory).usableSpace
 
     /** Nimmt Dateien einzeln auf und zählt, was daraus wurde. Verhält sich wie der Import der App. */
     private inner class Import(private val userId: Long) {

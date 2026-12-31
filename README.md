@@ -226,8 +226,8 @@ Knopfdruck einen Lauf aus. Adresse, API-Schlüssel und eigenes Ziel stehen unter
 
 ## Server (im Aufbau)
 
-Bisher gibt es Konten mit Anmeldung sowie Verlauf, Laufseite mit Karte und Statistik für importierte Läufe. Authentik, der
-Abgleich mit der App, Wetter, Ortsnamen, KI-Berichte und das Bearbeiten im Web folgen.
+Bisher gibt es Konten mit Anmeldung über Passwort oder Authentik, eine Verwaltung für Admins sowie Verlauf, Laufseite mit
+Karte und Statistik für importierte Läufe. Der Abgleich mit der App, Wetter, Ortsnamen, KI-Berichte und das Bearbeiten im Web folgen.
 
 **Läufe importieren:** In der App unter „Einstellungen“ → „Datensicherung“ sichern und die ZIP-Datei im Web unter „Verlauf“
 importieren. CSV-Dateien und FIT-Dateien von Garmin gehen auch. Vorhandene Läufe werden erkannt und bei Bedarf ergänzt, ein
@@ -262,6 +262,54 @@ kommt von `main`. Zum Herunterladen den Server einmal anmelden, mit einem GitHub
   Container kurz anhalten und den ganzen Ordner kopieren.
 - Selbst bauen: im Repository im Ordner `deploy/` mit `docker compose up -d --build`.
 
+**Nutzer:** Admins finden unter „Konto“ die Verwaltung: einladen, sperren, löschen, Rollen, Passwörter, Protokoll. Läufe
+anderer Nutzer sehen sie dort nicht. Ein Einladungslink gilt einmal und 7 Tage lang.
+
+**E-Mail** (ab Server 0.3, freiwillig): Mit einem SMTP-Zugang gibt es „Passwort vergessen“ und Einladungen per Mail. Nutzer
+hinterlegen ihre Adresse unter „Konto“ und bestätigen sie über einen Link; vorher geht nichts an sie hinaus.
+
+| Variable | Wert |
+|---|---|
+| `SMTP_HOST` | Mailserver, etwa `smtp.example.de`. Ohne ihn verschickt der Server nichts. |
+| `SMTP_VERSCHLUESSELUNG` | `starttls` (Vorgabe), `tls` oder `aus` (nur ohne Anmeldung, etwa für einen Mailserver im eigenen Netz) |
+| `SMTP_PORT` | sonst 587 bei `starttls`, 465 bei `tls`, 25 bei `aus` |
+| `SMTP_USER`, `SMTP_PASSWORD` | Zugangsdaten, falls nötig; oder `SMTP_PASSWORD_FILE` mit dem Pfad einer Datei |
+| `SMTP_FROM` | Absender, etwa `Lauftakt <lauftakt@example.de>`; sonst `SMTP_USER` |
+
+Zum Testen die eigene Adresse unter „Konto“ eintragen. Klappt der Versand nicht, steht der Grund im Log.
+
+**Registrierung** (ab Server 0.3): Normalerweise legen nur Admins Konten an oder laden ein. Mit `LAUFTAKT_REGISTRIERUNG=an` darf
+das jeder, der die Seite erreicht. Mit SMTP muss er zuerst seine E-Mail-Adresse bestätigen. Ohne SMTP bremst nur eine Grenze
+von 5 Versuchen je Adresse und Viertelstunde, das ist für einen Server im Internet nicht zu empfehlen. Für Authentik gilt
+stattdessen `OIDC_NEUE_KONTEN`.
+
+**Authentik** (ab Server 0.3, freiwillig):
+
+1. In Authentik „Applications“ → „New Application“ mit dem Slug `lauftakt` und einem Provider vom Typ „OAuth2/OpenID“ anlegen.
+   - Client type: Confidential
+   - Redirect URI, Typ „Strict“: `https://lauf.example.de/api/oidc/callback` mit der eigenen Adresse aus `LAUFTAKT_URL`
+   - Signing Key: den vorhandenen auswählen; keinen Encryption Key
+   - Unter „Bindings“ festlegen, wer die Anwendung nutzen darf. Ohne Einschränkung bekommt jeder Nutzer von Authentik hier ein Konto.
+2. Dem Container diese Variablen geben und ihn neu starten:
+
+| Variable | Wert |
+|---|---|
+| `OIDC_ISSUER` | „OpenID Configuration Issuer“ des Providers, etwa `https://auth.example.de/application/o/lauftakt/` |
+| `OIDC_CLIENT_ID` | Client ID |
+| `OIDC_CLIENT_SECRET` | Client Secret; oder `OIDC_CLIENT_SECRET_FILE` mit dem Pfad einer Datei |
+| `OIDC_ADMIN_GRUPPE` | freiwillig: Wer in dieser Gruppe ist, wird bei der Anmeldung Admin, alle anderen verlieren die Rolle. Der letzte Admin behält sie. |
+| `OIDC_NEUE_KONTEN` | `aus`: nur verknüpfte Konten dürfen herein. Sonst entsteht bei der ersten Anmeldung ein neues. |
+| `OIDC_NAME` | Beschriftung des Knopfs, sonst „Authentik“ |
+
+3. Das vorhandene Konto **zuerst verknüpfen**: mit Passwort anmelden, dann „Konto“ → „Mit Authentik verknüpfen“. Wer sich
+   vorher über Authentik anmeldet, bekommt ein zweites, leeres Konto; ein Admin kann es löschen.
+
+- Zugeordnet wird nur über die feste Kennung aus Authentik, nie über Name oder E-Mail-Adresse.
+- Der Container muss Authentik unter der Adresse aus `OIDC_ISSUER` erreichen. Bei Fehlern steht der Grund im Log.
+- Wer in Authentik gesperrt wird, bleibt hier angemeldet, bis ein Admin auch dieses Konto sperrt.
+- Die Anmeldung mit Passwort lässt sich in der Verwaltung ausschalten. Fällt Authentik aus, schaltet sie dieser Befehl im
+  Container wieder ein: `lauftakt passwort-anmeldung an`
+
 **Entwickeln** (JDK 17 oder neuer, Node 24):
 
     cd server && ./gradlew test
@@ -269,6 +317,7 @@ kommt von `main`. Zum Herunterladen den Server einmal anmelden, mit einem GitHub
     cd web && npm ci && npm run dev     # leitet /api an Port 8080 weiter
     cd web && npm run check
 
+- `FakeProvider.kt` (Tests) ersetzt Authentik beim Testen und bestätigt jede Anmeldung sofort.
 - `Api.kt` trennt offene Adressen von denen, die eine Anmeldung brauchen. Neue gehören in den geschützten Zweig.
 - `RunStore.kt` legt die Läufe als `laeufe/<Nutzer>/<Startzeit>.csv.gz` ab. Die Kennzahlen in der Datenbank sind nur daraus
   berechnet; ändert sich die Auswertung, `RunSummary.VERSION` erhöhen, dann rechnet der Server sie beim Start neu.

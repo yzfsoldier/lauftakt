@@ -160,7 +160,7 @@ class RunTest {
     }
 
     private fun server(map: MapSource? = MapSource.openStreetMap(), block: suspend HttpClient.() -> Unit) = testApplication {
-        application { lauftakt(Config(URL, data, null, map = map), accounts, store, "code", clock) }
+        application { lauftakt(Config(URL, data, null, map = map), accounts, Administration(db, clock), Recovery(db, clock), store, "code", clock) }
         client.block()
     }
 

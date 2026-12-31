@@ -1,9 +1,12 @@
 package de.lauftakt.server
 
+import jakarta.mail.internet.InternetAddress
 import kotlinx.serialization.Serializable
+import java.io.IOException
 import java.net.URI
 import java.net.URISyntaxException
 import java.net.URLEncoder
+import java.nio.file.Files
 import java.nio.file.Path
 
 class ConfigException(message: String) : Exception(message)
@@ -30,6 +33,77 @@ data class MapSource(val url: String, val attribution: String, val attributionUr
     }
 }
 
+/** Anmeldung über einen Anbieter mit OpenID Connect, gedacht für Authentik. */
+data class OidcConfig(
+    /** Ohne / am Ende. */ val issuer: String,
+    val clientId: String,
+    val clientSecret: String,
+    /** Beschriftung des Knopfs. */ val label: String = "Authentik",
+    /** Ist sie gesetzt, bestimmt diese Gruppe bei jeder Anmeldung, wer Admin ist. */ val adminGroup: String? = null,
+    /** Legt bei der ersten Anmeldung ein Konto an. */ val createUsers: Boolean = true,
+) {
+    override fun toString() = "OidcConfig($issuer, $clientId)"
+
+    companion object {
+        fun fromEnvironment(env: Map<String, String>): OidcConfig? {
+            fun value(name: String) = env.value(name)
+            val issuer = value("OIDC_ISSUER") ?: return null
+            val uri = try { URI(issuer) } catch (e: URISyntaxException) { null }
+            if (uri?.host == null || uri.scheme != "https" && !(uri.scheme == "http" && uri.host in Config.LOCAL)) {
+                throw ConfigException("OIDC_ISSUER muss mit https:// beginnen, etwa https://auth.example.de/application/o/lauftakt/.")
+            }
+            val secret = env.secret("OIDC_CLIENT_SECRET")
+            return OidcConfig(
+                issuer.removeSuffix("/.well-known/openid-configuration").trimEnd('/'),
+                value("OIDC_CLIENT_ID") ?: throw ConfigException("Zu OIDC_ISSUER fehlt OIDC_CLIENT_ID."),
+                secret ?: throw ConfigException("Zu OIDC_ISSUER fehlt OIDC_CLIENT_SECRET."),
+                value("OIDC_NAME") ?: "Authentik", value("OIDC_ADMIN_GRUPPE"), Config.switch(env, "OIDC_NEUE_KONTEN", default = true),
+            )
+        }
+    }
+}
+
+enum class Encryption(val port: Int) { STARTTLS(587), TLS(465), NONE(25) }
+
+/** Zugang zum Mailserver. */
+data class MailConfig(
+    val host: String, val port: Int, val encryption: Encryption, /** Null ohne Anmeldung. */ val user: String?, val password: String?, val from: InternetAddress,
+) {
+    override fun toString() = "MailConfig($host:$port, $encryption)"
+
+    companion object {
+        fun fromEnvironment(env: Map<String, String>): MailConfig? {
+            val host = env.value("SMTP_HOST") ?: return null
+            val encryption = when (env.value("SMTP_VERSCHLUESSELUNG")?.lowercase()) {
+                null, "starttls" -> Encryption.STARTTLS
+                "tls" -> Encryption.TLS
+                "aus" -> Encryption.NONE
+                else -> throw ConfigException("SMTP_VERSCHLUESSELUNG muss „starttls“, „tls“ oder „aus“ sein.")
+            }
+            val port = (env.value("SMTP_PORT") ?: "${encryption.port}").toIntOrNull()?.takeIf { it in 1..65535 } ?: throw ConfigException("SMTP_PORT ist keine gültige Zahl.")
+            val user = env.value("SMTP_USER")
+            val password = env.secret("SMTP_PASSWORD")
+            if ((user == null) != (password == null)) throw ConfigException("SMTP_USER und SMTP_PASSWORD gehören zusammen.")
+            if (user != null && encryption == Encryption.NONE) throw ConfigException("Ohne Verschlüsselung ginge SMTP_PASSWORD offen durchs Netz. Bitte SMTP_VERSCHLUESSELUNG ändern.")
+            val from = env.value("SMTP_FROM") ?: user ?: throw ConfigException("Zu SMTP_HOST fehlt SMTP_FROM, etwa lauftakt@example.de.")
+            val address = try {
+                InternetAddress(from, true).also { Mailer.address(it.address) }
+            } catch (e: Exception) {
+                throw ConfigException("SMTP_FROM ist keine gültige Adresse. Richtig ist etwa lauftakt@example.de oder Lauftakt <lauftakt@example.de>.")
+            }
+            if (address.personal == null) address.setPersonal("Lauftakt", "UTF-8")
+            return MailConfig(host, port, encryption, user, password, address)
+        }
+    }
+}
+
+private fun Map<String, String>.value(name: String) = get(name)?.trim()?.ifEmpty { null }
+
+/** Direkt oder aus der Datei, die NAME_FILE nennt. */
+private fun Map<String, String>.secret(name: String) = value(name) ?: value("${name}_FILE")?.let { file ->
+    try { Files.readString(Path.of(file)).trim().ifEmpty { null } } catch (e: IOException) { throw ConfigException("${name}_FILE lässt sich nicht lesen: $file") }
+}
+
 /** Einstellungen aus Umgebungsvariablen. */
 data class Config(
     /** Adresse, unter der Browser den Server erreichen, ohne Pfad. */
@@ -40,24 +114,37 @@ data class Config(
     val port: Int = 8080,
     /** Null, wenn die Karte ausgeschaltet ist. */
     val map: MapSource? = MapSource.openStreetMap(),
+    /** Null, wenn es nur Passwörter gibt. */
+    val oidc: OidcConfig? = null,
+    /** Null, wenn der Server keine Mails verschicken kann. */
+    val mail: MailConfig? = null,
+    /** Jeder, der die Seite erreicht, darf ein Konto anlegen. */
+    val registration: Boolean = false,
 ) {
     /** Ohne HTTPS nur auf dem eigenen Rechner, siehe [parseOrigin]. */
     val secure: Boolean get() = origin.startsWith("https://")
 
     companion object {
-        private val LOCAL = setOf("localhost", "127.0.0.1")
+        internal val LOCAL = setOf("localhost", "127.0.0.1")
 
         fun fromEnvironment(env: Map<String, String> = System.getenv()) = Config(
             parseOrigin(env["LAUFTAKT_URL"].orEmpty()),
             Path.of(env["LAUFTAKT_DATEN"] ?: "/daten"),
             env["LAUFTAKT_WEB"]?.let(Path::of),
             (env["LAUFTAKT_PORT"] ?: "8080").toIntOrNull() ?: throw ConfigException("LAUFTAKT_PORT ist keine Zahl."),
-            when (env["LAUFTAKT_KARTE"].orEmpty().lowercase()) {
-                "", "an" -> env["LAUFTAKT_CARTO_KEY"]?.trim()?.ifEmpty { null }?.let(MapSource::carto) ?: MapSource.openStreetMap()
-                "aus" -> null
-                else -> throw ConfigException("LAUFTAKT_KARTE muss „an“ oder „aus“ sein.")
-            },
+            if (!switch(env, "LAUFTAKT_KARTE", default = true)) null
+            else env["LAUFTAKT_CARTO_KEY"]?.trim()?.ifEmpty { null }?.let(MapSource::carto) ?: MapSource.openStreetMap(),
+            OidcConfig.fromEnvironment(env),
+            MailConfig.fromEnvironment(env),
+            switch(env, "LAUFTAKT_REGISTRIERUNG", default = false),
         )
+
+        internal fun switch(env: Map<String, String>, name: String, default: Boolean) = when (env[name].orEmpty().trim().lowercase()) {
+            "" -> default
+            "an" -> true
+            "aus" -> false
+            else -> throw ConfigException("$name muss „an“ oder „aus“ sein.")
+        }
 
         fun parseOrigin(url: String): String {
             val uri = try { URI(url.trim()) } catch (e: URISyntaxException) { null }

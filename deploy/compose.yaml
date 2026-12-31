@@ -13,6 +13,18 @@ services:
       LAUFTAKT_URL: ${LAUFTAKT_URL:?Bitte in deploy/.env eintragen, etwa LAUFTAKT_URL=https://lauf.example.de}
       LAUFTAKT_KARTE: ${LAUFTAKT_KARTE:-an}
       LAUFTAKT_CARTO_KEY: ${LAUFTAKT_CARTO_KEY:-}
+      LAUFTAKT_REGISTRIERUNG: ${LAUFTAKT_REGISTRIERUNG:-aus}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_VERSCHLUESSELUNG: ${SMTP_VERSCHLUESSELUNG:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      OIDC_ISSUER: ${OIDC_ISSUER:-}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      OIDC_ADMIN_GRUPPE: ${OIDC_ADMIN_GRUPPE:-}
+      OIDC_NEUE_KONTEN: ${OIDC_NEUE_KONTEN:-an}
     volumes: ["./daten:/daten"]
     mem_limit: 512m
     cap_drop: [ALL]

@@ -53,7 +53,7 @@ class ServerTest {
         Files.createDirectories(web.resolve("assets"))
         Files.writeString(web.resolve("index.html"), "<p>Startseite</p>")
         Files.writeString(web.resolve("assets/app-1.js"), "1")
-        application { lauftakt(Config(url, folder.root.toPath(), web), accounts, RunStore(db, folder.root.toPath().resolve("daten"), clock), CODE, clock) }
+        application { lauftakt(Config(url, folder.root.toPath(), web), accounts, Administration(db, clock), Recovery(db, clock), RunStore(db, folder.root.toPath().resolve("daten"), clock), CODE, clock) }
         client.block()
     }
 

@@ -47,7 +47,11 @@ import java.time.Clock
 
 @Serializable data class MapAnswer(val source: MapSource?)
 @Serializable data class ErrorAnswer(val error: String)
-@Serializable data class StatusAnswer(val version: String, val setupNeeded: Boolean)
+@Serializable data class StatusAnswer(
+    val version: String, val setupNeeded: Boolean, val passwordLogin: Boolean, /** Name des Anbieters, null ohne. */ val oidc: String?,
+    /** Der Server kann Mails verschicken. */ val mail: Boolean, /** Jeder darf ein Konto anlegen. */ val registration: Boolean,
+)
+@Serializable data class OwnLoginAnswer(val hasPassword: Boolean, val linked: Boolean, val email: String? = null)
 @Serializable data class SetupRequest(val code: String, val name: String, val password: String, val timezone: String)
 @Serializable data class LoginRequest(val name: String, val password: String)
 @Serializable data class PasswordRequest(val current: String, val new: String)
@@ -66,8 +70,13 @@ internal val ApplicationCall.session: Session get() = attributes[SessionKey]
 val VERSION: String = Config::class.java.getResource("/version.txt")!!.readText().trim()
 
 /** [setupCode] schützt die Einrichtung, solange es noch kein Konto gibt. */
-fun Application.lauftakt(config: Config, accounts: Accounts, runs: RunStore, setupCode: String, clock: Clock = Clock.systemUTC()) {
-    val cookies = SessionCookie(config)
+fun Application.lauftakt(
+    config: Config, accounts: Accounts, administration: Administration, recovery: Recovery, runs: RunStore, setupCode: String, clock: Clock = Clock.systemUTC(),
+) {
+    val cookies = SafeCookie(config, "lauftakt", Accounts.LIFETIME.toSeconds().toInt())
+    val flowCookie = SafeCookie(config, "lauftakt-anmeldung", OidcClient.FLOW_LIFETIME_S)
+    val letters = config.mail?.let { Letters(Mailer(it, config.origin), config.origin) }
+    val oidc = config.oidc?.let { OidcClient(it, config.origin, clock) }
     install(ContentNegotiation) { json() }
     install(AutoHeadResponse)
     install(RequestBodyLimit) { bodyLimit { call -> if (call.request.path() == IMPORT_PATH) RunStore.MAX_UPLOAD else 64 * 1024 } }
@@ -90,13 +99,19 @@ fun Application.lauftakt(config: Config, accounts: Accounts, runs: RunStore, set
             call.respond(mapOf("status" to "ok"))
         }
         route("/api") {
-            open(accounts, cookies, setupCode, clock)
+            open(config, accounts, administration, cookies, setupCode, clock)
+            invites(config, accounts, administration, cookies, clock)
+            recovery(config, accounts, administration, recovery, letters, cookies, clock)
+            if (oidc != null) oidcLogin(config.oidc, oidc, accounts, administration, cookies, flowCookie, clock)
             protected {
                 install(LoginRequired) {
                     this.accounts = accounts
                     this.cookies = cookies
                 }
-                account(accounts, cookies, clock)
+                account(accounts, administration, cookies, clock)
+                if (oidc != null) oidcLink(config, config.oidc, oidc, accounts, administration, flowCookie, clock)
+                if (letters != null) ownEmail(accounts, recovery, letters, clock)
+                administration(config, administration, runs, letters)
                 runs(runs, clock)
                 // null heißt: Karte ausgeschaltet
                 get("/map") { call.respond(MapAnswer(config.map)) }
@@ -128,14 +143,18 @@ private fun Route.protected(build: Route.() -> Unit) {
 }
 
 /** Ohne Anmeldung erreichbar. Hier gehört sonst nichts hin. */
-private fun Route.open(accounts: Accounts, cookies: SessionCookie, setupCode: String, clock: Clock) {
+private fun Route.open(config: Config, accounts: Accounts, administration: Administration, cookies: SafeCookie, setupCode: String, clock: Clock) {
     val setupAttempts = Throttle(10, clock)
     val loginsByName = Throttle(100, clock)
     val loginsByAddress = Throttle(50, clock)
     val loginsByBoth = Throttle(10, clock)
 
     get("/status") {
-        call.respond(StatusAnswer(VERSION, withContext(Dispatchers.IO) { !accounts.hasUsers() }))
+        call.respond(
+            withContext(Dispatchers.IO) {
+                StatusAnswer(VERSION, !accounts.hasUsers(), config.oidc == null || administration.passwordLogin, config.oidc?.label, config.mail != null, config.registration)
+            },
+        )
     }
     post("/setup") {
         val request = call.receive<SetupRequest>()
@@ -158,6 +177,7 @@ private fun Route.open(accounts: Accounts, cookies: SessionCookie, setupCode: St
         // Beide Grenzen je Name: die enge trifft nur eine Adresse, damit niemand andere aussperren kann.
         if (!loginsByAddress.allow(address) || !loginsByBoth.allow("$address $name") || !loginsByName.allow(name)) tooMany()
         withContext(Dispatchers.IO) {
+            administration.requirePasswords(config)
             val user = accounts.login(name, request.password)
                 ?: throw ApiError(HttpStatusCode.Unauthorized, "Name oder Passwort stimmt nicht.")
             loginsByBoth.reset("$address $name")
@@ -169,10 +189,14 @@ private fun Route.open(accounts: Accounts, cookies: SessionCookie, setupCode: St
 }
 
 /** Eigenes Konto. Jeder Zugriff ist an den angemeldeten Nutzer gebunden. */
-private fun Route.account(accounts: Accounts, cookies: SessionCookie, clock: Clock) {
+private fun Route.account(accounts: Accounts, administration: Administration, cookies: SafeCookie, clock: Clock) {
     val passwordAttempts = Throttle(10, clock)
 
     get("/me") { call.respond(call.session.user.answer()) }
+    get("/me/login") {
+        val user = call.session.user
+        call.respond(withContext(Dispatchers.IO) { OwnLoginAnswer(accounts.hasPassword(user), administration.isLinked(user), accounts.email(user)) })
+    }
     post("/logout") {
         withContext(Dispatchers.IO) { accounts.endSession(call.session.user, call.session.id) }
         cookies.clear(call)
@@ -201,16 +225,16 @@ private fun Route.account(accounts: Accounts, cookies: SessionCookie, clock: Clo
     }
 }
 
-private fun User.answer() = UserAnswer(name, role == Role.ADMIN, timezone)
+internal fun User.answer() = UserAnswer(name, role == Role.ADMIN, timezone)
 
-private fun tooMany(): Nothing =
+internal fun tooMany(): Nothing =
     throw ApiError(HttpStatusCode.TooManyRequests, "Zu viele Versuche. Bitte warte 15 Minuten.")
 
 /** Den letzten Eintrag setzt der eigene Reverse Proxy, die davor kann der Absender erfinden. */
-private fun ApplicationCall.address(): String =
+internal fun ApplicationCall.address(): String =
     request.header(HttpHeaders.XForwardedFor)?.substringAfterLast(',')?.trim()?.take(60)?.ifEmpty { null } ?: request.origin.remoteAddress
 
-private fun ApplicationCall.device(): String = deviceName(request.header(HttpHeaders.UserAgent).orEmpty())
+internal fun ApplicationCall.device(): String = deviceName(request.header(HttpHeaders.UserAgent).orEmpty())
 
 /** Reicht, um eigene Geräte in der Liste wiederzuerkennen. */
 internal fun deviceName(agent: String): String {
@@ -220,13 +244,14 @@ internal fun deviceName(agent: String): String {
     return listOfNotNull(browser ?: "Unbekannter Browser", system).joinToString(" auf ")
 }
 
-private class SessionCookie(private val config: Config) {
+/** Für Skripte unlesbar und nur an diesen Server geschickt. */
+internal class SafeCookie(private val config: Config, name: String, private val lifetimeS: Int) {
     /** Das Präfix verbietet dem Browser, das Cookie von einer anderen Subdomain anzunehmen. */
-    private val name = if (config.secure) "__Host-lauftakt" else "lauftakt"
+    private val name = if (config.secure) "__Host-$name" else name
 
     fun get(call: ApplicationCall): String? = call.request.cookies[name, CookieEncoding.RAW]
 
-    fun set(call: ApplicationCall, token: String) = append(call, token, Accounts.LIFETIME.toSeconds().toInt())
+    fun set(call: ApplicationCall, token: String) = append(call, token, lifetimeS)
 
     fun clear(call: ApplicationCall) = append(call, "", 0)
 
@@ -237,7 +262,7 @@ private class SessionCookie(private val config: Config) {
 
 private class LoginConfig {
     lateinit var accounts: Accounts
-    lateinit var cookies: SessionCookie
+    lateinit var cookies: SafeCookie
 }
 
 private val LoginRequired = createRouteScopedPlugin("LoginRequired", ::LoginConfig) {

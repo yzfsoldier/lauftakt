@@ -2,6 +2,7 @@
 
 Stand 31.12.2026, Grundlage ist App 0.32. Etappe 1 ist mit App 0.33 veröffentlicht. Etappe 2 läuft auf
 dem eigenen Server. Etappe 3 ebenso, ein erster Vergleich mit der App passt.
+Etappe 4 ist gebaut und mit einem nachgebauten Anbieter geprüft, der Test mit dem echten Authentik steht aus.
 
 ## Ziel
 
@@ -71,7 +72,8 @@ Alles liegt unter `/daten`: `lauftakt.db` und je Nutzer ein Ordner mit Läufen.
 
 **Konten**
 - Den ersten Admin legt eine Einrichtungsseite an, geschützt durch einen einmaligen Code aus dem Server-Log.
-- Keine offene Registrierung. Admins legen Konten an oder verschicken einen Einladungslink.
+- Admins legen Konten an oder verschicken einen Einladungslink. Offene Registrierung nur auf Wunsch per Variable.
+- Mit SMTP: Passwort vergessen, Einladungen per Mail und bestätigte E-Mail-Adressen.
 - Passwort-Anmeldung lässt sich abschalten, sobald ein Admin über Authentik angemeldet ist. Ein Befehl im
   Container schaltet sie wieder ein, falls Authentik ausfällt.
 
@@ -94,7 +96,7 @@ bestehende Anmeldung in der App endet erst, wenn ein Admin das Konto hier sperrt
 **Admins können**
 - Nutzer anlegen, einladen, sperren, löschen, Rolle ändern, Passwort zurücksetzen,
 - Geräte abmelden, Speicherplatz und letzte Aktivität sehen,
-- Dienste einstellen: KI-Server, Karte, Wetter, Orte,
+- Dienste einstellen: KI-Server, Wetter, Orte (mit Etappe 6, die Karte per Umgebungsvariable),
 - Version, Zustand und Protokoll ansehen.
 
 Admins sehen in der Oberfläche keine Läufe anderer Nutzer, da diese Wohnorte und Gesundheitsdaten verraten.

@@ -14,6 +14,8 @@ export function duration(ms: number) {
 export const decimal = (value: number, digits: number) =>
   value.toLocaleString('de-DE', { minimumFractionDigits: digits, maximumFractionDigits: digits })
 
+export const bytes = (n: number) => (n < 1e6 ? `${decimal(n / 1e3, 0)} KB` : n < 1e9 ? `${decimal(n / 1e6, 1)} MB` : `${decimal(n / 1e9, 1)} GB`)
+
 export function slope(percent: number) {
   const n = Math.round(percent)
   return n > 0 ? `+${n} %` : n < 0 ? `−${-n} %` : '0 %'
