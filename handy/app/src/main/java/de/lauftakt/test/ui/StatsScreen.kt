@@ -34,13 +34,13 @@ import androidx.compose.ui.unit.dp
 import de.lauftakt.test.R
 import de.lauftakt.test.stats.Period
 import de.lauftakt.test.stats.Record
-import de.lauftakt.test.stats.Span
 import de.lauftakt.test.stats.Statistics
 import de.lauftakt.test.stats.Summary
+import kotlin.math.roundToInt
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlin.math.roundToInt
 
 @Composable
 fun StatsScreen(
@@ -50,8 +50,9 @@ fun StatsScreen(
     var offset by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(state.run == null) { actions.loadHistory() }
     val runs = remember(state.history) { state.history.orEmpty().filter { it.distanceM >= MIN_DISTANCE_M } }
-    val span = remember(runs, period, offset, today) { Statistics.span(period, offset, today, runs) }
-    val selected = remember(runs, span) { Statistics.within(runs, span) }
+    val statistics = remember { Statistics(ZoneId.systemDefault()) }
+    val span = remember(runs, period, offset, today) { statistics.span(period, offset, today, runs) }
+    val selected = remember(runs, span) { statistics.within(runs, span) }
     Column(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -73,12 +74,12 @@ fun StatsScreen(
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (period != Period.TOTAL) {
-                IconButton({ offset-- }, enabled = runs.any { Statistics.date(it) < span.start }) {
+                IconButton({ offset-- }, enabled = runs.any { statistics.date(it) < span.start }) {
                     Icon(painterResource(R.drawable.ic_previous), "Früherer Zeitraum")
                 }
             }
             Text(
-                Statistics.title(period, span), Modifier.weight(1f).padding(vertical = 8.dp),
+                statistics.title(period, span), Modifier.weight(1f).padding(vertical = 8.dp),
                 style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center,
             )
             if (period != Period.TOTAL) {
@@ -87,7 +88,7 @@ fun StatsScreen(
                 }
             }
         }
-        val summary = remember(selected) { Statistics.summarize(selected) }
+        val summary = remember(selected) { statistics.summarize(selected) }
         Panel {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(formatKm(summary.distanceM), Modifier.alignByBaseline(), style = numberStyle(44))
@@ -95,15 +96,15 @@ fun StatsScreen(
             }
             if (period != Period.TOTAL) {
                 val before = remember(runs, period, offset, today) {
-                    Statistics.within(runs, Statistics.span(period, offset - 1, today, runs)).sumOf { it.distanceM }
+                    statistics.within(runs, statistics.span(period, offset - 1, today, runs)).sumOf { it.distanceM }
                 }
                 Label("${period.previous}: ${formatKm(before)} km")
             }
             if (selected.isEmpty()) Label("Keine Läufe in diesem Zeitraum")
-            else DistanceBars(remember(period, span, selected) { Statistics.buckets(period, span, selected) })
+            else DistanceBars(remember(period, span, selected) { statistics.buckets(period, span, selected) })
         }
-        if (selected.isNotEmpty()) Metrics(period, span, summary)
-        val records = remember(runs) { Statistics.records(runs) }
+        if (selected.isNotEmpty()) Metrics(period, statistics.weeks(span), summary)
+        val records = remember(runs) { statistics.records(runs) }
         Panel {
             Text("Rekorde", style = MaterialTheme.typography.titleMedium)
             Label("Aus allen Läufen. Bestzeiten zählen auch innerhalb längerer Läufe, Pausen eingerechnet.")
@@ -126,13 +127,13 @@ private fun PeriodPicker(selected: Period, onSelect: (Period) -> Unit) {
 }
 
 @Composable
-private fun Metrics(period: Period, span: Span, summary: Summary) {
+private fun Metrics(period: Period, weeks: Int, summary: Summary) {
     val metrics = listOfNotNull(
         Triple("Läufe", "${summary.runs}", ""),
         Triple("Laufzeit", formatDuration(summary.durationMs), ""),
         summary.paceSeconds?.let { Triple("Tempo", formatPace(it), "min/km") },
         Triple("Pro Lauf", formatKm(summary.distanceM / summary.runs), "km"),
-        if (period == Period.TOTAL) Triple("Pro Woche", formatKm(summary.distanceM / Statistics.weeks(span)), "km") else null,
+        if (period == Period.TOTAL) Triple("Pro Woche", formatKm(summary.distanceM / weeks), "km") else null,
         summary.onTarget?.let { Triple("Tempo passte", "${(it * 100).roundToInt()}", "%") },
         summary.heartRate?.let { Triple("Puls im Schnitt", "$it", "/min") },
         summary.ascentM?.let { Triple("Anstieg", "$it", "m") },

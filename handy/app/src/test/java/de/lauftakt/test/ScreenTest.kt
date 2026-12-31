@@ -5,40 +5,36 @@ import android.graphics.Canvas
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.dp
 import de.lauftakt.test.history.GarminRun
 import de.lauftakt.test.history.RunParser
 import de.lauftakt.test.history.RunRecord
-import androidx.compose.ui.graphics.ImageBitmap
 import de.lauftakt.test.map.MapSource
 import de.lauftakt.test.map.MapTile
+import de.lauftakt.test.place.PlaceClient
 import de.lauftakt.test.rating.Feeling
-import de.lauftakt.test.place.PlaceStore
 import de.lauftakt.test.rating.RunRating
 import de.lauftakt.test.report.ReportRunner
 import de.lauftakt.test.report.RunReport
-import de.lauftakt.test.ui.UpdateState
-import de.lauftakt.test.ui.formatPace
-import de.lauftakt.test.ui.WeatherIcon
-import de.lauftakt.test.ui.Sky
-import androidx.compose.ui.unit.dp
 import de.lauftakt.test.ui.AppActions
 import de.lauftakt.test.ui.AppState
 import de.lauftakt.test.ui.ConnectionTest
@@ -47,7 +43,11 @@ import de.lauftakt.test.ui.LauftaktTheme
 import de.lauftakt.test.ui.Phase
 import de.lauftakt.test.ui.RunState
 import de.lauftakt.test.ui.SettingsState
+import de.lauftakt.test.ui.Sky
 import de.lauftakt.test.ui.StatsScreen
+import de.lauftakt.test.ui.UpdateState
+import de.lauftakt.test.ui.WeatherIcon
+import de.lauftakt.test.ui.formatPace
 import de.lauftakt.test.weather.Weather
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -189,8 +189,8 @@ class ScreenTest {
 
     @Test fun historyOpensRunAndReturns() {
         // Drei Kilometer mit Ziel 5:30, der zweite schneller.
-        val lines = sequenceOf(RunParserTest.HEADER) + RunParserTest.run(3000) { if (it in 1000..2000) 3.3 else 3.0 }
-        val runs = listOf(RunParser.parse(lines)!!, RunParser.parse(RunParserTest.file(100, 1_000_000).lineSequence())!!)
+        val lines = sequenceOf(RunSamples.HEADER) + RunSamples.run(3000) { if (it in 1000..2000) 3.3 else 3.0 }
+        val runs = listOf(RunParser.parse(lines)!!, RunParser.parse(RunSamples.file(100, 1_000_000).lineSequence())!!)
         show(idle.copy(history = runs))
         compose.onNodeWithText("Verlauf").performClick()
         save("verlauf-dunkel")
@@ -210,7 +210,7 @@ class ScreenTest {
 
     @Test @Config(qualifiers = "w360dp-h2600dp-xhdpi")
     fun sensorsAppearInDetails() {
-        val run = RunParser.parse(RunParserTest.sensorRun().lineSequence())!!
+        val run = RunParser.parse(RunSamples.sensorRun().lineSequence())!!
         val weather = Weather(9.6, 6.0, 72, 0.4, 61, 16.5, 36.4, 230)
         show(idle.copy(history = listOf(run), weather = mapOf(run.id to weather)), dark = false)
         compose.onNodeWithText("Verlauf").performClick()
@@ -243,7 +243,7 @@ class ScreenTest {
 
     @Test @Config(qualifiers = "w360dp-h2600dp-xhdpi")
     fun mapLoadsVisibleTilesOnce() {
-        val run = RunParser.parse(RunParserTest.sensorRun().lineSequence())!!
+        val run = RunParser.parse(RunSamples.sensorRun().lineSequence())!!
         val loaded = mutableListOf<MapTile>()
         tileImage = { loaded += it; ImageBitmap(256, 256) }
         show(idle.copy(history = listOf(run)))
@@ -258,7 +258,7 @@ class ScreenTest {
 
     @Test @Config(qualifiers = "w360dp-h2600dp-xhdpi")
     fun outlineNeedsNoTilesWhenMapIsOff() {
-        val run = RunParser.parse(RunParserTest.sensorRun().lineSequence())!!
+        val run = RunParser.parse(RunSamples.sensorRun().lineSequence())!!
         tileImage = { throw AssertionError("Kachel trotz abgeschalteter Karte") }
         show(idle.copy(history = listOf(run), settings = SettingsState(map = false)), dark = false)
         compose.onNodeWithText("Verlauf").performClick()
@@ -288,7 +288,7 @@ class ScreenTest {
 
     @Test @Config(qualifiers = "w360dp-h2600dp-xhdpi")
     fun chartsInDarkTheme() {
-        show(idle.copy(history = listOf(RunParser.parse(RunParserTest.sensorRun().lineSequence())!!)))
+        show(idle.copy(history = listOf(RunParser.parse(RunSamples.sensorRun().lineSequence())!!)))
         compose.onNodeWithText("Verlauf").performClick()
         compose.onNodeWithText("1,80 km").performClick()
         compose.onNodeWithText("Grau: Höhenprofil, hier", substring = true).assertDoesNotExist()
@@ -314,11 +314,11 @@ class ScreenTest {
     }
 
     private fun mapStaysBehind(dark: Boolean) {
-        val run = RunParser.parse(RunParserTest.sensorRun().lineSequence())!!
+        val run = RunParser.parse(RunSamples.sensorRun().lineSequence())!!
         tileImage = { gridTile() }
         show(
             idle.copy(
-                history = listOf(run), places = mapOf(PlaceStore.cell(run)!! to "Bottrop"),
+                history = listOf(run), places = mapOf(PlaceClient.cell(run)!! to "Bottrop"),
                 weather = mapOf(run.id to Weather(9.6, 6.0, 72, 0.0, 2, 16.5, 36.4, 230)),
             ),
             dark,
@@ -350,7 +350,7 @@ class ScreenTest {
     }
 
     @Test fun routeIsDrawnLikeTheRun() {
-        val run = RunParser.parse(RunParserTest.sensorRun().lineSequence())!!
+        val run = RunParser.parse(RunSamples.sensorRun().lineSequence())!!
         tileImage = { gridTile() }
         show(idle.copy(history = listOf(run)), dark = false)
         compose.onNodeWithText("Verlauf").performClick()
@@ -385,7 +385,7 @@ class ScreenTest {
     @Test fun mapStaysBehindContentDark() = mapStaysBehind(dark = true)
 
     private fun cartoSource(dark: Boolean, darkMap: Boolean = false) {
-        val run = RunParser.parse(RunParserTest.sensorRun().lineSequence())!!
+        val run = RunParser.parse(RunSamples.sensorRun().lineSequence())!!
         tileImage = { ImageBitmap(512, 512) }
         show(idle.copy(history = listOf(run), settings = SettingsState(mapKeySet = true, darkMap = darkMap)), dark)
         compose.onNodeWithText("Verlauf").performClick()
@@ -432,7 +432,7 @@ class ScreenTest {
         assertEquals("mapKey ", calls.last())
     }
 
-    private val reportRun = RunParser.parse(RunParserTest.file(3000, RunParserTest.START).lineSequence())!!
+    private val reportRun = RunParser.parse(RunSamples.file(3000, RunSamples.START).lineSequence())!!
     private val withServer = idle.copy(
         history = listOf(reportRun), settings = SettingsState(reportServer = "https://llm.example/v1", reportKeySet = true),
     )
@@ -535,7 +535,7 @@ class ScreenTest {
     @Test
     @Config(qualifiers = "w360dp-h2600dp-xhdpi")
     fun runningFormIsShownWithCharts() {
-        val run = RunParser.parse(GarminRun.read(GarminRunTest.fit(form = true)).toCsv().lineSequence())!!
+        val run = RunParser.parse(GarminRun.read(FitSamples.fit(form = true)).toCsv().lineSequence())!!
         openRun(idle.copy(history = listOf(run)), "1,80 km")
         compose.onNodeWithText("Bodenkontaktzeit").performScrollTo().assertIsDisplayed()
         save("laufwerte")
@@ -547,7 +547,7 @@ class ScreenTest {
     }
 
     @Test fun missingWeatherIsExplainedOnlyWithPosition() {
-        val run = RunParser.parse(RunParserTest.sensorRun().lineSequence())!!
+        val run = RunParser.parse(RunSamples.sensorRun().lineSequence())!!
         show(idle.copy(history = listOf(run)))
         compose.onNodeWithText("Einstellungen").performClick()
         compose.onNodeWithText("Wetter zu Läufen abrufen").performScrollTo().performClick()
@@ -563,7 +563,7 @@ class ScreenTest {
     }
 
     @Test fun shortRunsCanBeShownTemporarily() {
-        val short = RunParser.parse(RunParserTest.file(100, 1_000_000).lineSequence())!!
+        val short = RunParser.parse(RunSamples.file(100, 1_000_000).lineSequence())!!
         show(idle.copy(history = listOf(reportRun, short)), dark = false)
         compose.onNodeWithText("Verlauf").performClick()
         compose.onNodeWithText("0,10 km").assertDoesNotExist()
@@ -584,7 +584,7 @@ class ScreenTest {
     private fun showStats(dark: Boolean) = compose.setContent {
         LauftaktTheme(dark) {
             Surface(color = MaterialTheme.colorScheme.background) {
-                StatsScreen(idle.copy(history = StatisticsTest.runs()), actions, today = LocalDate.of(2026, 12, 30))
+                StatsScreen(idle.copy(history = RunSamples.runs()), actions, today = LocalDate.of(2026, 12, 30))
             }
         }
     }
@@ -724,7 +724,7 @@ class ScreenTest {
     }
 
     @Test fun runIsDeletedOnlyAfterConfirmation() {
-        val run = RunParser.parse(RunParserTest.file(3000, RunParserTest.START).lineSequence())!!
+        val run = RunParser.parse(RunSamples.file(3000, RunSamples.START).lineSequence())!!
         show(idle.copy(history = listOf(run)))
         compose.onNodeWithText("Verlauf").performClick()
         compose.onNodeWithText("3,00 km").performClick()
@@ -734,11 +734,11 @@ class ScreenTest {
         compose.onNodeWithContentDescription("Weitere Optionen").performClick()
         compose.onNodeWithText("Lauf löschen").performClick()
         compose.onNodeWithText("Abbrechen").performClick()
-        assertEquals(listOf("history", "export ${RunParserTest.START}"), calls)
+        assertEquals(listOf("history", "export ${RunSamples.START}"), calls)
         compose.onNodeWithContentDescription("Weitere Optionen").performClick()
         compose.onNodeWithText("Lauf löschen").performClick()
         compose.onNodeWithText("Löschen").performClick()
-        assertEquals("delete ${RunParserTest.START}", calls.last())
+        assertEquals("delete ${RunSamples.START}", calls.last())
         compose.onNodeWithText("1 Lauf, zusammen 3,00 km").assertIsDisplayed()
     }
 

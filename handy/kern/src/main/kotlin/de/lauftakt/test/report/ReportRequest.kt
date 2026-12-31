@@ -59,14 +59,14 @@ object ReportRequest {
 
     /** Kennzahlen und Verlauf als JSON-Text, so wie das Modell sie sieht. */
     fun data(
-        run: RunRecord, previous: RunRecord?, goal: String, weather: Map<Long, Weather> = emptyMap(),
+        zone: ZoneId, run: RunRecord, previous: RunRecord?, goal: String, weather: Map<Long, Weather> = emptyMap(),
         ratings: Map<Long, RunRating> = emptyMap(),
     ): String = JSONObject()
         .put("ziel_des_laeufers", goal)
         .put("zielbereich", "bis zu ${(RunParser.TOLERANCE * 100).roundToInt()} % schneller oder langsamer als das Zieltempo")
-        .put("aktueller_lauf", summary(run, weather[run.id], ratings[run.id]))
+        .put("aktueller_lauf", summary(zone, run, weather[run.id], ratings[run.id]))
         .put("verlauf", JSONArray(course(run, weather[run.id])))
-        .put("fruehere_laeufe", JSONArray(listOfNotNull(previous?.let { summary(it, weather[it.id], ratings[it.id]) })))
+        .put("fruehere_laeufe", JSONArray(listOfNotNull(previous?.let { summary(zone, it, weather[it.id], ratings[it.id]) })))
         .toString(1)
         .replace("\\/", "/") // unnötige Maskierung, die nur Token kostet
 
@@ -100,11 +100,11 @@ object ReportRequest {
         .put("stream", false)
         .toString()
 
-    private fun summary(run: RunRecord, weather: Weather?, rating: RunRating?): JSONObject {
+    private fun summary(zone: ZoneId, run: RunRecord, weather: Weather?, rating: RunRating?): JSONObject {
         val target = run.targetPaceSeconds
         fun rated(pace: Int) = if (target == null) null else relation(pace, target)
         val o = JSONObject()
-            .put("datum", Instant.ofEpochMilli(run.startedAtMs).atZone(ZoneId.systemDefault()).format(DATE))
+            .put("datum", Instant.ofEpochMilli(run.startedAtMs).atZone(zone).format(DATE))
             .put("distanz", String.format(Locale.GERMANY, "%.2f km", run.distanceM / 1000.0))
             .put("laufzeit", "${minutes((run.durationMs / 1000.0).roundToInt())} min")
         if (target != null) o.put("zieltempo", pace(target))

@@ -133,7 +133,7 @@ private fun RunList(
                 }
             }
         }
-        items(runs, key = { it.id }) { RunRow(it, RunName.of(it, state.places), state.weather[it.id], state.ratings[it.id]) { onOpen(it.id) } }
+        items(runs, key = { it.id }) { RunRow(it, RunName.of(it, state.places, ZoneId.systemDefault()), state.weather[it.id], state.ratings[it.id]) { onOpen(it.id) } }
         if (short > 0) {
             item {
                 Row(
@@ -185,7 +185,7 @@ private fun RunDetails(
 ) {
     var confirming by rememberSaveable { mutableStateOf(false) }
     if (confirming) DeleteDialog(run, onDelete) { confirming = false }
-    val name = remember(run, state.places) { RunName.of(run, state.places) }
+    val name = remember(run, state.places) { RunName.of(run, state.places, ZoneId.systemDefault()) }
     val located = run.points.count { it.latitude != null } > 1
     val wind = state.weather[run.id]?.windDirection
     if (!located || !state.settings.map) {

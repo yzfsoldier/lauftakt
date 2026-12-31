@@ -33,6 +33,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":kern"))
     implementation("com.garmin.connectiq:ciq-companion-app-sdk:2.4.0@aar")
 
     val compose = platform("androidx.compose:compose-bom:2024.10.01")
@@ -42,6 +43,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
 
+    testImplementation(testFixtures(project(":kern")))
     testImplementation("junit:junit:4.13.2")
     testImplementation(compose)
     testImplementation("androidx.compose.ui:ui-test-junit4")

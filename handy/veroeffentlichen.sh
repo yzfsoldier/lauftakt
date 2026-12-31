@@ -22,7 +22,7 @@ if [[ -n "$last" ]]; then
     (( code > ${old:-0} )) || fail "versionCode $code muss größer als $old sein."
 fi
 
-./gradlew --parallel --console=plain -q :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+./gradlew --parallel --console=plain -q :kern:test :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
 
 # Mit einem anderen Schlüssel würde Android das Update auf dem Handy ablehnen.
 signer=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner

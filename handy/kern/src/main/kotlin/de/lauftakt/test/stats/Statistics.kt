@@ -43,18 +43,10 @@ data class Record(val kind: Kind, val value: Int, val date: LocalDate, /** null,
     enum class Other : Kind { LONGEST_RUN, MOST_ASCENT, BEST_ON_TARGET, BEST_WEEK, WEEK_STREAK }
 }
 
-/** Reine Berechnungen über den Verlauf, ohne Android. */
-object Statistics {
-    /** Kurze Läufe treffen das Zieltempo zu leicht. */
-    private const val MIN_ON_TARGET_M = 3000
-    private const val MAX_MONTH_BARS = 24L
-    private val DAY = DateTimeFormatter.ofPattern("d. MMM", Locale.GERMANY)
-    private val DAY_NAME = DateTimeFormatter.ofPattern("EE, d. MMM", Locale.GERMANY)
-    private val MONTH = DateTimeFormatter.ofPattern("LLLL yyyy", Locale.GERMANY)
-    private val MONTH_SHORT = DateTimeFormatter.ofPattern("LLL yy", Locale.GERMANY)
-
+/** Reine Berechnungen über den Verlauf. [zone] bestimmt, an welchem Tag ein Lauf begann. */
+class Statistics(private val zone: ZoneId) {
     fun date(run: RunRecord): LocalDate =
-        Instant.ofEpochMilli(run.startedAtMs).atZone(ZoneId.systemDefault()).toLocalDate()
+        Instant.ofEpochMilli(run.startedAtMs).atZone(zone).toLocalDate()
 
     /** [offset] 0 ist der laufende Zeitraum, -1 der davor. */
     fun span(period: Period, offset: Int, today: LocalDate, runs: List<RunRecord>): Span = when (period) {
@@ -166,4 +158,14 @@ object Statistics {
     }
 
     private fun monday(date: LocalDate) = date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+
+    private companion object {
+        /** Kurze Läufe treffen das Zieltempo zu leicht. */
+        private const val MIN_ON_TARGET_M = 3000
+        private const val MAX_MONTH_BARS = 24L
+        private val DAY = DateTimeFormatter.ofPattern("d. MMM", Locale.GERMANY)
+        private val DAY_NAME = DateTimeFormatter.ofPattern("EE, d. MMM", Locale.GERMANY)
+        private val MONTH = DateTimeFormatter.ofPattern("LLLL yyyy", Locale.GERMANY)
+        private val MONTH_SHORT = DateTimeFormatter.ofPattern("LLL yy", Locale.GERMANY)
+    }
 }

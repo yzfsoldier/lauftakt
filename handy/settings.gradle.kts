@@ -5,4 +5,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "LauftaktTest"
-include(":app")
+include(":app", ":kern")

@@ -63,8 +63,8 @@ class RunRepositoryTest {
         Uri.parse("content://dokumente/$name").also { content(it, bytes) }
 
     @Test fun oldDownloadsAreAdoptedAndSurviveCleanup() {
-        download(1, "lauftakt_a.csv", RunParserTest.file(900, 1000))
-        download(2, "lauftakt_b.csv", RunParserTest.file(800, 2000))
+        download(1, "lauftakt_a.csv", RunSamples.file(900, 1000))
+        download(2, "lauftakt_b.csv", RunSamples.file(800, 2000))
         download(3, "lauftakt_c.csv", null)
         assertEquals(listOf(2000L, 1000L), repository().load(null).map { it.id })
         files.clear()
@@ -73,17 +73,17 @@ class RunRepositoryTest {
 
     @Test fun currentRecordingIsHidden() {
         directory.mkdirs()
-        File(directory, "lauftakt_jetzt.csv").writeText(RunParserTest.file(900, 1000))
+        File(directory, "lauftakt_jetzt.csv").writeText(RunSamples.file(900, 1000))
         assertTrue(repository().load("lauftakt_jetzt.csv").isEmpty())
         assertEquals(1, repository().load(null).size)
     }
 
     @Test fun importSkipsKnownAndForeignFiles() {
-        download(1, "lauftakt_a.csv", RunParserTest.file(900, 1000))
+        download(1, "lauftakt_a.csv", RunSamples.file(900, 1000))
         val repository = repository()
         val uris = listOf(
-            picked("a (1).csv", RunParserTest.file(900, 1000).toByteArray()),
-            picked("neu.csv", RunParserTest.file(700, 5000).toByteArray()),
+            picked("a (1).csv", RunSamples.file(900, 1000).toByteArray()),
+            picked("neu.csv", RunSamples.file(700, 5000).toByteArray()),
             picked("foto.jpg", "kein Lauf".toByteArray()),
         )
         assertEquals(RunRepository.ImportResult(1, 1, 1), repository.import(uris, null))
@@ -93,8 +93,8 @@ class RunRepositoryTest {
     }
 
     @Test fun backupRestoresAllRunsAfterReinstall() {
-        download(1, "lauftakt_a.csv", RunParserTest.file(900, 1000))
-        download(2, "lauftakt_b.csv", RunParserTest.file(800, 2000))
+        download(1, "lauftakt_a.csv", RunSamples.file(900, 1000))
+        download(2, "lauftakt_b.csv", RunSamples.file(800, 2000))
         val before = repository().load(null)
         val target = Uri.parse("content://dokumente/backup.zip")
         val zip = ByteArrayOutputStream()
@@ -109,7 +109,7 @@ class RunRepositoryTest {
     }
 
     @Test fun backupContainsRatings() {
-        download(1, "lauftakt_a.csv", RunParserTest.file(900, 1000))
+        download(1, "lauftakt_a.csv", RunSamples.file(900, 1000))
         val before = repository().load(null)
         val rating = RunRating(8, Feeling.BAD, "Müde\nund \"Seitenstechen\"")
         RatingStore.save(directory, 1000, rating)
@@ -145,20 +145,20 @@ class RunRepositoryTest {
 
     @Test fun fileFromWatchCompletesRecording() {
         directory.mkdirs()
-        val csv = de.lauftakt.test.history.GarminRun.read(GarminRunTest.fit()).toCsv().trim().lines()
+        val csv = de.lauftakt.test.history.GarminRun.read(FitSamples.fit()).toCsv().trim().lines()
         File(directory, "lauftakt_a.csv").writeText(csv.filterIndexed { i, _ -> i < 100 || i > 160 }.joinToString("\n", postfix = "\n"))
         val repository = repository()
         val before = repository.load(null).single()
-        assertEquals(RunRepository.ImportResult(0, 0, 0, 1), repository.importFit(GarminRunTest.fit(form = true), null))
+        assertEquals(RunRepository.ImportResult(0, 0, 0, 1), repository.importFit(FitSamples.fit(form = true), null))
         val after = repository.load(null).single()
         assertEquals(before.id to before.distanceM, after.id to after.distanceM)
         assertEquals(272, after.contactMs!!)
-        assertEquals(RunRepository.ImportResult(0, 1, 0), repository.importFit(GarminRunTest.fit(form = true), null))
+        assertEquals(RunRepository.ImportResult(0, 1, 0), repository.importFit(FitSamples.fit(form = true), null))
     }
 
     @Test fun onlyNewFilesAndKnownRunsAreFetched() {
         directory.mkdirs()
-        File(directory, "lauftakt_a.csv").writeText(RunParserTest.file(900, 2_000_000_000_000))
+        File(directory, "lauftakt_a.csv").writeText(RunSamples.file(900, 2_000_000_000_000))
         val runs = repository().load(null)
         fun file(seconds: Long) = de.lauftakt.test.watch.WatchFile(seconds, 1)
         val known = file(2_000_000_100)
@@ -169,25 +169,25 @@ class RunRepositoryTest {
     }
 
     @Test fun garminZipIsImportedOnce() {
-        val fit = GarminRunTest.fit()
-        val uris = listOf(picked("1.zip", zip("1_ACTIVITY.fit" to fit)), picked("rad.fit", GarminRunTest.fit(sport = 2)),
+        val fit = FitSamples.fit()
+        val uris = listOf(picked("1.zip", zip("1_ACTIVITY.fit" to fit)), picked("rad.fit", FitSamples.fit(sport = 2)),
             picked("kaputt.fit", fit.copyOf(fit.size - 40)))
         assertEquals(RunRepository.ImportResult(1, 0, 1, 0, 1), repository().import(uris, null))
         assertEquals(RunRepository.ImportResult(0, 1, 1, 0, 1), repository().import(uris, null))
-        assertEquals(listOf(GarminRunTest.START_MS), repository().load(null).map { it.id })
+        assertEquals(listOf(FitSamples.START_MS), repository().load(null).map { it.id })
         assertTrue(directory.list()!!.none { it.endsWith(".tmp") })
     }
 
     @Test fun garminCompletesOwnRecording() {
         // Die App beginnt 3 s später als die Uhr und kennt weder Puls noch GPS.
-        val own = (sequenceOf(RunParserTest.HEADER) + RunParserTest.run(1791, GarminRunTest.START_MS + 3000) { 3.0 })
+        val own = (sequenceOf(RunSamples.HEADER) + RunSamples.run(1791, FitSamples.START_MS + 3000) { 3.0 })
             .joinToString("\n") { it.split(",").take(17).joinToString(",") }
         download(1, "lauftakt_a.csv", own)
         val repository = repository()
         val before = repository.load(null).single()
         assertEquals(null, before.points.first().latitude)
         RatingStore.save(directory, before.id, RunRating(5))
-        val uri = picked("1.fit", GarminRunTest.fit())
+        val uri = picked("1.fit", FitSamples.fit())
         assertEquals(RunRepository.ImportResult(0, 0, 0, 1), repository.import(listOf(uri), null))
         val after = repository().load(null).single()
         assertEquals(before.id, after.id)
@@ -204,7 +204,7 @@ class RunRepositoryTest {
     }
 
     @Test fun singleExportIsUnchangedCsv() {
-        val text = RunParserTest.file(900, 1000)
+        val text = RunSamples.file(900, 1000)
         download(1, "lauftakt_a.csv", text)
         val repository = repository()
         repository.load(null)
@@ -216,8 +216,8 @@ class RunRepositoryTest {
     }
 
     @Test fun deletedRunDoesNotReturnFromDownloads() {
-        download(1, "lauftakt_a.csv", RunParserTest.file(900, 1000))
-        download(2, "lauftakt_b.csv", RunParserTest.file(800, 2000))
+        download(1, "lauftakt_a.csv", RunSamples.file(900, 1000))
+        download(2, "lauftakt_b.csv", RunSamples.file(800, 2000))
         val repository = repository()
         repository.load(null)
         repository.delete(1000, null)

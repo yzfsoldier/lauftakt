@@ -12,6 +12,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.IOException
+import java.time.ZoneId
 
 /**
  * Erstellt Berichte im Hintergrund und bewahrt sie neben den Läufen auf. Hängt am Prozess statt
@@ -69,7 +70,7 @@ object ReportRunner {
             lock.acquire(MAX_DURATION_MS)
             try {
                 val error = try {
-                    val report = client.create(ReportRequest.data(run, previous, goal, WeatherStore.weather, RatingStore.ratings))
+                    val report = client.create(ReportRequest.data(ZoneId.systemDefault(), run, previous, goal, WeatherStore.weather, RatingStore.ratings))
                     save(directory, started, report)
                     null
                 } catch (e: ReportException) {

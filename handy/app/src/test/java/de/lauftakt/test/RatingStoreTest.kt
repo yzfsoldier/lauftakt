@@ -1,13 +1,9 @@
 package de.lauftakt.test
 
-import de.lauftakt.test.history.RunParser
 import de.lauftakt.test.rating.Feeling
 import de.lauftakt.test.rating.RatingStore
 import de.lauftakt.test.rating.RunRating
-import de.lauftakt.test.report.ReportRequest
-import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -19,7 +15,7 @@ import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = android.app.Application::class)
-class RatingTest {
+class RatingStoreTest {
     @get:Rule val folder = TemporaryFolder()
 
     @Test fun ratingSurvivesRestartAndEmptyOneIsRemoved() {
@@ -41,18 +37,5 @@ class RatingTest {
         assertEquals(RunRating(note = "x"), RunRating.fromJson("""{"anstrengung":11,"gefuehl":6,"notiz":"x"}"""))
         assertNull(RatingStore.runId("lauftakt_a.csv"))
         assertEquals(5L, RatingStore.runId(RatingStore.file(folder.root, 5).name))
-    }
-
-    @Test fun reportReceivesOnlyGivenRatings() {
-        val run = RunParser.parse(sequenceOf(RunParserTest.HEADER) + RunParserTest.run(3000) { 3.0 })!!
-        fun current(rating: RunRating?) = JSONObject(
-            ReportRequest.data(run, null, "", ratings = rating?.let { mapOf(run.id to it) } ?: emptyMap()),
-        ).getJSONObject("aktueller_lauf")
-        val full = current(RunRating(7, Feeling.GOOD, "Beine schwer"))
-        assertEquals("7 von 10 (anstrengend)", full.getString("anstrengung"))
-        assertEquals("Gut", full.getString("gefuehl"))
-        assertEquals("Beine schwer", full.getString("notiz"))
-        for (key in listOf("anstrengung", "gefuehl", "notiz")) assertFalse(current(null).has(key))
-        assertFalse(current(RunRating(7)).has("notiz"))
     }
 }

@@ -42,6 +42,31 @@ class GarminRun private constructor(private val rows: List<Row>, private val tot
         return (listOf(COLUMNS.joinToString(",")) + lines).joinToString("\n", postfix = "\n")
     }
 
+    /** Uhr und Handy starten nie auf die Sekunde gleich, deshalb zählt der gemeinsame Zeitraum. */
+    fun isSame(record: RunRecord): Boolean {
+        val end = record.startedAtMs + record.durationMs + record.pausedMs
+        val shared = minOf(end, endMs) - maxOf(record.startedAtMs, startMs)
+        return shared > minOf(end - record.startedAtMs, endMs - startMs) / 2
+    }
+
+    /**
+     * Wie [complete], prüft aber, dass es derselbe Lauf bleibt und höchstens das fehlende Ende dazukommt.
+     * [record] ist die Auswertung von [csv].
+     */
+    @Throws(IOException::class)
+    fun completeSafely(csv: List<String>, record: RunRecord): String? {
+        val completed = complete(csv) ?: return null
+        val new = RunParser.parse(completed.lineSequence())
+        fun plausible(new: Long, old: Long, garmin: Long) = new in old..maxOf(old, garmin + garmin / 50)
+        if (new == null || new.id != record.id ||
+            !plausible(new.distanceM.toLong(), record.distanceM.toLong(), distanceM.toLong()) ||
+            !plausible(new.durationMs, record.durationMs, durationMs)
+        ) {
+            throw IOException("Ergänzen würde den Lauf ${record.id} verändern")
+        }
+        return completed
+    }
+
     /**
      * Ergänzt in der Aufzeichnung [csv] desselben Laufs, was dort fehlt, und ändert nichts Vorhandenes:
      * ganze Spalten sowie Zeilen, die durch Verbindungsabbrüche mitten im Lauf oder am Ende fehlen.

@@ -31,7 +31,7 @@ class RecordingTest {
         WatchService.stopByUser()
         assertEquals("", WatchService.recording)
         val file = RunRepository.directory(context).resolve(name)
-        assertEquals(RunParserTest.HEADER, file.readText().trim())
+        assertEquals(RunSamples.HEADER, file.readText().trim())
         service.destroy()
     }
 

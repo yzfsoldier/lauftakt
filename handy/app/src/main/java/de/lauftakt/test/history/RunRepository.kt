@@ -106,7 +106,7 @@ class RunRepository(private val resolver: ContentResolver, private val directory
                         unreadable++
                         return
                     }
-                    val same = stored(recording).firstOrNull { (_, record) -> sameRun(run, record) }
+                    val same = stored(recording).firstOrNull { (_, record) -> run.isSame(record) }
                     if (same != null) {
                         if (complete(same.first, same.second, run, temp)) completed++ else known++
                         return
@@ -128,24 +128,8 @@ class RunRepository(private val resolver: ContentResolver, private val directory
         }
     }
 
-    /** Uhr und Handy starten nie auf die Sekunde gleich, deshalb zählt der gemeinsame Zeitraum. */
-    private fun sameRun(run: GarminRun, record: RunRecord): Boolean {
-        val end = record.startedAtMs + record.durationMs + record.pausedMs
-        val shared = minOf(end, run.endMs) - maxOf(record.startedAtMs, run.startMs)
-        return shared > minOf(end - record.startedAtMs, run.endMs - run.startMs) / 2
-    }
-
-    /** Ersetzt die Aufzeichnung nur, wenn es derselbe Lauf bleibt und höchstens das fehlende Ende dazukommt. */
     private fun complete(file: File, record: RunRecord, run: GarminRun, temp: File): Boolean {
-        temp.writeText(run.complete(file.readLines()) ?: return false)
-        val new = temp.useLines(block = RunParser::parse)
-        fun plausible(new: Long, old: Long, garmin: Long) = new in old..maxOf(old, garmin + garmin / 50)
-        if (new == null || new.id != record.id ||
-            !plausible(new.distanceM.toLong(), record.distanceM.toLong(), run.distanceM.toLong()) ||
-            !plausible(new.durationMs, record.durationMs, run.durationMs)
-        ) {
-            throw IOException("Ergänzen würde ${file.name} verändern")
-        }
+        temp.writeText(run.completeSafely(file.readLines(), record) ?: return false)
         moveInto(temp, file.name)
         return true
     }

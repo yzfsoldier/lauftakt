@@ -1,22 +1,31 @@
 package de.lauftakt.test.place
 
-import de.lauftakt.test.BuildConfig
+import de.lauftakt.test.history.RunRecord
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Locale
 
 /**
  * Fragt den Ort bei Nominatim ab, dem Suchdienst von OpenStreetMap. Dessen Regeln verlangen
  * eine Kennung der App, gespeicherte Ergebnisse und höchstens eine Anfrage pro Sekunde.
  */
-class PlaceClient(private val load: (String) -> String = ::download) {
-    /** Leer, wenn der Dienst dort keinen Ort kennt. [cell] siehe [PlaceStore.cell]. */
+class PlaceClient(private val load: (String) -> String) {
+    /** [agent] nennt dem Dienst Programm und Version. */
+    constructor(agent: String) : this({ url -> download(url, agent) })
+
+    /** Leer, wenn der Dienst dort keinen Ort kennt. [cell] siehe [PlaceClient.cell]. */
     @Throws(IOException::class)
     fun fetch(cell: String): String = parse(load(url(cell)))
 
     companion object {
+        /** Start des Laufs auf 0,01 Grad (etwa 1 km) gerundet, damit er nicht genau nach außen gelangt. */
+        fun cell(run: RunRecord): String? =
+            run.points.firstOrNull { it.latitude != null && it.longitude != null }
+                ?.let { String.format(Locale.ROOT, "%.2f,%.2f", it.latitude, it.longitude) }
+
         /** Stufe 10 liefert die Stadt oder Gemeinde, keine Straßen. */
         fun url(cell: String): String {
             val (latitude, longitude) = cell.split(",")
@@ -38,14 +47,14 @@ class PlaceClient(private val load: (String) -> String = ::download) {
             throw IOException("Unerwartete Antwort", e)
         }
 
-        private fun download(url: String): String {
+        private fun download(url: String, agent: String): String {
             val connection = URL(url).openConnection() as HttpURLConnection
             try {
                 connection.connectTimeout = 15_000
                 connection.readTimeout = 20_000
                 // Der Zwischenspeicher der Karte gilt sonst für die ganze App.
                 connection.useCaches = false
-                connection.setRequestProperty("User-Agent", "PrivateRunTracker/${BuildConfig.VERSION_NAME} (Android, personal use)")
+                connection.setRequestProperty("User-Agent", agent)
                 if (connection.responseCode != 200) throw IOException("Ortsdienst meldet ${connection.responseCode}")
                 return connection.inputStream.bufferedReader().use { it.readText() }
             } finally {

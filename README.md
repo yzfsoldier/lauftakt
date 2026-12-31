@@ -4,7 +4,9 @@ Adaptives Lauf-Metronom: Die Forerunner 570 sendet Tempo, Schrittfrequenz und Pu
 Handy, das Handy spielt den passenden Takt über die Musik.
 
 - `uhr/` – Connect-IQ-Datenfeld (Monkey C)
-- `handy/` – Android-App: Dienst und Regelung in Java, Oberfläche in Kotlin mit Jetpack Compose
+- `handy/app/` – Android-App: Dienst und Regelung in Java, Oberfläche in Kotlin mit Jetpack Compose
+- `handy/kern/` – Auswertung, Garmin-Import, Statistik, Wetter, Orte und KI-Anfragen ohne Android, damit der geplante
+  Server ([Plan](docs/server-plan.md)) genauso rechnet wie die App
 
 ## 1. Garmin-SDK laden (einmalig)
 
@@ -211,10 +213,12 @@ Knopfdruck einen Lauf aus. Adresse, API-Schlüssel und eigenes Ziel stehen unter
 - `ui/` enthält nur Darstellung. Sie bekommt einen `AppState` und meldet Eingaben über
   `AppActions`; Dienst und Garmin-SDK kennt sie nicht. `StateReader.kt` übersetzt dazwischen.
 - `history/` speichert, importiert und exportiert die Läufe (`RunRepository`) und wertet ihre
-  CSV-Dateien aus (`RunParser`).
+  CSV-Dateien aus (`RunParser`, im Modul `kern`).
 - Neuer Bereich in der unteren Leiste: Eintrag in `Section` (`LauftaktApp.kt`) und eigener
   Bildschirm. `Panel`, `Metric`, `Stepper` und `SwitchRow` sind die gemeinsamen Bausteine.
 - Farben stehen in `Theme.kt`, hell und dunkel folgen der Handy-Einstellung.
+- `./gradlew :kern:test` prüft den gemeinsamen Code. Er bekommt die Zeitzone immer übergeben, denn auf einem Server
+  ist die des Systems meist die falsche.
 - `./gradlew testDebugUnitTest` bedient die Bildschirme und legt Bilder unter
   `handy/app/build/screens` ab.
 
