@@ -172,7 +172,8 @@ dazu Rekorde. Aufzeichnungen unter 200 m zählen nicht.
   Serie. Es zählen Kalenderwochen von Montag bis Sonntag. Fehlt diese Woche noch ein Lauf, bleibt die Serie bis Sonntag bestehen.
 - **Kalender** (ab App 0.50 und Server 0.22): Ein Monat mit markierten Lauftagen, der Ring zeigt heute. Ein angetippter Tag zeigt seine Läufe.
 - **Kilometer pro Woche** (ab App 0.51 und Server 0.23): Liniendiagramm über 12, 26 oder 52 Wochen, längere Zeiträume erst, wenn es so alte
-  Läufe gibt. Die laufende Woche ist gestrichelt und zählt nicht zum Durchschnitt.
+  Läufe gibt. Die laufende Woche ist gestrichelt und zählt nicht zum Durchschnitt. Ab App 0.52 und Server 0.24 stehen Zeit und Höhenmeter
+  als Text dabei, für die gewählte Woche und im Durchschnitt.
 - **Widget** (ab App 0.49): Die Serie gibt es auch für den Startbildschirm: lange auf eine freie Stelle drücken → „Widgets“ → „Lauftakt“.
   Je nach Größe zeigt es nur die Zahl, dazu die letzten Wochen oder auch den Hinweis; Antippen öffnet die Statistik (`StreakWidget.kt`).
 - **Neue Rekorde** (ab App 0.48 und Server 0.21) stehen mit Pokal auf der Seite des Laufs, der sie aufgestellt hat: Bestzeiten, längster

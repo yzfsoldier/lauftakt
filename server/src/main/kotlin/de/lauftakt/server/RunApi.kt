@@ -87,7 +87,7 @@ data class StatsAnswer(
     val buckets: List<BucketAnswer>, val records: List<RecordAnswer>, /** Hängt nicht vom Zeitraum ab. */ val streak: StreakAnswer,
 )
 
-@Serializable data class WeekAnswer(val label: String, val name: String, val distanceM: Int, val runs: Int)
+@Serializable data class WeekAnswer(val label: String, val distanceM: Int, /** Beim Ablesen, mit Zeit und Höhenmetern. */ val text: String)
 @Serializable data class WeeklyAnswer(val weeks: List<WeekAnswer>, val hint: String, val ranges: List<Int>)
 
 @Serializable data class CalendarDayAnswer(val day: Int, val name: String, val today: Boolean, val runs: List<RunRow>)
@@ -171,7 +171,7 @@ internal fun Route.runs(store: RunStore, surroundings: Surroundings, clock: Cloc
         val count = call.request.queryParameters["weeks"]?.toIntOrNull()?.takeIf { it in WeeklyDistance.RANGES } ?: throw noPeriod()
         val runs = withContext(Dispatchers.IO) { store.counted(user.id) }
         val weekly = Statistics(zone).weekly(count, LocalDate.now(clock.withZone(zone)), runs)
-        call.respond(WeeklyAnswer(weekly.weeks.map { WeekAnswer(it.label, it.name, it.distanceM, it.runs) }, weekly.hint, weekly.ranges))
+        call.respond(WeeklyAnswer(weekly.weeks.map { WeekAnswer(it.label, it.distanceM, it.text) }, weekly.hint, weekly.ranges))
     }
     get("/stats") {
         val user = call.session.user

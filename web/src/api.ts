@@ -79,7 +79,7 @@ export interface Stats {
   title: string; summary: Summary; weeks: number; previous: string; previousDistanceM: number | null; hasEarlier: boolean
   buckets: Bucket[]; records: RunningRecord[]; streak: Streak
 }
-export interface Week { label: string; name: string; distanceM: number; runs: number }
+export interface Week { label: string; distanceM: number; /** Beim Ablesen, mit Zeit und Höhenmetern. */ text: string }
 /** Die laufende Woche steht zuletzt. */
 export interface Weekly { weeks: Week[]; hint: string; ranges: number[] }
 export interface CalendarDay { day: number; /** Mit Wochentag und Zahl der Läufe. */ name: string; today: boolean; runs: RunRow[] }

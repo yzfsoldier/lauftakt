@@ -1097,17 +1097,19 @@ class ScreenTest {
 
     @Test @Config(qualifiers = "w360dp-h800dp-xhdpi") fun weeklyChartShowsTheWeeks() {
         val today = LocalDate.of(2026, 12, 30)
-        val runs = (0L..40).filter { it % 7 != 3L }.map { RunSamples.on(today.minusWeeks(it), 3000 + (it * 37 % 11).toInt() * 900) }
+        val runs = (0L..40).filter { it % 7 != 3L }.map { RunSamples.on(today.minusWeeks(it), 3000 + (it * 37 % 11).toInt() * 900).copy(ascentM = 20 + (it * 13 % 9).toInt() * 15) }
         compose.setContent { LauftaktTheme(false) { Surface(color = MaterialTheme.colorScheme.background) { de.lauftakt.ui.StatsScreen(idle.copy(history = runs), actions, today = today) } } }
         val chart = compose.onNodeWithContentDescription("Diagramm Kilometer pro Woche")
         compose.onNodeWithText("Gestrichelt: Diese Woche läuft noch.", substring = true).performScrollTo()
+        val place = chart.fetchSemanticsNode().positionInRoot
         chart.performTouchInput { click(centerRight) }
-        compose.onNodeWithText("28. Dez. – 3. Jan.: 3,00 km").assertIsDisplayed()
+        compose.onNodeWithText("28. Dez. – 3. Jan.\n3,00 km · 17 min · 20 Höhenmeter").assertIsDisplayed()
+        assertEquals("das Diagramm springt nicht", place, chart.fetchSemanticsNode().positionInRoot)
         save("wochen-12")
         chart.performTouchInput { swipe(center, center.copy(x = left + 300f)) }
-        compose.onNodeWithText("28. Dez. – 3. Jan.: 3,00 km").assertDoesNotExist()
+        compose.onNodeWithText("28. Dez. – 3. Jan.\n", substring = true).assertDoesNotExist()
         compose.onNodeWithText("52 Wochen").performScrollTo().performClick()
-        compose.onNodeWithText("Tippe auf das Diagramm für Details.").assertExists()
+        compose.onNodeWithText("Tippe auf das Diagramm für Details.", substring = true).assertExists()
         compose.onNodeWithText("Gestrichelt: Diese Woche läuft noch.", substring = true).performScrollTo()
         save("wochen-52")
     }

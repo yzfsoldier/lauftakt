@@ -58,7 +58,7 @@ internal fun WeeklyPanel(runs: List<RunRecord>, statistics: Statistics, today: L
 @Composable
 private fun WeeklyChart(weeks: List<WeekDistance>) {
     var picked by remember(weeks) { mutableStateOf<Int?>(null) }
-    Label(picked?.let { describe(weeks[it]) } ?: tr("Tippe auf das Diagramm für Details.", "Tap the chart for details."))
+    Label(picked?.let { weeks[it].text } ?: tr("Kilometer\nTippe auf das Diagramm für Details.", "Kilometres\nTap the chart for details."))
     val (step, top) = distanceAxis(weeks.maxOf { it.distanceM } / 1000f)
     val line = MaterialTheme.colorScheme.primary
     val grid = MaterialTheme.colorScheme.outlineVariant
@@ -123,9 +123,3 @@ private val START = 16.dp
 private val INSET = 8.dp
 
 private fun nearest(x: Float, first: Float, last: Float, count: Int) = ((x - first) / (last - first) * (count - 1)).roundToInt().coerceIn(0, count - 1)
-
-private fun describe(week: WeekDistance) = "${week.name}: " + when (week.runs) {
-    0 -> tr("kein Lauf", "no run")
-    1 -> "${formatKm(week.distanceM)} km"
-    else -> "${formatKm(week.distanceM)} km · ${week.runs} ${tr("Läufe", "runs")}"
-}

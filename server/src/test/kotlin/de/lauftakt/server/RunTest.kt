@@ -255,6 +255,7 @@ class RunTest {
             val weekly = Json.decodeFromString<WeeklyAnswer>(read("/api/weekly?weeks=12", cookie).bodyAsText())
             assertEquals(12, weekly.weeks.size)
             assertEquals("in Berlin schon die neue Woche", listOf(4000, 0, 0, 0, 5000), weekly.weeks.takeLast(5).map { it.distanceM })
+            assertEquals("28. Dez. – 3. Jan.\n5,00 km · 28 min", weekly.weeks.last().text)
             for (bad in listOf("", "?weeks=13", "?weeks=x")) assertEquals(bad, HttpStatusCode.BadRequest, read("/api/weekly$bad", cookie).status)
             suspend fun calendar(query: String) = Json.decodeFromString<CalendarAnswer>(read("/api/calendar$query", cookie).bodyAsText())
             val month = calendar("")

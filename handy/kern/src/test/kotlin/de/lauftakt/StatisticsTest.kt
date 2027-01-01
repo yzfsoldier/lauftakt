@@ -105,17 +105,23 @@ class StatisticsTest {
         val weekly = statistics.weekly(12, today, runs)
         assertEquals(listOf(0, 0, 0, 0, 4000, 0, 0, 0, 0, 5000, 5000, 16_000), weekly.weeks.map { it.distanceM })
         assertEquals("28. Dez. – 3. Jan.", weekly.weeks.last().name)
-        assertEquals(listOf("28. Dez.", 2), weekly.weeks.last().let { listOf(it.label, it.runs) })
+        assertEquals("28. Dez.", weekly.weeks.last().label)
+        assertEquals("28. Dez. – 3. Jan. · 2 Läufe\n16,00 km · 1 h 24 min", weekly.weeks.last().text)
+        assertEquals("21. Dez. – 27. Dez.\n5,00 km · 28 min", weekly.weeks[10].text)
+        assertEquals("30. Nov. – 6. Dez.\nkein Lauf", weekly.weeks[7].text)
+        val hilly = statistics.weekly(12, today, runs.map { it.copy(ascentM = 35) })
+        assertEquals("28. Dez. – 3. Jan. · 2 Läufe\n16,00 km · 1 h 24 min · 70 Höhenmeter", hilly.weeks.last().text)
+        assertEquals("2,00 km · 11 min · 15 Höhenmeter", hilly.average)
         // Seit dem ersten Lauf, ohne die laufende Woche: 14 km in 7 Wochen.
-        assertEquals(2000, weekly.averageM)
-        assertTrue(weekly.hint.startsWith("Im Schnitt 2,00 km pro Woche."))
+        assertEquals("2,00 km · 11 min", weekly.average)
+        assertEquals("Im Schnitt pro Woche: 2,00 km · 11 min. Gestrichelt: Diese Woche läuft noch.", weekly.hint)
         assertEquals("mehr als 12 Wochen gibt es noch nicht", listOf(12), weekly.ranges)
         val old = runs + RunSamples.on(today.minusWeeks(29), 3000)
         assertEquals(listOf(12, 26, 52), statistics.weekly(12, today, old).ranges)
         assertEquals(26, statistics.weekly(26, today, old).weeks.size)
         assertEquals("beginnt mit dem ersten Lauf", listOf(30, 3000), statistics.weekly(52, today, old).weeks.let { listOf(it.size, it.first().distanceM) })
         assertEquals(12, statistics.weekly(12, today, emptyList()).weeks.size)
-        assertNull(statistics.weekly(12, today, listOf(runs.first())).averageM)
+        assertNull(statistics.weekly(12, today, listOf(runs.first())).average)
     }
 
     @Test fun recordsFindFastestLongestAndStreak() {

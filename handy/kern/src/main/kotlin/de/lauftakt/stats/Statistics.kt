@@ -79,14 +79,30 @@ data class CalendarMonth(
 }
 
 /** [label] steht unter dem Diagramm, [name] beim Ablesen. */
-data class WeekDistance(val label: String, val name: String, val distanceM: Int, val runs: Int)
+data class WeekDistance(val label: String, val name: String, val summary: Summary) {
+    val distanceM: Int get() = summary.distanceM
+    /** Immer zwei Zeilen, damit das Diagramm darunter beim Ablesen nicht springt. */
+    val text: String get() = name + (if (summary.runs > 1) tr(" · ${summary.runs} Läufe", " · ${summary.runs} runs") else "") + "\n" +
+        if (summary.runs == 0) tr("kein Lauf", "no run") else values(summary.distanceM, summary.durationMs, summary.ascentM)
+
+    internal companion object {
+        /** Distanz, Zeit und Höhenmeter; diese fehlen, wenn kein Lauf welche hat. */
+        fun values(distanceM: Int, durationMs: Long, ascentM: Int?): String {
+            val minutes = (durationMs + 30_000) / 60_000
+            return listOfNotNull(
+                "${"%.2f".format(Lang.current.locale, distanceM / 1000.0)} km", if (minutes < 60) "$minutes min" else "${minutes / 60} h ${minutes % 60} min",
+                ascentM?.let { tr("$it Höhenmeter", "$it m ascent") },
+            ).joinToString(" · ")
+        }
+    }
+}
 
 /** Kilometer je Kalenderwoche, die laufende Woche zuletzt. */
 data class WeeklyDistance(
-    val weeks: List<WeekDistance>, /** Schnitt der abgeschlossenen Wochen seit dem ersten Lauf, null ohne welche. */ val averageM: Int?,
+    val weeks: List<WeekDistance>, /** Schnitt der abgeschlossenen Wochen seit dem ersten Lauf, null ohne welche. */ val average: String?,
     /** Zeiträume in Wochen, die bei diesem Verlauf etwas Neues zeigen. */ val ranges: List<Int>,
 ) {
-    val hint: String get() = (averageM?.let { tr("Im Schnitt ${"%.2f".format(Lang.current.locale, it / 1000.0)} km pro Woche. ", "${"%.2f".format(Lang.current.locale, it / 1000.0)} km per week on average. ") } ?: "") +
+    val hint: String get() = (average?.let { tr("Im Schnitt pro Woche: $it. ", "Weekly average: $it. ") } ?: "") +
         tr("Gestrichelt: Diese Woche läuft noch.", "Dashed: this week is not over yet.")
 
     companion object { val RANGES = listOf(12, 26, 52) }
@@ -134,10 +150,11 @@ class Statistics(private val zone: ZoneId) {
         val first = byWeek.keys.minOrNull() ?: now
         val known = ChronoUnit.WEEKS.between(first, now).toInt() + 1
         val starts = (known.coerceIn(minOf(count, WeeklyDistance.RANGES.first()), count) - 1 downTo 0).map { now.minusWeeks(it.toLong()) }
-        fun meters(start: LocalDate) = byWeek[start].orEmpty().sumOf { it.distanceM }
+        val complete = starts.filter { it >= first && it < now }
+        val total = summarize(complete.flatMap { byWeek[it].orEmpty() })
         return WeeklyDistance(
-            starts.map { WeekDistance(it.format(day), title(Period.WEEK, Span(it, it.plusWeeks(1))), meters(it), byWeek[it].orEmpty().size) },
-            starts.filter { it >= first && it < now }.takeIf { it.isNotEmpty() }?.map(::meters)?.average()?.roundToInt(),
+            starts.map { WeekDistance(it.format(day), title(Period.WEEK, Span(it, it.plusWeeks(1))), summarize(byWeek[it].orEmpty())) },
+            complete.size.takeIf { it > 0 }?.let { n -> WeekDistance.values((total.distanceM / n.toDouble()).roundToInt(), total.durationMs / n, total.ascentM?.let { (it / n.toDouble()).roundToInt() }) },
             WeeklyDistance.RANGES.filterIndexed { i, _ -> i == 0 || known > WeeklyDistance.RANGES[i - 1] },
         )
     }

@@ -1,7 +1,6 @@
 <script lang="ts">
   import { api, type Weekly } from './api'
   import { distanceAxis } from './chart'
-  import { km } from './format'
   import { tr } from './lang'
   import type { Load } from './session'
 
@@ -46,11 +45,7 @@
       return w.label
     })
   })
-  const text = $derived.by(() => {
-    if (picked === null || !weeks[picked]) return tr('Kilometer', 'Kilometres')
-    const { name, distanceM, runs } = weeks[picked]
-    return `${name}: ${runs ? `${km(distanceM)} km` : tr('kein Lauf', 'no run')}${runs > 1 ? ` · ${runs} ${tr('Läufe', 'runs')}` : ''}`
-  })
+  const text = $derived(weeks[picked ?? -1]?.text ?? tr('Kilometer', 'Kilometres'))
 
   function pick(event: PointerEvent) {
     const at = event.clientX - (event.currentTarget as Element).getBoundingClientRect().left
@@ -76,7 +71,7 @@
   </div>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if weekly}
-    <p class="soft" aria-live="polite">{text}</p>
+    <p class="soft reading" aria-live="polite">{text}</p>
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
     <div
       class="chart" role="application" aria-label={tr('Diagramm Kilometer pro Woche. Mit den Pfeiltasten Werte ablesen.', 'Chart of kilometres per week. Use the arrow keys to read values.')} tabindex="0" bind:clientWidth={width}
@@ -104,6 +99,8 @@
 <style>
   .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
   .ranges { display: flex; flex-wrap: wrap; gap: 8px; }
+  /* Immer zwei Zeilen, damit das Diagramm beim Ablesen nicht springt. */
+  .reading { min-height: 3em; white-space: pre-line; }
   .chart { touch-action: pan-y; cursor: crosshair; }
   svg { display: block; overflow: visible; }
   text { fill: var(--soft); font-size: 12px; font-variant-numeric: tabular-nums; }
