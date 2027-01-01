@@ -152,6 +152,7 @@ interface AppActions {
     suspend fun unshareRun(id: Long): ShareResult
     /** Ändern das Profil auf dem Server. Leer, wenn es geklappt hat, sonst der Grund. */
     suspend fun saveName(firstName: String, lastName: String): String
+    suspend fun saveTimezone(timezone: String): String
     suspend fun savePicture(picture: Uri): String
     suspend fun removePicture(): String
     /** Null, wenn das Bild gerade nicht zu bekommen ist. */

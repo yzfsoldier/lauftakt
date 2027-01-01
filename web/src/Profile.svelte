@@ -7,6 +7,7 @@
   import { follow } from './router.svelte'
   import ShoeList from './ShoeList.svelte'
   import type { Load } from './session'
+  import Timezone from './Timezone.svelte'
   import Training from './Training.svelte'
 
   let { user, load, onchange }: { user: User; load: Load; onchange: (user: User) => void } = $props()
@@ -45,6 +46,7 @@
   <RealName {user} {load} {onchange} />
   <Training {load} />
   <ShoeList {load} />
+  <Timezone {user} {load} {onchange} />
 </main>
 
 <style>

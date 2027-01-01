@@ -292,6 +292,7 @@ class MainActivity : ComponentActivity(), AppActions {
     override suspend fun shareRun(id: Long, hideEnds: Boolean) = ServerSync.share(this, id, hideEnds)
     override suspend fun unshareRun(id: Long) = ServerSync.unshare(this, id)
     override suspend fun saveName(firstName: String, lastName: String) = ServerSync.rename(this, firstName, lastName)
+    override suspend fun saveTimezone(timezone: String) = ServerSync.changeTimezone(this, timezone)
     override suspend fun savePicture(picture: Uri) = ServerSync.savePicture(this, picture)
     override suspend fun removePicture() = ServerSync.removePicture(this)
     override suspend fun profilePicture(version: Long): ImageBitmap? = ServerSync.picture(this, version)?.asImageBitmap()

@@ -7,10 +7,9 @@
   import { follow } from './router.svelte'
   import type { Load } from './session'
   import SharedList from './SharedList.svelte'
-  import Timezone from './Timezone.svelte'
 
-  let { user, version, oidc, passwordLogin, mail, onleave, onchange, load: request }: {
-    user: User; version: string; oidc: string | null; passwordLogin: boolean; mail: boolean; onleave: () => void; onchange: (user: User) => void; load: Load
+  let { user, version, oidc, passwordLogin, mail, onleave, load: request }: {
+    user: User; version: string; oidc: string | null; passwordLogin: boolean; mail: boolean; onleave: () => void; load: Load
   } = $props()
   let devices = $state<Device[]>([])
   let current = $state('')
@@ -116,7 +115,6 @@
   {/if}
   <SharedList timezone={user.timezone} load={request} />
   <LanguageChoice />
-  <Timezone {user} load={request} {onchange} />
   <section class="panel">
     <h2>{tr('Angemeldete Geräte', 'Signed-in devices')}</h2>
     {#if error}<p class="error" role="alert">{error}</p>{/if}

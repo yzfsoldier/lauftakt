@@ -131,6 +131,7 @@ class ScreenTest {
         }
         override suspend fun unshareRun(id: Long): ShareResult { calls += "unshare"; link = SharedLink(hours = 48); return ShareResult(link) }
         override suspend fun saveName(firstName: String, lastName: String): String { calls += "name $firstName $lastName"; return shareError }
+        override suspend fun saveTimezone(timezone: String): String { calls += "zone $timezone"; return shareError }
         override suspend fun savePicture(picture: android.net.Uri) = ""
         override suspend fun removePicture(): String { calls += "remove picture"; return "" }
         override suspend fun profilePicture(version: Long): ImageBitmap? = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { eraseColor(0xff3377aa.toInt()) }.asImageBitmap()
@@ -741,6 +742,32 @@ class ScreenTest {
         assertEquals(listOf("name Anna Berg", "name Anna Berg", "remove picture"), calls.filter { "name" in it || "picture" in it })
     }
 
+    @Test @Config(qualifiers = "w360dp-h2200dp-xhdpi") fun timezoneOfTheAccountCanBeChanged() {
+        var state by mutableStateOf(idle.copy(server = ServerState("lauf.example.de", "anna", confirmed = true, twoWay = true, profile = RemoteProfile("anna"))))
+        compose.setContent { LauftaktTheme(false) { LauftaktApp(state, actions) } }
+        compose.onNodeWithText("Einstellungen").performClick()
+        compose.onNodeWithText("Öffnen").performClick()
+        // Server vor 0.14
+        compose.onNodeWithText("Zeitzone").assertDoesNotExist()
+        state = state.copy(server = state.server.copy(profile = RemoteProfile("anna", timezone = "America/New_York")))
+        compose.onNodeWithText("America/New York").assertIsDisplayed()
+        compose.onNodeWithText("Zeitzone ändern").performClick()
+        compose.onNodeWithText("(dieses Handy)", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Suchen, etwa Berlin").performTextInput("europe/")
+        compose.onNodeWithText("weitere, bitte genauer suchen", substring = true).assertIsDisplayed()
+        save("profil_zeitzone")
+        compose.onNodeWithText("europe/").performTextReplacement("xyz")
+        compose.onNodeWithText("Nichts gefunden", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("xyz").performTextReplacement("berlin")
+        shareError = "Der Server ist gerade nicht erreichbar."
+        compose.onNodeWithText("Europe/Berlin", substring = true).performClick()
+        compose.onNodeWithText(shareError).assertIsDisplayed()
+        shareError = ""
+        compose.onNodeWithText("Europe/Berlin", substring = true).performClick()
+        compose.onNodeWithText("Zeitzone ändern").assertIsDisplayed()
+        assertEquals(listOf("zone Europe/Berlin", "zone Europe/Berlin"), calls.filter { "zone" in it })
+    }
+
     @Test @Config(qualifiers = "w360dp-h800dp-xhdpi") fun trashRestoresAndDeletes() {
         var state by mutableStateOf(idle.copy(history = emptyList()))
         compose.setContent { LauftaktTheme(false) { LauftaktApp(state, actions) } }
@@ -1021,7 +1048,7 @@ class ScreenTest {
     fun goalWorksWithoutServer() {
         show(idle, dark = false)
         compose.onNodeWithText("Einstellungen").performClick()
-        compose.onNodeWithText("Berichte gibt es, wenn die App mit deinem Lauftakt-Server verbunden", substring = true).assertExists()
+        compose.onNodeWithText("KI-Berichte").assertDoesNotExist()
         compose.onNodeWithText("Öffnen").performClick()
         compose.onNodeWithText("Übernehmen").assertIsNotEnabled()
         compose.onNodeWithText("Dein Ziel").performTextReplacement("Gleichmäßig laufen")

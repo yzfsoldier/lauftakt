@@ -169,9 +169,10 @@ class Accounts(private val db: Database, private val clock: Clock = Clock.system
         }
     }
 
-    fun changeTimezone(user: User, timezone: String) {
+    fun changeTimezone(user: User, timezone: String): User {
         if (timezone !in ZoneId.getAvailableZoneIds()) throw InvalidInput(tr("Diese Zeitzone gibt es nicht.", "There is no such time zone."))
         db.transaction { update("UPDATE users SET timezone = ? WHERE id = ?", timezone, user.id) }
+        return user.copy(timezone = timezone)
     }
 
     fun rename(user: User, real: RealName): User {

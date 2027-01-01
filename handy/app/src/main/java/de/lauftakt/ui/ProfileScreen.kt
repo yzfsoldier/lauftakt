@@ -68,7 +68,7 @@ internal fun ProfilePanel(profile: RemoteProfile?, actions: AppActions, onOpen: 
     }
 }
 
-/** Dasselbe wie im Web unter „Profil“: Bild, Name, Training und Schuhe. Nur das Zieltempo steht in der App bei „Lauf“. */
+/** Dasselbe wie im Web unter „Profil“: Bild, Name, Training, Schuhe und Zeitzone. Nur das Zieltempo steht in der App bei „Lauf“. */
 @Composable
 internal fun ProfileScreen(state: AppState, actions: AppActions, onBack: () -> Unit, modifier: Modifier = Modifier) =
     Column(modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -80,6 +80,7 @@ internal fun ProfileScreen(state: AppState, actions: AppActions, onBack: () -> U
         if (profile != null) Identity(profile, actions)
         TrainingSettings(state.settings, actions)
         ShoeSettings(state, actions)
+        if (profile != null && profile.timezone.isNotEmpty()) TimezoneSettings(profile.timezone, actions)
         if (profile == null) Label(
             tr("Profilbild und Name kommen dazu, wenn die App mit deinem eigenen Server verbunden ist (ab Version 0.13).", "A profile picture and your name are added once the app is connected to your own server (from version 0.13)."),
             Modifier.padding(horizontal = 4.dp),

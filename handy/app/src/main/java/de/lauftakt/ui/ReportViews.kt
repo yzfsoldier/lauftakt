@@ -107,15 +107,3 @@ fun emphasized(text: String): AnnotatedString = buildAnnotatedString {
     }
     append(text.substring(end).replace("**", ""))
 }
-
-/** Das Sprachmodell stellt man auf dem eigenen Server ein, hier bleibt nur das Ziel. */
-@Composable
-fun ReportSettings(settings: SettingsState) = Panel {
-    Text(tr("KI-Berichte", "AI reports"), style = MaterialTheme.typography.titleMedium)
-    Label(
-        if (settings.serverReports) tr("Berichte erstellt dein Lauftakt-Server. Das Sprachmodell dort erhält dein Ziel, Kennzahlen und Verlauf des Laufs ", "Your Lauftakt server writes the reports. The language model there receives your goal, key figures and the course of the run ") +
-            tr("sowie die Kennzahlen des vorherigen, jeweils mit Wetter, Bewertung und Notizen, aber keine GPS-Positionen. ", "as well as the key figures of the previous one, each with weather, rating and notes, but no GPS positions. ") +
-            tr("Dein Ziel trägst du oben im Profil ein.", "Enter your goal in the profile above.")
-        else tr("Berichte gibt es, wenn die App mit deinem Lauftakt-Server verbunden und dort ein Sprachmodell eingerichtet ist.", "Reports are available when the app is connected to your Lauftakt server and a language model is set up there."),
-    )
-}

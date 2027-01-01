@@ -27,9 +27,9 @@ import kotlin.math.min
 internal val PICTURE_PATHS = listOf("/api/me/picture", "/api/sync/profile/picture")
 
 /** Profil für die App; [picture] wie in [User]. */
-@Serializable data class ProfileAnswer(val name: String, val firstName: String, val lastName: String, val picture: Long)
+@Serializable data class ProfileAnswer(val name: String, val firstName: String, val lastName: String, val picture: Long, /** Für die Anzeige im Web (ab 0.14). */ val timezone: String)
 
-internal fun User.profile() = ProfileAnswer(name, real.first, real.last, picture)
+internal fun User.profile() = ProfileAnswer(name, real.first, real.last, picture, timezone)
 
 /** Profilbilder. Sie liegen in der Datenbank und sind damit in jeder Kopie enthalten. */
 class Pictures(private val db: Database, private val clock: Clock = Clock.systemUTC()) {
@@ -100,6 +100,10 @@ internal inline fun <reified T : Any> Route.profile(path: String, accounts: Acco
     post("$path/name") {
         val request = call.receive<RealNameRequest>()
         call.respond(answer(withContext(Dispatchers.IO) { accounts.rename(call.session.user, RealName.of(request.firstName, request.lastName)) }))
+    }
+    post("$path/timezone") {
+        val request = call.receive<TimezoneRequest>()
+        call.respond(answer(withContext(Dispatchers.IO) { accounts.changeTimezone(call.session.user, request.timezone) }))
     }
     get("$path/picture") {
         val image = withContext(Dispatchers.IO) { pictures.find(call.session.user.id) } ?: throw ApiError(HttpStatusCode.NotFound, tr("Es gibt kein Profilbild.", "There is no profile picture."))

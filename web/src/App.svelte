@@ -105,7 +105,7 @@
   {:else if route.path === '/papierkorb'}
     <Trash timezone={user.timezone} load={request} />
   {:else if route.path === '/konto'}
-    <Account {user} version={status?.version ?? ''} oidc={status?.oidc ?? null} passwordLogin={status?.passwordLogin ?? true} mail={status?.mail ?? false} onleave={leave} onchange={(changed) => (user = changed)} load={request} />
+    <Account {user} version={status?.version ?? ''} oidc={status?.oidc ?? null} passwordLogin={status?.passwordLogin ?? true} mail={status?.mail ?? false} onleave={leave} load={request} />
   {:else if route.path === '/profil'}
     <Profile {user} load={request} onchange={(changed) => (user = changed)} />
   {:else if route.path === '/verwaltung' && user.admin}

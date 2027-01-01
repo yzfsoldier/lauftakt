@@ -66,12 +66,12 @@ internal class ServerAccount(context: Context, private val vault: Vault) {
     val shownName: String get() = prefs.getString("vorname", "").orEmpty().ifEmpty { user }
     /** Zuletzt vom Server erhalten; null, wenn er kein Profil kennt. */
     val profile: RemoteProfile?
-        get() = if (confirmed && prefs.contains("profil_bild")) RemoteProfile(user, prefs.getString("vorname", "").orEmpty(), prefs.getString("nachname", "").orEmpty(), prefs.getLong("profil_bild", 0)) else null
+        get() = if (confirmed && prefs.contains("profil_bild")) RemoteProfile(user, prefs.getString("vorname", "").orEmpty(), prefs.getString("nachname", "").orEmpty(), prefs.getLong("profil_bild", 0), prefs.getString("zeitzone", "").orEmpty()) else null
 
     /** Server vor 0.13 kennen nur den Vornamen. */
     fun setProfile(profile: RemoteProfile?, firstName: String = profile?.firstName.orEmpty()) = prefs.edit().apply {
         putString("vorname", firstName)
-        if (profile == null) remove("nachname").remove("profil_bild") else putString("nachname", profile.lastName).putLong("profil_bild", profile.picture)
+        if (profile == null) remove("nachname").remove("profil_bild").remove("zeitzone") else putString("nachname", profile.lastName).putLong("profil_bild", profile.picture).putString("zeitzone", profile.timezone)
     }.apply()
     val connected: Boolean get() = prefs.contains("schluessel")
     /** Der Nutzer hat dem Hochladen nach der Vorschau zugestimmt. */

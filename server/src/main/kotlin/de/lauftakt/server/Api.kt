@@ -256,12 +256,6 @@ private fun Route.account(accounts: Accounts, administration: Administration, ru
         passwordAttempts.reset(key)
         call.respond(HttpStatusCode.NoContent)
     }
-    post("/me/timezone") {
-        val request = call.receive<TimezoneRequest>()
-        val user = call.session.user
-        withContext(Dispatchers.IO) { accounts.changeTimezone(user, request.timezone) }
-        call.respond(user.copy(timezone = request.timezone).answer())
-    }
     post("/me/delete") {
         val request = call.receive<LeaveRequest>()
         val user = call.session.user

@@ -302,12 +302,13 @@ kommt von `main`. Zum Herunterladen den Server einmal anmelden, mit einem GitHub
 **Nutzer:** Admins finden unter „Konto“ die Verwaltung: einladen, sperren, löschen, Rollen, Passwörter, Protokoll. Läufe
 anderer Nutzer sehen sie dort nicht. Ein Einladungslink gilt einmal und 7 Tage lang.
 
-**Profil** (ab Server 0.13 und App 0.43): Profilbild, Vor- und Nachname, Ziel, gewohnte Schrittfrequenz und Schuhe. Im Web unter „Konto“ → „Profil“, in
+**Profil** (ab Server 0.13 und App 0.43): Profilbild, Vor- und Nachname, Ziel, gewohnte Schrittfrequenz, Schuhe und Zeitzone. Im Web unter „Konto“ → „Profil“, in
 der App oben in den „Einstellungen“. Beide können dasselbe, nur das Zieltempo steht in der App auf der Seite „Lauf“.
 Bild und Name sind freiwillig und liegen auf dem Server; ohne ihn zeigt die App den Rest.
 
 - **Bild:** Browser und App schneiden es quadratisch aus der Mitte zu und verkleinern es auf 512 × 512 Pixel. Angaben wie der Aufnahmeort
   fallen dabei weg. Nur man selbst sieht es, es steht auch nicht in geteilten Läufen. Es liegt in der Datenbank und damit in jeder Kopie.
+- **Zeitzone** (in der App ab 0.44 mit Server 0.14): Sie bestimmt Uhrzeiten, Tage und Wochen im Web. Auf dem Handy gilt dessen eigene.
 - **Name:** Er lässt sich auch gleich beim Anlegen des Kontos eintragen. Im Web, in der App und in Mails steht dann der Vorname, in der Verwaltung der volle Name.
   Zum Anmelden, im Protokoll und zum Bestätigen beim Löschen dient weiter der Benutzername.
 
@@ -408,7 +409,7 @@ Notizen und KI-Bericht noch den Namen des Kontos.
 - Die Suche im Verlauf (in der App ab 0.38) findet Name, Ort, Datum, Wetter und Notizen; alle Wörter müssen vorkommen. Dazu gibt es Filter nach Jahr und Länge.
 - „Alle exportieren“ liefert ein ZIP wie die Datensicherung der App, mit Aufzeichnungen und Bewertungen, aber ohne KI-Berichte. App und
   Web können es importieren. Einen einzelnen Lauf gibt es als CSV unten auf seiner Seite.
-- Unter „Konto“ lassen sich die Zeitzone ändern und das eigene Konto samt allen Läufen löschen. Der letzte Admin kann sein Konto nicht
+- Unter „Konto“ lässt sich das eigene Konto samt allen Läufen löschen. Der letzte Admin kann sein Konto nicht
   löschen. In den Kopien der Datenbank bleiben gelöschte Konten, bis diese verschwinden.
 
 **Sichern und wiederherstellen** (ab Server 0.7): Jede Nacht kurz nach 3 Uhr (Zeitzone des Containers) legt der Server eine geprüfte Kopie der

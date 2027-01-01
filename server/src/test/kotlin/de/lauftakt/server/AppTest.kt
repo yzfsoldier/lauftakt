@@ -270,7 +270,10 @@ class AppTest {
     @Test fun profileIsTheSameInAppAndBrowser() {
         val (client, _) = connect()
         val session = accounts.startSession(anna, "Firefox")
-        assertEquals(de.lauftakt.sync.RemoteProfile("anna"), client.state().profile)
+        assertEquals(de.lauftakt.sync.RemoteProfile("anna", timezone = "Europe/Berlin"), client.state().profile)
+        assertEquals("Asia/Tokyo", client.changeTimezone("Asia/Tokyo").timezone)
+        assertTrue("\"timezone\":\"Asia/Tokyo\"" in browser(session, "/api/me").body())
+        assertEquals(ServerException.Problem.REJECTED, problem { client.changeTimezone("Mond/Krater") })
         assertEquals("Anna" to "Berg", client.rename(" Anna", "Berg").let { it.firstName to it.lastName })
         assertTrue("\"firstName\":\"Anna\",\"lastName\":\"Berg\",\"picture\":0" in browser(session, "/api/me").body())
         assertEquals(ServerException.Problem.REJECTED, problem { client.picture() })

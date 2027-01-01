@@ -281,6 +281,8 @@ object ServerSync {
     /** Leer, wenn es geklappt hat, sonst der Grund. */
     internal suspend fun rename(context: Context, firstName: String, lastName: String): String = changeProfile(context) { it.rename(firstName, lastName) }
 
+    internal suspend fun changeTimezone(context: Context, timezone: String): String = changeProfile(context) { it.changeTimezone(timezone) }
+
     internal suspend fun savePicture(context: Context, picture: Uri): String {
         val image = withContext(Dispatchers.IO) { ProfilePicture.prepare(context, picture) }
             ?: return tr("Dieses Bild ist nicht lesbar. Bitte nimm ein anderes.", "This picture cannot be read. Please use another one.")
