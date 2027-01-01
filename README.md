@@ -199,7 +199,7 @@ Tageszeit (Morgen ab 5, Vormittag ab 10, Mittag ab 12, Nachmittag ab 14, Abend a
 Ein selbst betriebenes Sprachmodell (OpenAI-kompatible Schnittstelle, etwa Strata) wertet auf
 Knopfdruck einen Lauf aus. Seit App 0.36 fragt es nur noch der eigene Lauftakt-Server, dort stehen
 Adresse und Schlüssel (`LAUFTAKT_AI_URL`, siehe „Server“). Die App braucht dafür die Verbindung zum
-Server; in ihr stellt man nur noch das eigene Ziel ein. Vorhandene Berichte bleiben auch ohne ihn lesbar.
+Server; in ihr stellt man nur noch das eigene Ziel ein (im Profil). Vorhandene Berichte bleiben auch ohne ihn lesbar.
 
 - Ohne Pfad ergänzt der Server `/v1`. Verwendet wird das erste Modell aus `/v1/models`.
 - Ein Bericht dauert ein bis drei Minuten. Der Reverse Proxy muss so lange warten, bei nginx
@@ -302,12 +302,17 @@ kommt von `main`. Zum Herunterladen den Server einmal anmelden, mit einem GitHub
 **Nutzer:** Admins finden unter „Konto“ die Verwaltung: einladen, sperren, löschen, Rollen, Passwörter, Protokoll. Läufe
 anderer Nutzer sehen sie dort nicht. Ein Einladungslink gilt einmal und 7 Tage lang.
 
-**Echter Name** (ab Server 0.12 und App 0.42, freiwillig): Vor- und Nachname lassen sich beim Anlegen des Kontos oder später im Web
-unter „Konto“ → „Dein Name“ eintragen. Im Web, in der App und in Mails steht dann der Vorname, in der Verwaltung der volle Name.
-Zum Anmelden, im Protokoll und zum Bestätigen beim Löschen dient weiter der Benutzername.
+**Profil** (ab Server 0.13 und App 0.43): Profilbild, Vor- und Nachname, Ziel, gewohnte Schrittfrequenz und Schuhe. Im Web unter „Konto“ → „Profil“, in
+der App oben in den „Einstellungen“. Beide können dasselbe, nur das Zieltempo steht in der App auf der Seite „Lauf“.
+Bild und Name sind freiwillig und liegen auf dem Server; ohne ihn zeigt die App den Rest.
+
+- **Bild:** Browser und App schneiden es quadratisch aus der Mitte zu und verkleinern es auf 512 × 512 Pixel. Angaben wie der Aufnahmeort
+  fallen dabei weg. Nur man selbst sieht es, es steht auch nicht in geteilten Läufen. Es liegt in der Datenbank und damit in jeder Kopie.
+- **Name:** Er lässt sich auch gleich beim Anlegen des Kontos eintragen. Im Web, in der App und in Mails steht dann der Vorname, in der Verwaltung der volle Name.
+  Zum Anmelden, im Protokoll und zum Bestätigen beim Löschen dient weiter der Benutzername.
 
 **Wetter, Orte und KI-Berichte** (ab Server 0.6 und App 0.36): Wetter und Ortsnamen holt der Server im Hintergrund, auch für
-importierte Läufe. Im Web lassen sich Läufe bewerten, Berichte erstellen und unter „Konto“ Ziel, Zieltempo und Schrittfrequenz
+importierte Läufe. Im Web lassen sich Läufe bewerten, Berichte erstellen und im Profil Ziel, Zieltempo und Schrittfrequenz
 ändern.
 
 | Variable | Wert |
@@ -370,7 +375,7 @@ stattdessen `OIDC_NEW_ACCOUNTS`.
 - Die Anmeldung mit Passwort lässt sich in der Verwaltung ausschalten. Fällt Authentik aus, schaltet sie dieser Befehl im
   Container wieder ein: `lauftakt passwort-anmeldung an`
 
-**Schuhe** (ab Server 0.9 und App 0.40): In der App unter „Einstellungen“, im Web unter „Konto“. Jeder Schuh hat Modell, Größe und die
+**Schuhe** (ab Server 0.9 und App 0.40): Im Profil, vor Server 0.13 und App 0.43 in den „Einstellungen“ bzw. unter „Konto“. Jeder Schuh hat Modell, Größe und die
 Kilometer, die man schon vor Lauftakt damit gelaufen ist.
 
 - Der aktive Schuh zählt jeden Lauf, der nach dem Aktivieren beginnt, auch wenn er erst später von der Uhr kommt. Frühere Läufe zählen

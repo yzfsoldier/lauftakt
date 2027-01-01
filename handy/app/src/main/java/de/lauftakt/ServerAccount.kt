@@ -1,5 +1,6 @@
 package de.lauftakt
 
+import de.lauftakt.sync.RemoteProfile
 import android.content.Context
 import android.net.Uri
 import android.security.keystore.KeyGenParameterSpec
@@ -63,7 +64,15 @@ internal class ServerAccount(context: Context, private val vault: Vault) {
     val user: String get() = prefs.getString("nutzer", "").orEmpty()
     /** Vorname vom Server, sonst der Benutzername. Nur zum Anzeigen: Das Konto erkennt die App an [user]. */
     val shownName: String get() = prefs.getString("vorname", "").orEmpty().ifEmpty { user }
-    fun setFirstName(name: String) = prefs.edit().putString("vorname", name).apply()
+    /** Zuletzt vom Server erhalten; null, wenn er kein Profil kennt. */
+    val profile: RemoteProfile?
+        get() = if (confirmed && prefs.contains("profil_bild")) RemoteProfile(user, prefs.getString("vorname", "").orEmpty(), prefs.getString("nachname", "").orEmpty(), prefs.getLong("profil_bild", 0)) else null
+
+    /** Server vor 0.13 kennen nur den Vornamen. */
+    fun setProfile(profile: RemoteProfile?, firstName: String = profile?.firstName.orEmpty()) = prefs.edit().apply {
+        putString("vorname", firstName)
+        if (profile == null) remove("nachname").remove("profil_bild") else putString("nachname", profile.lastName).putLong("profil_bild", profile.picture)
+    }.apply()
     val connected: Boolean get() = prefs.contains("schluessel")
     /** Der Nutzer hat dem Hochladen nach der Vorschau zugestimmt. */
     val confirmed: Boolean get() = connected && prefs.getBoolean("bestaetigt", false)
@@ -125,7 +134,7 @@ internal class ServerAccount(context: Context, private val vault: Vault) {
     }
 
     fun connect(token: String, user: String) {
-        prefs.edit().putString("schluessel", vault.encrypt(token)).putString("nutzer", user).remove("vorname").putBoolean("bestaetigt", false).remove("beide_richtungen").apply()
+        prefs.edit().putString("schluessel", vault.encrypt(token)).putString("nutzer", user).remove("vorname").remove("nachname").remove("profil_bild").putBoolean("bestaetigt", false).remove("beide_richtungen").apply()
     }
 
     fun confirm() {
@@ -133,7 +142,7 @@ internal class ServerAccount(context: Context, private val vault: Vault) {
     }
 
     fun disconnect() {
-        prefs.edit().remove("schluessel").remove("bestaetigt").remove("beide_richtungen").remove("karte").remove("berichte").remove("updates").remove("teilen").remove("vorname").apply()
+        prefs.edit().remove("schluessel").remove("bestaetigt").remove("beide_richtungen").remove("karte").remove("berichte").remove("updates").remove("teilen").remove("vorname").remove("nachname").remove("profil_bild").apply()
     }
 
     private fun random() = encode(ByteArray(32).also(SecureRandom()::nextBytes))

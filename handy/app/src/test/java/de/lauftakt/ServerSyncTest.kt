@@ -13,6 +13,7 @@ import de.lauftakt.place.PlaceStore
 import de.lauftakt.report.ReportException
 import de.lauftakt.report.ReportRunner
 import de.lauftakt.report.RunReport
+import de.lauftakt.sync.RemoteProfile
 import de.lauftakt.sync.RemoteReport
 import de.lauftakt.sync.RemoteRun
 import de.lauftakt.sync.SharedLink
@@ -29,6 +30,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -44,6 +46,7 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
+@org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], application = android.app.Application::class)
 class ServerSyncTest {
     private val context = RuntimeEnvironment.getApplication()
@@ -59,6 +62,8 @@ class ServerSyncTest {
     private var failure: ServerException.Problem? = null
     private var user = "anna"
     private var firstName = ""
+    private var theirProfile: RemoteProfile? = null
+    private var theirPicture = ByteArray(0)
     private var mapKey: String? = null
     private var places = emptyMap<String, String>()
     private var theirSettings: MutableMap<String, SharedSetting>? = mutableMapOf()
@@ -75,7 +80,7 @@ class ServerSyncTest {
         private fun ask() { failure?.let { throw ServerException("Störung", it) } }
         override fun check() = ask()
         override fun login(code: String, verifier: String) = "geheim-$code" to user
-        override fun state(): RemoteState { ask(); assertEquals("geheim-c1", token); return RemoteState(user, remote.toMap(), deleted?.toSet(), mapKey, places, theirSettings?.toMap(), reports, updateKey, sharing = true, shoes = theirShoes?.toMap(), trash = true, firstName = firstName) }
+        override fun state(): RemoteState { ask(); assertEquals("geheim-c1", token); return RemoteState(user, remote.toMap(), deleted?.toSet(), mapKey, places, theirSettings?.toMap(), reports, updateKey, sharing = true, shoes = theirShoes?.toMap(), trash = true, firstName = firstName, profile = theirProfile) }
         override fun upload(csv: ByteArray, restore: Boolean): Uploaded {
             ask()
             val id = csv.decodeToString().lines()[1].substringBefore(',').toLong()
@@ -98,6 +103,10 @@ class ServerSyncTest {
         override fun sharedLink(id: Long): SharedLink { ask(); return SharedLink() }
         override fun share(id: Long, hideEnds: Boolean): SharedLink { ask(); assertTrue("vorher hochgeladen", id in remote); log += "teilen $id"; return SharedLink("$id", hideEnds) }
         override fun unshare(id: Long) { ask(); log += "beenden $id" }
+        override fun rename(firstName: String, lastName: String): RemoteProfile { ask(); return theirProfile!!.copy(firstName = firstName.trim(), lastName = lastName).also { theirProfile = it } }
+        override fun picture(): ByteArray { ask(); log += "bild"; return theirPicture }
+        override fun savePicture(image: ByteArray): RemoteProfile { ask(); theirPicture = image; return theirProfile!!.copy(picture = theirProfile!!.picture + 1).also { theirProfile = it } }
+        override fun removePicture(): RemoteProfile { ask(); return theirProfile!!.copy(picture = 0).also { theirProfile = it } }
         override fun trash(): List<TrashedRun> { ask(); return deleted!!.sorted().map { TrashedRun(it, "Lauf", 900, it + 1) } }
         override fun restore(id: Long) { ask(); log += "zurückholen $id"; deleted!! -= id; there(id, files[id]!!) }
         override fun purge(id: Long) { ask(); log += "endgültig $id"; deleted!! -= id; files -= id }
@@ -466,6 +475,43 @@ class ServerSyncTest {
         } finally {
             Lang.default = Language.GERMAN
         }
+    }
+
+    @Test fun profileIsEditedOnTheServer() {
+        connect()
+        sync()
+        assertNull("ältere Server", state.profile)
+        theirProfile = RemoteProfile("anna", "Anna", "Berg")
+        firstName = "Anna"
+        sync()
+        assertEquals(theirProfile, state.profile)
+        assertEquals("", runBlocking { ServerSync.rename(context, " Änni ", "") })
+        assertEquals("Änni" to RemoteProfile("anna", "Änni"), state.user to state.profile)
+        failure = ServerException.Problem.UNREACHABLE
+        assertEquals("Störung", runBlocking { ServerSync.rename(context, "X", "") })
+        assertEquals("Änni", state.user)
+        failure = null
+
+        val file = java.io.File(context.cacheDir, "foto.png")
+        file.outputStream().use { android.graphics.Bitmap.createBitmap(900, 600, android.graphics.Bitmap.Config.ARGB_8888).compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        assertEquals("", runBlocking { ServerSync.savePicture(context, android.net.Uri.fromFile(file)) })
+        assertEquals(1L, state.profile!!.picture)
+        val size = android.graphics.BitmapFactory.decodeByteArray(theirPicture, 0, theirPicture.size)
+        assertEquals(512 to 512, size.width to size.height)
+        log.clear()
+        assertNotNull(runBlocking { ServerSync.picture(context, 1) })
+        failure = ServerException.Problem.UNREACHABLE
+        assertNotNull("danach auch ohne Verbindung", runBlocking { ServerSync.picture(context, 1) })
+        assertNull(runBlocking { ServerSync.picture(context, 2) })
+        assertEquals(listOf("bild"), log)
+        failure = null
+        file.writeText("kein Bild")
+        assertTrue("nicht lesbar" in runBlocking { ServerSync.savePicture(context, android.net.Uri.fromFile(file)) })
+        assertEquals("", runBlocking { ServerSync.removePicture(context) })
+        assertEquals(0L, state.profile!!.picture)
+        act { ServerSync.logout(context) }
+        assertNull(state.profile)
+        assertFalse(java.io.File(context.filesDir, "profil").exists())
     }
 
     @Test fun firstNameIsShownButDoesNotIdentifyTheAccount() {

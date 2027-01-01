@@ -39,7 +39,7 @@ button {
   min-height: 44px; padding: 0 20px; border: 0; border-radius: 22px; background: var(--field); color: var(--ink);
   font: inherit; font-weight: 600; cursor: pointer;
 }
-a.button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 20px; border-radius: 22px; background: var(--field); color: var(--ink); font-weight: 600; text-decoration: none; }
+a.button { flex: none; display: inline-flex; align-items: center; min-height: 44px; padding: 0 20px; border-radius: 22px; background: var(--field); color: var(--ink); font-weight: 600; text-decoration: none; }
 button.main { min-height: 48px; background: var(--accent); color: var(--on-accent); }
 button[aria-pressed='true'] { background: var(--accent); color: var(--on-accent); }
 button:disabled { opacity: 0.6; cursor: default; }

@@ -114,7 +114,7 @@ class MailTest {
         assertEquals("nur der neueste Link gilt", HttpStatusCode.NotFound, send("/api/password/reset", reset(postbox.receivedMessages[0].token("passwort"))).status)
         assertEquals(HttpStatusCode.UnprocessableEntity, send("/api/password/reset", reset(token, "kurz")).status)
         val done = send("/api/password/reset", reset(token))
-        assertEquals("""{"name":"anna","admin":false,"timezone":"UTC","firstName":"","lastName":""}""", done.bodyAsText())
+        assertEquals("""{"name":"anna","admin":false,"timezone":"UTC","firstName":"","lastName":"","picture":0}""", done.bodyAsText())
         assertTrue(done.headers[HttpHeaders.SetCookie]!!.startsWith("__Host-lauftakt="))
         assertEquals(HttpStatusCode.Unauthorized, get("/api/me") { header(HttpHeaders.Cookie, old) }.status)
         assertEquals(HttpStatusCode.OK, send("/api/login", login("anna", "ganz neues wort")).status)

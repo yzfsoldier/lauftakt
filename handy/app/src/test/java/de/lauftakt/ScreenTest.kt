@@ -1,5 +1,6 @@
 package de.lauftakt
 
+import androidx.compose.ui.graphics.asImageBitmap
 import de.lauftakt.ui.TrashResult
 import de.lauftakt.sync.TrashedRun
 import org.junit.After
@@ -56,6 +57,7 @@ import de.lauftakt.ui.ServerState
 import de.lauftakt.ui.SettingsState
 import de.lauftakt.ui.formatKm
 import de.lauftakt.ui.ShareResult
+import de.lauftakt.sync.RemoteProfile
 import de.lauftakt.sync.SharedLink
 import de.lauftakt.weather.Sky
 import de.lauftakt.ui.StatsScreen
@@ -128,6 +130,10 @@ class ScreenTest {
             return ShareResult(link)
         }
         override suspend fun unshareRun(id: Long): ShareResult { calls += "unshare"; link = SharedLink(hours = 48); return ShareResult(link) }
+        override suspend fun saveName(firstName: String, lastName: String): String { calls += "name $firstName $lastName"; return shareError }
+        override suspend fun savePicture(picture: android.net.Uri) = ""
+        override suspend fun removePicture(): String { calls += "remove picture"; return "" }
+        override suspend fun profilePicture(version: Long): ImageBitmap? = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { eraseColor(0xff3377aa.toInt()) }.asImageBitmap()
         override suspend fun trash(): TrashResult = TrashResult(trashed.takeIf { shareError.isEmpty() }, shareError)
         override suspend fun restoreRun(id: Long): TrashResult { calls += "restore run $id"; trashed = trashed.filter { it.id != id }; return trash() }
         override suspend fun purgeRun(id: Long): TrashResult { calls += "purge run $id"; trashed = trashed.filter { it.id != id }; return trash() }
@@ -204,6 +210,10 @@ class ScreenTest {
             save("english_${page.lowercase()}")
             noGerman()
         }
+        compose.onNodeWithText("Open").performClick()
+        compose.onNodeWithText("Add shoes").assertIsDisplayed()
+        noGerman()
+        compose.onNodeWithContentDescription("Back to the settings").performClick()
         compose.onNodeWithText("Same as the phone").assertIsSelected()
         compose.onNodeWithText("Deutsch").performClick()
         assertEquals("language de", calls.last())
@@ -245,7 +255,9 @@ class ScreenTest {
         compose.onNodeWithText("Mit dem Lauf starten").performClick()
         compose.onNodeWithText("App-Einstellungen öffnen").performClick()
         compose.onNodeWithText("Ansagen").performScrollTo().performClick()
+        compose.onNodeWithText("Öffnen").performScrollTo().performClick()
         compose.onNodeWithContentDescription("Schrittfrequenz erhöhen").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Zurück zu den Einstellungen").performClick()
         compose.onNodeWithText("Sichern").performScrollTo().performClick()
         compose.onNodeWithText("Importieren").performClick()
         save("einstellungen-unten")
@@ -521,8 +533,9 @@ class ScreenTest {
         compose.onNodeWithText("Einstellungen").performClick()
         compose.onNodeWithText("Serveradresse").assertDoesNotExist()
         compose.onNodeWithText("API-Schlüssel").assertDoesNotExist()
-        compose.onNodeWithText("Dein Ziel").performScrollTo().performTextReplacement("5 km in 25 Minuten ")
         save("einstellungen-serverberichte")
+        compose.onNodeWithText("Öffnen").performClick()
+        compose.onNodeWithText("Dein Ziel").performScrollTo().performTextReplacement("5 km in 25 Minuten ")
         compose.onNodeWithText("Übernehmen").performScrollTo().performClick()
         assertEquals("goal 5 km in 25 Minuten", calls.last())
         compose.onNodeWithText("Verlauf").performClick()
@@ -699,6 +712,35 @@ class ScreenTest {
         count("5 Läufe von 5, zusammen")
     }
 
+    @Test @Config(qualifiers = "w360dp-h900dp-xhdpi") fun profileCanBeEdited() {
+        var state by mutableStateOf(idle.copy(server = ServerState("lauf.example.de", "anna", confirmed = true, twoWay = true)))
+        compose.setContent { LauftaktTheme(false) { LauftaktApp(state, actions) } }
+        compose.onNodeWithText("Einstellungen").performClick()
+        fun show(profile: RemoteProfile) { state = state.copy(server = state.server.copy(profile = profile)) }
+        show(RemoteProfile("anna"))
+        compose.onNodeWithText("Öffnen").performClick()
+        compose.onNodeWithText("Schuhe").assertExists()
+        compose.onNodeWithText("Entfernen").assertDoesNotExist()
+        compose.onNodeWithText("Namen speichern").assertIsNotEnabled()
+        compose.onNodeWithText("Vorname (freiwillig)").performTextInput("Anna")
+        compose.onNodeWithText("Nachname (freiwillig)").performTextInput("Berg")
+        shareError = "Der Server ist gerade nicht erreichbar."
+        compose.onNodeWithText("Namen speichern").performClick()
+        compose.onNodeWithText(shareError).assertIsDisplayed()
+        compose.onNodeWithText("Berg").assertIsDisplayed()
+        shareError = ""
+        compose.onNodeWithText("Namen speichern").performClick()
+        show(RemoteProfile("anna", "Anna", "Berg", 5))
+        compose.onNodeWithText("Der Name ist gespeichert.").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Dein Profilbild").assertIsDisplayed()
+        save("profil")
+        compose.onNodeWithText("Entfernen").performClick()
+        compose.onNodeWithContentDescription("Zurück zu den Einstellungen").performClick()
+        compose.onNodeWithText("Anna").assertIsDisplayed()
+        save("profil_einstellungen")
+        assertEquals(listOf("name Anna Berg", "name Anna Berg", "remove picture"), calls.filter { "name" in it || "picture" in it })
+    }
+
     @Test @Config(qualifiers = "w360dp-h800dp-xhdpi") fun trashRestoresAndDeletes() {
         var state by mutableStateOf(idle.copy(history = emptyList()))
         compose.setContent { LauftaktTheme(false) { LauftaktApp(state, actions) } }
@@ -756,11 +798,17 @@ class ScreenTest {
         assertEquals(listOf("share true", "share false", sent, sent, "share true", "unshare"), calls.filter { "sh" in it || "send" in it })
     }
 
-    @Test @Config(qualifiers = "w360dp-h800dp-xhdpi") fun shoesAreManagedInSettings() {
+    @Test @Config(qualifiers = "w360dp-h800dp-xhdpi") fun shoesAreManagedInTheProfile() {
         val run = RunParser.parse(RunSamples.sensorRun().lineSequence())!!
         var state by mutableStateOf(idle.copy(history = listOf(run)))
         compose.setContent { LauftaktTheme(false) { LauftaktApp(state, actions) } }
         compose.onNodeWithText("Einstellungen").performClick()
+        // Auch ohne Server.
+        compose.onNodeWithText("Schuh hinzufügen").assertDoesNotExist()
+        compose.onNodeWithText("Öffnen").performClick()
+        compose.onNodeWithText("Dein Name").assertDoesNotExist()
+        compose.onNodeWithText("Profilbild und Name kommen dazu", substring = true).assertExists()
+        save("profil_ohne_server")
         compose.onNodeWithText("Schuh hinzufügen").performScrollTo().performClick()
         compose.onNodeWithText("Speichern").assertIsNotEnabled()
         compose.onNodeWithText("Modell").performTextInput("Pegasus 41")
@@ -974,6 +1022,7 @@ class ScreenTest {
         show(idle, dark = false)
         compose.onNodeWithText("Einstellungen").performClick()
         compose.onNodeWithText("Berichte gibt es, wenn die App mit deinem Lauftakt-Server verbunden", substring = true).assertExists()
+        compose.onNodeWithText("Öffnen").performClick()
         compose.onNodeWithText("Übernehmen").assertIsNotEnabled()
         compose.onNodeWithText("Dein Ziel").performTextReplacement("Gleichmäßig laufen")
         save("ki-einstellungen")

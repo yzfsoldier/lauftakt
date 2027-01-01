@@ -260,6 +260,55 @@ class AppTest {
         assertEquals("anna" to "Anna Maria", client.state().let { it.user to it.firstName })
     }
 
+    private fun image(width: Int, height: Int, format: String = "png"): ByteArray {
+        val image = java.awt.image.BufferedImage(width, height, java.awt.image.BufferedImage.TYPE_INT_RGB)
+        // Links rot, Mitte grün, rechts blau: Nach dem Zuschnitt bleibt die Mitte.
+        for (x in 0 until width) for (y in 0 until height) image.setRGB(x, y, if (x < (width - height) / 2) 0xff0000 else if (x >= (width + height) / 2) 0x0000ff else 0x00ff00)
+        return java.io.ByteArrayOutputStream().also { javax.imageio.ImageIO.write(image, format, it) }.toByteArray()
+    }
+
+    @Test fun profileIsTheSameInAppAndBrowser() {
+        val (client, _) = connect()
+        val session = accounts.startSession(anna, "Firefox")
+        assertEquals(de.lauftakt.sync.RemoteProfile("anna"), client.state().profile)
+        assertEquals("Anna" to "Berg", client.rename(" Anna", "Berg").let { it.firstName to it.lastName })
+        assertTrue("\"firstName\":\"Anna\",\"lastName\":\"Berg\",\"picture\":0" in browser(session, "/api/me").body())
+        assertEquals(ServerException.Problem.REJECTED, problem { client.picture() })
+
+        val first = client.savePicture(image(900, 300))
+        assertEquals(first, client.state().profile)
+        assertTrue("\"picture\":${first.picture}" in browser(session, "/api/me").body())
+        val saved = javax.imageio.ImageIO.read(client.picture().inputStream())
+        assertEquals(512 to 512, saved.width to saved.height)
+        for (x in listOf(20, 256, 490)) java.awt.Color(saved.getRGB(x, 256)).let { assertTrue("$x $it", it.green > 200 && it.red < 60 && it.blue < 60) }
+        val request = HttpRequest.newBuilder(URI("$url/api/me/picture")).header("Cookie", "lauftakt=$session").build()
+        val answer = web.send(request, HttpResponse.BodyHandlers.ofByteArray())
+        assertEquals("image/jpeg", answer.headers().firstValue("Content-Type").get())
+        assertArrayEquals(client.picture(), answer.body())
+        assertTrue("neuer Stand in derselben Millisekunde", client.savePicture(image(300, 300, "jpeg")).picture > first.picture)
+
+        // Andere sehen nichts davon.
+        assertEquals(401, browser(null, "/api/me/picture").statusCode())
+        val bert = accounts.startSession(accounts.createUser("bert", "nur zum testen", "UTC", Role.USER), "Firefox")
+        assertEquals(404, browser(bert, "/api/me/picture").statusCode())
+        assertEquals(0L, client.removePicture().picture)
+        assertEquals(404, browser(session, "/api/me/picture").statusCode())
+    }
+
+    @Test fun onlyRealPicturesAreKept() {
+        val (client, _) = connect()
+        for (bad in listOf("<svg/>".toByteArray(), ByteArray(0), image(300, 300).copyOf(200), image(2049, 10))) assertEquals(ServerException.Problem.REJECTED, problem { client.savePicture(bad) })
+        assertEquals(0L, client.state().profile!!.picture)
+        // Angaben in der Datei, etwa der Aufnahmeort, überstehen das Speichern nicht.
+        val jpeg = image(300, 300, "jpeg")
+        val note = "Exif\u0000\u0000GEHEIMER-ORT".toByteArray(Charsets.ISO_8859_1)
+        val marked = jpeg.copyOf(2) + byteArrayOf(0xff.toByte(), 0xe1.toByte(), 0, (note.size + 2).toByte()) + note + jpeg.copyOfRange(2, jpeg.size)
+        client.savePicture(marked)
+        assertFalse("GEHEIMER" in client.picture().toString(Charsets.ISO_8859_1))
+        db.transaction { update("DELETE FROM users WHERE id = ?", anna.id) }
+        assertEquals(0, db.transaction { query("SELECT 1 FROM pictures") {} }.size)
+    }
+
     @Test fun trashInTheApp() {
         val (client, _) = connect()
         assertTrue(client.state().trash)

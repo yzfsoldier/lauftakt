@@ -13,7 +13,7 @@ export interface Administration {
   backupAt: number | null
 }
 /** [name] ist der Benutzername zum Anmelden; Vor- und Nachname sind leer, wenn nicht angegeben. */
-export interface User { name: string; admin: boolean; timezone: string; firstName: string; lastName: string }
+export interface User { name: string; admin: boolean; timezone: string; firstName: string; lastName: string; /** Wechselt mit jedem neuen Profilbild, 0 ohne. */ picture: number }
 /** So wird jemand angesprochen. */
 export const shown = (user: { name: string; firstName: string }) => user.firstName || user.name
 export interface Device { id: number; name: string; createdAt: number; lastSeen: number; current: boolean }

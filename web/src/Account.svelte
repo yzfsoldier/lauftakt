@@ -2,14 +2,12 @@
   import { locale, tr } from './lang'
   import LanguageChoice from './LanguageChoice.svelte'
   import { api, type Device, type OwnLogin, type User, shown } from './api'
+  import Avatar from './Avatar.svelte'
   import DeleteAccount from './DeleteAccount.svelte'
   import { follow } from './router.svelte'
   import type { Load } from './session'
   import SharedList from './SharedList.svelte'
-  import ShoeList from './ShoeList.svelte'
-  import RealName from './RealName.svelte'
   import Timezone from './Timezone.svelte'
-  import Training from './Training.svelte'
 
   let { user, version, oidc, passwordLogin, mail, onleave, onchange, load: request }: {
     user: User; version: string; oidc: string | null; passwordLogin: boolean; mail: boolean; onleave: () => void; onchange: (user: User) => void; load: Load
@@ -97,11 +95,15 @@
 
 <main>
   <div class="head">
-    <div>
+    <Avatar {user} />
+    <div class="who">
       <h1>{shown(user)}</h1>
       <p class="soft">{tr(`${user.admin ? 'Admin' : 'Nutzer'} · Server ${version}`, `${user.admin ? 'Admin' : 'User'} · Server ${version}`)}</p>
     </div>
-    <button onclick={leave} disabled={busy}>{tr('Abmelden', 'Sign out')}</button>
+    <div class="buttons">
+      <a class="button" href="/profil" onclick={follow}>{tr('Profil', 'Profile')}</a>
+      <button onclick={leave} disabled={busy}>{tr('Abmelden', 'Sign out')}</button>
+    </div>
   </div>
   {#if user.admin}
     <section class="panel head">
@@ -112,10 +114,7 @@
       <a class="button" href="/verwaltung" onclick={follow}>{tr('Öffnen', 'Open')}</a>
     </section>
   {/if}
-  <Training load={request} />
-  <ShoeList load={request} />
   <SharedList timezone={user.timezone} load={request} />
-  <RealName {user} load={request} {onchange} />
   <LanguageChoice />
   <Timezone {user} load={request} {onchange} />
   <section class="panel">
@@ -193,7 +192,10 @@
 </main>
 
 <style>
-  .head { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+  .head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 16px; }
+  .panel.head { flex-wrap: nowrap; }
+  .who { flex: 1; min-width: 200px; }
+  .buttons { display: flex; gap: 8px; }
   li { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line); }
   li:first-child { padding-top: 0; border-top: 0; }
   li:last-child { padding-bottom: 0; }

@@ -6,12 +6,14 @@ import android.app.job.JobScheduler
 import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import de.lauftakt.history.RunRepository
 import de.lauftakt.map.TileClient
+import de.lauftakt.sync.RemoteProfile
 import de.lauftakt.sync.ServerClient
 import de.lauftakt.sync.ServerException
 import de.lauftakt.sync.SharedLink
@@ -64,7 +66,7 @@ object ServerSync {
     internal fun state(context: Context): ServerState {
         val account = account(context)
         return ServerState(
-            account.address.removePrefix("https://"), account.shownName.takeIf { account.connected }, account.confirmed, account.twoWay, busy, status, preview, backup(context).exists(), account.sharing, account.trash && account.twoWay,
+            account.address.removePrefix("https://"), account.shownName.takeIf { account.connected }, account.confirmed, account.twoWay, busy, status, preview, backup(context).exists(), account.sharing, account.trash && account.twoWay, account.profile,
         )
     }
 
@@ -276,6 +278,28 @@ object ServerSync {
             client.trash()
         }.let { (runs, error) -> TrashResult(runs, error) }
 
+    /** Leer, wenn es geklappt hat, sonst der Grund. */
+    internal suspend fun rename(context: Context, firstName: String, lastName: String): String = changeProfile(context) { it.rename(firstName, lastName) }
+
+    internal suspend fun savePicture(context: Context, picture: Uri): String {
+        val image = withContext(Dispatchers.IO) { ProfilePicture.prepare(context, picture) }
+            ?: return tr("Dieses Bild ist nicht lesbar. Bitte nimm ein anderes.", "This picture cannot be read. Please use another one.")
+        return changeProfile(context) { it.savePicture(image) }
+    }
+
+    internal suspend fun removePicture(context: Context): String = changeProfile(context) { it.removePicture() }
+
+    private suspend fun changeProfile(context: Context, change: (ServerClient) -> RemoteProfile): String =
+        ask(context) { client, _ -> change(client) }.let { (profile, error) ->
+            if (profile != null) account(context).setProfile(profile)
+            error
+        }
+
+    /** Profilbild mit dem Stand [version], nach dem ersten Mal ohne Verbindung. Null, wenn es gerade nicht zu bekommen ist. */
+    internal suspend fun picture(context: Context, version: Long): Bitmap? =
+        withContext(Dispatchers.IO) { ProfilePicture.load(context, version) }
+            ?: ask(context) { client, _ -> client.picture() }.first?.let { withContext(Dispatchers.IO) { ProfilePicture.store(context, version, it) } }
+
     /** Fragt den Server außerhalb des Abgleichs. Ohne Ergebnis steht an zweiter Stelle der Grund. */
     private suspend fun <T : Any> ask(context: Context, action: (ServerClient, sync: () -> Unit) -> T): Pair<T?, String> {
         val app = context.applicationContext
@@ -309,6 +333,7 @@ object ServerSync {
 
     private fun forget(context: Context) {
         account(context).disconnect()
+        ProfilePicture.clear(context)
         if (!hasUpdateKey(context)) Updater.reset()
         preview = null
         lastSuccess = 0
@@ -354,7 +379,7 @@ object ServerSync {
                 account.updateKey = it.updateKey.orEmpty()
                 account.sharing = it.sharing
                 account.trash = it.trash
-                account.setFirstName(it.firstName)
+                account.setProfile(it.profile, it.firstName)
                 if (it.updateKey != null) Settings(app).forgetOldUpdateKey()
             },
             loggedOut = { scope.launch { forget(app) } },

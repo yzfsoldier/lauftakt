@@ -43,6 +43,7 @@ internal const val UPLOAD_PATH = "$SYNC_PATH/runs"
     /** Einträge von ShoeBox (ab 0.9). */ val shoes: Map<String, SettingValue>,
     /** Die App kann den Papierkorb zeigen (ab 0.12). */ val trash: Boolean = true,
     /** Vorname zum Anzeigen, leer ohne (ab 0.12). user bleibt der Benutzername, daran erkennt die App das Konto. */ val firstName: String = "",
+    /** Für die Profilseite (ab 0.13). */ val profile: ProfileAnswer,
 )
 @Serializable data class RatingRequest(/** JSON wie in der App; null entfernt die Bewertung. */ val rating: String?, val changedAt: Long? = null)
 @Serializable data class UploadAnswer(/** added, completed, known oder deleted */ val result: String)
@@ -112,7 +113,7 @@ internal fun Route.sync(config: Config, accounts: Accounts, store: RunStore, sur
                     user.name, store.states(user.id), store.deleted(user.id), config.appMapKey, store.places(user.id),
                     store.training(user.id).mapValues { SettingValue(it.value.value, it.value.at) }, reports.available, config.updateKey, true,
                     store.shoes.box(user.id).entries.mapValues { SettingValue(it.value.value, it.value.at) },
-                    firstName = user.real.first,
+                    firstName = user.real.first, profile = user.profile(),
                 )
             },
         )

@@ -13,8 +13,8 @@ android {
         applicationId = "de.lauftakt.test"
         minSdk = 29
         targetSdk = 34
-        versionCode = 48
-        versionName = "0.42"
+        versionCode = 49
+        versionName = "0.43"
     }
 
     compileOptions {

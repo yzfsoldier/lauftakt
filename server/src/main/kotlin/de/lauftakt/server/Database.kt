@@ -223,6 +223,14 @@ class Database(directory: Path) : Closeable {
                 "ALTER TABLE users ADD COLUMN first_name TEXT NOT NULL DEFAULT ''",
                 "ALTER TABLE users ADD COLUMN last_name TEXT NOT NULL DEFAULT ''",
             ),
+            listOf(
+                // JPEG, siehe Pictures. Eigene Tabelle, damit Abfragen der Konten es nicht mitladen.
+                """CREATE TABLE pictures (
+                    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                    image BLOB NOT NULL
+                ) STRICT""",
+                "ALTER TABLE users ADD COLUMN picture_at INTEGER",
+            ),
         )
     }
 }

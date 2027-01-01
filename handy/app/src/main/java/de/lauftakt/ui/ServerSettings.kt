@@ -1,5 +1,6 @@
 package de.lauftakt.ui
 
+import de.lauftakt.sync.RemoteProfile
 import de.lauftakt.tr
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -33,6 +34,7 @@ data class ServerState(
     val busy: Boolean = false, val status: String = "", val preview: SyncPreview? = null, /** Sicherung von vor dem ersten Abgleich. */ val backup: Boolean = false,
     /** Der Server kann Läufe per Link teilen. */ val sharing: Boolean = false,
     /** Der Server zeigt der App seinen Papierkorb. */ val trash: Boolean = false,
+    /** null, solange der Server der App kein Profil zeigt. */ val profile: RemoteProfile? = null,
 )
 
 @Composable

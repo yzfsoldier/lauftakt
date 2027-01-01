@@ -1,6 +1,7 @@
 package de.lauftakt.ui
 
 import de.lauftakt.tr
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -31,12 +32,20 @@ import kotlin.math.roundToInt
 @Composable
 fun SettingsScreen(state: AppState, actions: AppActions, modifier: Modifier = Modifier) {
     val settings = state.settings
+    val scroll = rememberScrollState()
+    var editing by rememberSaveable { mutableStateOf(false) }
+    val profile = state.server.profile
+    if (editing) {
+        BackHandler { editing = false }
+        return ProfileScreen(state, actions, { editing = false }, modifier)
+    }
     Column(
-        modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
+        modifier.fillMaxSize().imePadding().verticalScroll(scroll).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(tr("Einstellungen", "Settings"), Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.headlineSmall)
 
+        ProfilePanel(profile, actions) { editing = true }
         LanguageSettings(settings.language, actions)
         Panel {
             Text(tr("Automatik", "Automation"), style = MaterialTheme.typography.titleMedium)
@@ -86,14 +95,6 @@ fun SettingsScreen(state: AppState, actions: AppActions, modifier: Modifier = Mo
             SwitchRow(tr("Ansagen", "Spoken cues"), tr("Sagt an, wenn das Tempo nicht passt", "Tells you when your pace is off"), settings.speech, actions::setSpeech)
         }
         Panel {
-            Text(tr("Gewohnte Schrittfrequenz", "Usual cadence"), style = MaterialTheme.typography.titleMedium)
-            Label(tr("Startwert für den Takt. Beim Laufen passt er sich deinen Schritten an.", "Starting value for the beat. It adapts to your steps while you run."))
-            Stepper(
-                tr("Schrittfrequenz", "Cadence"), settings.usualCadence.toString(), tr("Schritte/min", "steps/min"), 36, actions::changeCadence,
-            )
-        }
-        ShoeSettings(state, actions)
-        Panel {
             Text(tr("Wetter", "Weather"), style = MaterialTheme.typography.titleMedium)
             SwitchRow(
                 tr("Wetter zu Läufen abrufen", "Fetch weather for runs"),
@@ -111,7 +112,7 @@ fun SettingsScreen(state: AppState, actions: AppActions, modifier: Modifier = Mo
             Label(tr("Ortsnamen: © OpenStreetMap-Mitwirkende", "Place names: © OpenStreetMap contributors"))
         }
         MapSettings(settings, actions)
-        ReportSettings(settings, actions)
+        ReportSettings(settings)
         ServerSettings(state.server, actions)
         Panel {
             Text(tr("Datensicherung", "Backup"), style = MaterialTheme.typography.titleMedium)

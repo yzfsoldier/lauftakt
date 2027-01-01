@@ -10,14 +10,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -26,7 +21,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import de.lauftakt.report.RunReport
-import de.lauftakt.sync.Training
 
 /** Bericht zu einem Lauf. Kann der Server keine erstellen und ist keiner gespeichert, bleibt er unsichtbar. */
 @Composable
@@ -116,20 +110,12 @@ fun emphasized(text: String): AnnotatedString = buildAnnotatedString {
 
 /** Das Sprachmodell stellt man auf dem eigenen Server ein, hier bleibt nur das Ziel. */
 @Composable
-fun ReportSettings(settings: SettingsState, actions: AppActions) {
-    var goal by rememberSaveable(settings.goal) { mutableStateOf(settings.goal) }
-    Panel {
-        Text(tr("Ziel und KI-Berichte", "Goal and AI reports"), style = MaterialTheme.typography.titleMedium)
-        OutlinedTextField(
-            goal, { goal = it.take(Training.MAX_GOAL) }, Modifier.fillMaxWidth(),
-            label = { Text(tr("Dein Ziel", "Your goal")) }, minLines = 2,
-            supportingText = { Text(tr("In eigenen Worten. Danach richten sich die Vorschläge im Bericht.", "In your own words. The suggestions in the report follow it.")) },
-        )
-        FilledTonalButton({ actions.saveGoal(goal.trim()) }, enabled = goal.trim() != settings.goal) { Text(tr("Übernehmen", "Apply")) }
-        Label(
-            if (settings.serverReports) tr("Berichte erstellt dein Lauftakt-Server. Das Sprachmodell dort erhält dein Ziel, Kennzahlen und Verlauf des Laufs ", "Your Lauftakt server writes the reports. The language model there receives your goal, key figures and the course of the run ") +
-                tr("sowie die Kennzahlen des vorherigen, jeweils mit Wetter, Bewertung und Notizen, aber keine GPS-Positionen.", "as well as the key figures of the previous one, each with weather, rating and notes, but no GPS positions.")
-            else tr("Berichte gibt es, wenn die App mit deinem Lauftakt-Server verbunden und dort ein Sprachmodell eingerichtet ist.", "Reports are available when the app is connected to your Lauftakt server and a language model is set up there."),
-        )
-    }
+fun ReportSettings(settings: SettingsState) = Panel {
+    Text(tr("KI-Berichte", "AI reports"), style = MaterialTheme.typography.titleMedium)
+    Label(
+        if (settings.serverReports) tr("Berichte erstellt dein Lauftakt-Server. Das Sprachmodell dort erhält dein Ziel, Kennzahlen und Verlauf des Laufs ", "Your Lauftakt server writes the reports. The language model there receives your goal, key figures and the course of the run ") +
+            tr("sowie die Kennzahlen des vorherigen, jeweils mit Wetter, Bewertung und Notizen, aber keine GPS-Positionen. ", "as well as the key figures of the previous one, each with weather, rating and notes, but no GPS positions. ") +
+            tr("Dein Ziel trägst du oben im Profil ein.", "Enter your goal in the profile above.")
+        else tr("Berichte gibt es, wenn die App mit deinem Lauftakt-Server verbunden und dort ein Sprachmodell eingerichtet ist.", "Reports are available when the app is connected to your Lauftakt server and a language model is set up there."),
+    )
 }

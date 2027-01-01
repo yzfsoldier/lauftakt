@@ -41,6 +41,7 @@ class RemoteState(
     /** Einträge von ShoeBox; null bei Servern vor 0.9. */ val shoes: Map<String, SharedSetting>? = null,
     /** Der Server zeigt der App seinen Papierkorb (ab 0.12). */ val trash: Boolean = false,
     /** Zum Anzeigen statt [user], leer ohne Angabe und bei Servern vor 0.12. */ val firstName: String = "",
+    /** null bei Servern vor 0.13, die der App kein Profil zeigen. */ val profile: RemoteProfile? = null,
 )
 
 /** Freigabe eines Laufs. Ohne [url] ist er nicht geteilt. */
@@ -48,6 +49,9 @@ data class SharedLink(
     val url: String? = null, /** Start und Ziel fehlen auf der Karte. */ val hideEnds: Boolean = true,
     /** Ablauf des Links; null bei Servern vor 0.12, dort gilt er unbegrenzt. */ val until: Long? = null, /** So viele Stunden gilt ein neuer. */ val hours: Int? = null,
 )
+
+/** Profil des Kontos; [name] ist der Benutzername. */
+data class RemoteProfile(val name: String, val firstName: String = "", val lastName: String = "", /** Wechselt mit jedem neuen Bild, 0 ohne. */ val picture: Long = 0)
 
 /** Ein Lauf im Papierkorb; ab [until] ist er endgültig weg. */
 data class TrashedRun(val id: Long, val name: String, val distanceM: Int, val until: Long)
@@ -91,7 +95,7 @@ open class ServerClient(private val address: String, private val token: String? 
             }, answer.optJSONArray("deleted")?.let { ids -> (0 until ids.length()).mapTo(mutableSetOf(), ids::getLong) }, answer.text("mapKey"),
                 answer.optJSONObject("places")?.let { o -> o.keys().asSequence().associateWith(o::getString) }.orEmpty(),
                 answer.settings("settings"),
-                answer.optBoolean("reports"), answer.text("updateKey"), answer.optBoolean("sharing"), answer.settings("shoes"), answer.optBoolean("trash"), answer.text("firstName").orEmpty())
+                answer.optBoolean("reports"), answer.text("updateKey"), answer.optBoolean("sharing"), answer.settings("shoes"), answer.optBoolean("trash"), answer.text("firstName").orEmpty(), answer.optJSONObject("profile")?.let(::profile))
         } catch (e: JSONException) {
             throw unsuitable(WRONG_ADDRESS)
         }
@@ -116,6 +120,18 @@ open class ServerClient(private val address: String, private val token: String? 
     open fun delete(id: Long) {
         call("DELETE", "/api/sync/runs/$id")
     }
+
+    open fun rename(firstName: String, lastName: String): RemoteProfile =
+        profile(parse(call("POST", "/api/sync/profile/name", JSONObject().put("firstName", firstName).put("lastName", lastName).toString().toByteArray())))
+
+    /** JPEG. */
+    open fun picture(): ByteArray = call("GET", "/api/sync/profile/picture").bytes
+
+    open fun savePicture(image: ByteArray): RemoteProfile = profile(parse(call("POST", "/api/sync/profile/picture", image, "image/jpeg")))
+
+    open fun removePicture(): RemoteProfile = profile(parse(call("DELETE", "/api/sync/profile/picture")))
+
+    private fun profile(o: JSONObject) = RemoteProfile(o.optString("name"), o.optString("firstName"), o.optString("lastName"), o.optLong("picture"))
 
     /** Zuletzt Gelöschtes zuerst. */
     open fun trash(): List<TrashedRun> = try {

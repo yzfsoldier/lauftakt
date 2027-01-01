@@ -62,7 +62,7 @@ import java.time.Clock
 @Serializable data class RealNameRequest(val firstName: String, val lastName: String)
 /** [confirmation] ist das Passwort oder, wenn es keines gibt, der eigene Name. */
 @Serializable data class LeaveRequest(val confirmation: String)
-@Serializable data class UserAnswer(/** Benutzername */ val name: String, val admin: Boolean, val timezone: String, /** Leer ohne Angabe. */ val firstName: String, val lastName: String)
+@Serializable data class UserAnswer(/** Benutzername */ val name: String, val admin: Boolean, val timezone: String, /** Leer ohne Angabe. */ val firstName: String, val lastName: String, /** Wie in [User]. */ val picture: Long)
 @Serializable data class DeviceAnswer(val id: Long, val name: String, val createdAt: Long, val lastSeen: Long, val current: Boolean)
 
 /** Antwort mit Fehler; die Meldung ist für den Nutzer bestimmt. */
@@ -87,6 +87,7 @@ fun Application.lauftakt(
     val oidc = config.oidc?.let { OidcClient(it, config.origin, clock) }
     val codes = AppCodes(clock)
     val shares = Shares(runs.db, clock)
+    val pictures = Pictures(runs.db, clock)
     surroundings.start()
     monitor.subscribe(ApplicationStopped) {
         surroundings.close()
@@ -100,6 +101,7 @@ fun Application.lauftakt(
             when (call.request.path()) {
                 IMPORT_PATH -> RunStore.MAX_UPLOAD
                 UPLOAD_PATH -> RunStore.MAX_BYTES.toLong()
+                in PICTURE_PATHS -> Pictures.MAX_UPLOAD
                 else -> 64 * 1024
             }
         }
@@ -136,6 +138,7 @@ fun Application.lauftakt(
                 syncShoes(runs)
                 shareRun("/sync/runs/{id}", config, shares)
                 trash("/sync/trash", runs)
+                profile("/sync/profile", accounts, pictures) { it.profile() }
             }
             protected("Browser") {
                 install(LoginRequired) {
@@ -149,6 +152,7 @@ fun Application.lauftakt(
                 administration(config, administration, runs, letters)
                 runs(runs, surroundings, clock)
                 trash("/trash", runs)
+                profile("/me", accounts, pictures) { it.answer() }
                 services(runs, reports, clock)
                 shoes(runs)
                 shareRun("/runs/{id}", config, shares)
@@ -258,10 +262,6 @@ private fun Route.account(accounts: Accounts, administration: Administration, ru
         withContext(Dispatchers.IO) { accounts.changeTimezone(user, request.timezone) }
         call.respond(user.copy(timezone = request.timezone).answer())
     }
-    post("/me/name") {
-        val request = call.receive<RealNameRequest>()
-        call.respond(withContext(Dispatchers.IO) { accounts.rename(call.session.user, RealName.of(request.firstName, request.lastName)) }.answer())
-    }
     post("/me/delete") {
         val request = call.receive<LeaveRequest>()
         val user = call.session.user
@@ -289,7 +289,7 @@ private fun Route.account(accounts: Accounts, administration: Administration, ru
     }
 }
 
-internal fun User.answer() = UserAnswer(name, role == Role.ADMIN, timezone, real.first, real.last)
+internal fun User.answer() = UserAnswer(name, role == Role.ADMIN, timezone, real.first, real.last, picture)
 
 internal fun tooMany(): Nothing =
     throw ApiError(HttpStatusCode.TooManyRequests, tr("Zu viele Versuche. Bitte warte 15 Minuten.", "Too many attempts. Please wait 15 minutes."))

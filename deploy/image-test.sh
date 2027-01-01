@@ -33,6 +33,9 @@ echo "ok: Start und Weboberfläche"
 code=$(docker logs "$name" 2>&1 | sed -n 's/.*diesen Code eingeben: //p')
 password=$(head -c 18 /dev/urandom | base64)
 expect "Einrichtung" "$(send setup "{\"code\":\"$code\",\"name\":\"test\",\"password\":\"$password\",\"timezone\":\"Europe/Berlin\"}")" 200
+# Das kleinste PNG: Im Image muss die Bildverarbeitung von Java auch ohne Bildschirm gehen.
+base64 -d <<< iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg== > "$dir/bild.png"
+expect "Profilbild" "$(curl -s -o "$dir/antwort" -w '%{http_code}' -b "$dir/cookies" -H "Origin: $url" --data-binary "@$dir/bild.png" "$url/api/me/picture")" 200
 docker restart "$name" >/dev/null
 healthy
 expect "Anmeldung nach Neustart" "$(send login "{\"name\":\"test\",\"password\":\"$password\"}")" 200

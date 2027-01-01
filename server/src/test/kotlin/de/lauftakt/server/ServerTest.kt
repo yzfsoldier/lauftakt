@@ -78,7 +78,7 @@ class ServerTest {
         assertEquals(HttpStatusCode.Forbidden, send("/api/setup", setup("falsch")).status)
         assertFalse(accounts.hasUsers())
         val done = send("/api/setup", setup())
-        assertEquals("""{"name":"jörg","admin":true,"timezone":"Europe/Berlin","firstName":"","lastName":""}""", done.bodyAsText())
+        assertEquals("""{"name":"jörg","admin":true,"timezone":"Europe/Berlin","firstName":"","lastName":"","picture":0}""", done.bodyAsText())
         assertEquals(HttpStatusCode.OK, read("/api/me", cookie(done)).status)
         assertEquals(HttpStatusCode.Conflict, send("/api/setup", setup(name = "zweiter")).status)
         assertNull(accounts.createFirstAdmin("zweiter", PASSWORD, "UTC"))

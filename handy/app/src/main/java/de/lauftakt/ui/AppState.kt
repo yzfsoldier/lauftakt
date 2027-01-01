@@ -1,5 +1,6 @@
 package de.lauftakt.ui
 
+import android.net.Uri
 import de.lauftakt.tr
 import de.lauftakt.shoes.ShoeBox
 import de.lauftakt.shoes.Shoe
@@ -149,6 +150,12 @@ interface AppActions {
     /** Teilt ihn oder ändert die Freigabe. */
     suspend fun shareRun(id: Long, hideEnds: Boolean): ShareResult
     suspend fun unshareRun(id: Long): ShareResult
+    /** Ändern das Profil auf dem Server. Leer, wenn es geklappt hat, sonst der Grund. */
+    suspend fun saveName(firstName: String, lastName: String): String
+    suspend fun savePicture(picture: Uri): String
+    suspend fun removePicture(): String
+    /** Null, wenn das Bild gerade nicht zu bekommen ist. */
+    suspend fun profilePicture(version: Long): ImageBitmap?
     /** Papierkorb auf dem Server. Auch die beiden anderen liefern danach seinen neuen Inhalt. */
     suspend fun trash(): TrashResult
     suspend fun restoreRun(id: Long): TrashResult

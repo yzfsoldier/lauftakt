@@ -11,6 +11,7 @@
   import Invite from './Invite.svelte'
   import Login from './Login.svelte'
   import MailRequest from './MailRequest.svelte'
+  import Profile from './Profile.svelte'
   import ResetPassword from './ResetPassword.svelte'
   import { resetFilter } from './filter.svelte'
   import { follow, go, route } from './router.svelte'
@@ -75,7 +76,7 @@
   const request = loader(leave)
   const run = $derived(/^\/laeufe\/(\d+)$/.exec(route.path)?.[1])
   const links = [['/', tr('Verlauf', 'History')], ['/statistik', tr('Statistik', 'Statistics')], ['/konto', tr('Konto', 'Account')]]
-  const current = (href: string) => (href === route.path || (href === '/' && (run || route.path === '/papierkorb')) || (href === '/konto' && route.path === '/verwaltung') ? 'page' : undefined)
+  const current = (href: string) => (href === route.path || (href === '/' && (run || route.path === '/papierkorb')) || (href === '/konto' && ['/verwaltung', '/profil'].includes(route.path)) ? 'page' : undefined)
 
   /** Geteilter Lauf, auch ohne Konto sichtbar. */
   const shared = /^\/geteilt\/([^/]+)$/.exec(location.pathname)?.[1]
@@ -105,6 +106,8 @@
     <Trash timezone={user.timezone} load={request} />
   {:else if route.path === '/konto'}
     <Account {user} version={status?.version ?? ''} oidc={status?.oidc ?? null} passwordLogin={status?.passwordLogin ?? true} mail={status?.mail ?? false} onleave={leave} onchange={(changed) => (user = changed)} load={request} />
+  {:else if route.path === '/profil'}
+    <Profile {user} load={request} onchange={(changed) => (user = changed)} />
   {:else if route.path === '/verwaltung' && user.admin}
     <Admin timezone={user.timezone} version={status?.version ?? ''} oidc={status?.oidc ?? null} mail={status?.mail ?? false} load={request} />
   {:else}
