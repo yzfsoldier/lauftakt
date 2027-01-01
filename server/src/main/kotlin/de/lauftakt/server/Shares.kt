@@ -106,18 +106,22 @@ internal fun Route.ownShares(config: Config, shares: Shares, store: RunStore) = 
     )
 }
 
-/** Ohne Anmeldung: genau ein Lauf, ohne Bewertung, Notizen und KI-Bericht. Auch der Name des Kontos steht nicht darin. */
+/** Was Fremde von einem Lauf sehen dürfen. */
+internal class VisibleRun(val run: RunAnswer, val zone: ZoneId, /** Start und Ziel fehlen. */ val hidden: Boolean)
+
+/** Ohne Bewertung, Notizen und KI-Bericht. Auch der Name des Kontos steht nicht darin. Null, wenn der Link nicht gilt. */
+internal fun sharedRun(token: String, shares: Shares, store: RunStore): VisibleRun? {
+    val share = shares.open(token) ?: return null
+    val stored = store.find(share.userId, share.runId) ?: return null
+    val run = store.load(share.userId, share.runId)?.first ?: return null
+    val answer = run.answer(stored, store.places(share.userId), share.zone).copy(rating = null)
+    return VisibleRun(if (share.hideEnds) answer.copy(course = answer.course.withoutEnds()) else answer, share.zone, share.hideEnds)
+}
+
+/** Ohne Anmeldung: genau ein Lauf. */
 internal fun Route.shared(config: Config, shares: Shares, store: RunStore) = get("/shared/{token}") {
     val answer = withContext(Dispatchers.IO) {
-        shares.open(call.parameters["token"].orEmpty())?.let { share ->
-            val stored = store.find(share.userId, share.runId) ?: return@let null
-            val run = store.load(share.userId, share.runId)?.first ?: return@let null
-            val answer = run.answer(stored, store.places(share.userId), share.zone).copy(rating = null)
-            SharedRunAnswer(
-                if (share.hideEnds) answer.copy(course = answer.course.withoutEnds()) else answer, share.zone.id,
-                config.sharedMap?.translated(),
-            )
-        }
+        sharedRun(call.parameters["token"].orEmpty(), shares, store)?.let { SharedRunAnswer(it.run, it.zone.id, config.sharedMap?.translated()) }
     } ?: throw ApiError(HttpStatusCode.NotFound, tr("Diesen Link gibt es nicht oder nicht mehr.", "This link does not exist or no longer works."))
     call.respond(answer)
 }

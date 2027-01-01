@@ -36,6 +36,16 @@ expect "Einrichtung" "$(send setup "{\"code\":\"$code\",\"name\":\"test\",\"pass
 # Das kleinste PNG: Im Image muss die Bildverarbeitung von Java auch ohne Bildschirm gehen.
 base64 -d <<< iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg== > "$dir/bild.png"
 expect "Profilbild" "$(curl -s -o "$dir/antwort" -w '%{http_code}' -b "$dir/cookies" -H "Origin: $url" --data-binary "@$dir/bild.png" "$url/api/me/picture")" 200
+# Ein Lauf im Kreis, geteilt: Das Vorschaubild zeichnet Java im Image.
+awk 'BEGIN {
+    print "wall_ms,arrival_ms,seq,watch_timer_ms,speed_mm_s,cadence_raw,distance_m,timer_state,last_ack_ms,errors,skipped,extra_delay_ms,target_mm_s,smooth_mm_s,beat,beat_on,cue,heart_rate,timer_ms,altitude_m,ascent_m,descent_m,latitude,longitude,gps_quality,calories,power_w,training_effect"
+    for (i = 0; i <= 900; i++) printf "%.0f,%d,%d,%d,3000,165,%d,3,200,0,0,0,3030,,164.0,1,,150,%d,60.0,5,5,%.6f,%.6f,4,1,240,2.0\n", 1798700000000 + i * 1000, i * 1000, i, i * 1000, i * 3, i * 1000, 51.5 + 0.004 * sin(i / 143), 7 + 0.006 * cos(i / 143)
+}' > "$dir/lauf.csv"
+expect "Import" "$(curl -s -o "$dir/antwort" -w '%{http_code}' -b "$dir/cookies" -H "Origin: $url" --data-binary "@$dir/lauf.csv" "$url/api/runs/import")" 200
+expect "Teilen" "$(send runs/1798700000000/share '{}')" 200
+link=$(grep -o "$url/shared/[^\"]*" "$dir/antwort")
+picture=$(curl -sf "$link" | sed -n 's/.*property="og:image" content="\([^"]*\)".*/\1/p')
+expect "Vorschaubild" "$(curl -s -o "$dir/antwort" -w '%{http_code} %{content_type}' "$picture")" "200 image/jpeg"
 docker restart "$name" >/dev/null
 healthy
 expect "Anmeldung nach Neustart" "$(send login "{\"name\":\"test\",\"password\":\"$password\"}")" 200

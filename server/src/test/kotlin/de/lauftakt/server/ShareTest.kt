@@ -12,6 +12,7 @@ import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
+import io.ktor.client.statement.readRawBytes
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.testing.testApplication
@@ -50,6 +51,7 @@ class ShareTest {
     private lateinit var anna: User
     private lateinit var bert: User
     private var run = 0L
+    private val web by lazy { folder.newFolder("web").toPath().also { Files.writeString(it.resolve("index.html"), "<html><head>\n<title>Lauftakt</title>\n  </head><body></body></html>") } }
 
     @Before fun run() {
         anna = accounts.createUser("anna", "nur zum testen", "Europe/Berlin", Role.USER)
@@ -63,7 +65,7 @@ class ShareTest {
     private fun import(bytes: ByteArray) = store.import(anna.id, folder.newFile().toPath().also { Files.write(it, bytes) })
 
     private fun server(map: MapSource? = MapSource.carto("geheimer-schluessel"), sharedMapKey: String? = null, block: suspend HttpClient.() -> Unit) = testApplication {
-        application { lauftakt(Config(URL, data, null, map = map, appMapKey = "geheimer-schluessel", sharedMapKey = sharedMapKey), accounts, Administration(db), Recovery(db), store, "code") }
+        application { lauftakt(Config(URL, data, web, map = map, appMapKey = "geheimer-schluessel", sharedMapKey = sharedMapKey), accounts, Administration(db), Recovery(db), store, "code") }
         client.block()
     }
 
@@ -90,6 +92,107 @@ class ShareTest {
         // Der Schlüssel öffnet nichts anderes.
         assertEquals(HttpStatusCode.Unauthorized, get("/api/runs/$run").status)
         assertEquals(HttpStatusCode.NotFound, open("$URL/shared/geraten").status)
+    }
+
+    @Test fun messengersShowAPreview() = server(map = null) {
+        store.rate(anna.id, run, RunRating(7, Feeling.GOOD, "Beine schwer").toJson())
+        val url = link(share(anna))
+        suspend fun page(language: String = "de") = get(url.removePrefix(URL)) { header(HttpHeaders.AcceptLanguage, language) }
+        val text = page().bodyAsText()
+        val picture = "$URL/api/shared/${url.substringAfterLast('/')}/preview.jpg"
+        for (part in listOf("<title>", " km\" />", " min/km · Puls ", "property=\"og:title\"", "property=\"og:image\" content=\"$picture\"", "property=\"og:url\" content=\"$url\"")) assertTrue(part, part in text)
+        assertFalse("<title>Lauftakt</title>" in text)
+        for (secret in listOf("Beine", "anna")) assertFalse(secret, secret in text)
+        assertTrue("heart rate" in page("en").bodyAsText())
+        assertEquals("noindex, nofollow", page().headers["X-Robots-Tag"])
+        assertEquals("no-cache", page().headers[HttpHeaders.CacheControl])
+
+        suspend fun image() = get(picture.removePrefix(URL)).also { assertEquals("image/jpeg", it.headers[HttpHeaders.ContentType]) }.readRawBytes()
+        val hidden = image()
+        val drawn = javax.imageio.ImageIO.read(hidden.inputStream())
+        assertEquals(1200 to 630, drawn.width to drawn.height)
+        assertTrue("klein genug für WhatsApp: ${hidden.size}", hidden.size < 300_000)
+        share(anna, """{"hideEnds":false}""")
+        assertFalse("mit Start und Ziel sieht es anders aus", hidden.contentEquals(image()))
+
+        // Ein ungültiger Link verrät nichts und zeigt die normale Seite.
+        shares.end(anna.id, run)
+        assertTrue("<title>Lauftakt</title>" in page().bodyAsText() && "og:" !in page().bodyAsText())
+        assertEquals(HttpStatusCode.NotFound, get(picture.removePrefix(URL)).status)
+    }
+
+    @Test fun previewShowsTheMapWhenItLoads() {
+        val asked = java.util.concurrent.ConcurrentLinkedQueue<String>()
+        var status = 200
+        val blue = java.io.ByteArrayOutputStream().also { out ->
+            val tile = java.awt.image.BufferedImage(512, 512, java.awt.image.BufferedImage.TYPE_INT_RGB)
+            for (x in 0 until 512) for (y in 0 until 512) tile.setRGB(x, y, 0x0000ff)
+            javax.imageio.ImageIO.write(tile, "png", out)
+        }.toByteArray()
+        val tiles = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("localhost", 0), 0)
+        tiles.createContext("/") { it.use { asked += "${it.requestURI} ${it.requestHeaders.getFirst("User-Agent")}"; it.sendResponseHeaders(status, blue.size.toLong()); it.responseBody.write(blue) } }
+        tiles.start()
+        try {
+            val source = MapSource("http://localhost:${tiles.address.port}/{z}/{x}/{y}.png?key=geheim", "", "")
+            suspend fun HttpClient.corner(): Int {
+                val bytes = get("/api/shared/${link(share(anna)).substringAfterLast('/')}/preview.jpg").readRawBytes()
+                assertTrue("${bytes.size}", bytes.size < 300_000)
+                return javax.imageio.ImageIO.read(bytes.inputStream()).getRGB(5, 600) and 0xff
+            }
+            status = 403
+            server(source) { assertTrue("ohne Karte hell", corner() in 230..250) }
+            status = 200
+            asked.clear()
+            server(source) {
+                assertTrue("Karte bis in die Ecke", corner() > 250)
+                val first = asked.size
+                assertTrue("$asked", first in 2..24 && asked.all { Regex("/\\d+/\\d+/\\d+\\.png\\?key=geheim PrivateRunTracker/.*").matches(it) })
+                corner()
+                assertEquals("beim zweiten Mal aus dem Speicher", first, asked.size)
+            }
+        } finally {
+            tiles.stop(0)
+        }
+    }
+
+    /** Die Kacheln tragen einen schwarzen Fleck genau dort, wo die Strecke endet; gerechnet wie im OpenStreetMap-Wiki. */
+    @Test fun mapAndRouteLieOnTopOfEachOther() {
+        val tiles = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("localhost", 0), 0)
+        val (lat, lon) = 51.5 to 7.02
+        tiles.createContext("/") {
+            it.use {
+                val (z, x, y) = it.requestURI.path.removeSuffix(".png").split('/').drop(1).map(String::toInt)
+                val px = ((lon + 180) / 360 * (1 shl z) - x) * 512
+                val py = ((1 - kotlin.math.asinh(kotlin.math.tan(Math.toRadians(lat))) / Math.PI) / 2 * (1 shl z) - y) * 512
+                val tile = java.awt.image.BufferedImage(512, 512, java.awt.image.BufferedImage.TYPE_INT_RGB)
+                for (i in 0 until 512) for (j in 0 until 512) tile.setRGB(i, j, if (kotlin.math.hypot(i + 0.5 - px, j + 0.5 - py) < 50) 0 else 0xffffff)
+                val png = java.io.ByteArrayOutputStream().also { out -> javax.imageio.ImageIO.write(tile, "png", out) }.toByteArray()
+                it.sendResponseHeaders(200, png.size.toLong())
+                it.responseBody.write(png)
+            }
+        }
+        tiles.start()
+        try {
+            val none = listOf<Float?>(null, null)
+            for (west in listOf(7.0, 7.007, 6.9)) {
+                val course = Course(listOf(0, 20), none, none, none, none, none, listOf(lat, lat), listOf(west, lon), none, none, none)
+                val image = javax.imageio.ImageIO.read(PreviewPicture.draw(course, true, PreviewMap(MapSource("http://localhost:${tiles.address.port}/{z}/{x}/{y}.png", "", ""))).inputStream())
+                val black = (0 until 1200).flatMap { x -> (0 until 550).map { y -> x to y } }.filter { (x, y) -> java.awt.Color(image.getRGB(x, y)).let { c -> c.red + c.green + c.blue < 60 } }
+                // Die Strecke füllt 840 von 1200 Pixeln, ihr Ende liegt also bei 1020. Links und rechts davon reicht der Fleck gleich weit.
+                assertEquals("$west", 1020.0, (black.minOf { it.first } + black.maxOf { it.first } + 1) / 2.0, 2.0)
+                assertEquals("$west", 315.0, (black.minOf { it.second } + black.maxOf { it.second } + 1) / 2.0, 2.0)
+            }
+        } finally {
+            tiles.stop(0)
+        }
+    }
+
+    @Test fun previewWorksWithoutARoute() {
+        val none = listOf<Double?>(null, null)
+        val course = Course(listOf(0, 20), listOf(null, null), listOf(null, null), listOf(null, null), listOf(null, null), listOf(null, null), none, none, listOf(null, null), listOf(null, null), listOf(null, null))
+        for (it in listOf(course, course.copy(latitude = listOf(51.0, 51.0), longitude = listOf(7.0, 7.0)), course.copy(distanceM = emptyList(), latitude = emptyList(), longitude = emptyList()))) {
+            assertNotNull(javax.imageio.ImageIO.read(PreviewPicture.draw(it, true).inputStream()))
+        }
     }
 
     @Test fun sharedRunsCanHaveTheirOwnMapKey() = server(sharedMapKey = "nur-teilen") {

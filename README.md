@@ -408,10 +408,14 @@ Notizen und KI-Bericht noch den Namen des Kontos.
   Namen und die Startzeit bleiben sichtbar.
 - Der Link gilt 48 Stunden (ab Server 0.12) und wird danach gelöscht. Er endet früher, wenn man ihn beendet, den Lauf löscht oder das
   Konto gesperrt wird. Danach lässt sich der Lauf erneut teilen, mit einem neuen Link. Alle geteilten Läufe stehen unter „Konto“.
+- **Vorschau** (ab Server 0.19): WhatsApp und andere Messenger zeigen zum Link Namen, Distanz, Zeit, Tempo, Puls, Datum und ein Bild der
+  Strecke. Mit `LAUFTAKT_CARTO_KEY` liegt die Karte dahinter, sonst nur eine helle Fläche. Der Schlüssel bleibt dabei auf dem Server; solche fertigen
+  Bilder mit Quellenangabe erlaubt CARTO in Abschnitt 9 der Bedingungen. Verborgener Start und Ziel fehlen auch im Bild. Die Vorschau bleibt im
+  Chat stehen, wenn der Link abgelaufen ist.
 - Die Karte kommt dort von OpenStreetMap, denn den Schlüssel aus `LAUFTAKT_CARTO_KEY` sollen Fremde nicht sehen. Für CARTO im
   [Dashboard](https://dashboard.basemaps.carto.com) einen zweiten Schlüssel anlegen, ihn dort auf die eigene Webseite beschränken
   (nur der Name wie `lauf.example.de`) und als `LAUFTAKT_CARTO_KEY_SHARED` eintragen. Jeder mit einem Link kann ihn sehen, deshalb nie
-  den Hauptschlüssel nehmen. Über den Server weiterleiten darf man die Karten nicht, das
+  den Hauptschlüssel nehmen. Über den Server weiterleiten darf man die Kartenkacheln nicht, das
   [verbietet CARTO](https://carto.com/legal/basemap-terms/).
 - Suchmaschinen sollen die Seiten nicht aufnehmen.
 - Die Empfänger müssen den Server erreichen. Verlangt der Reverse Proxy selbst eine Anmeldung, muss er `/shared`, `/api`,

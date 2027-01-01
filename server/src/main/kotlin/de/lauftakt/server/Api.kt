@@ -131,6 +131,7 @@ fun Application.lauftakt(
             if (oidc != null) oidcLogin(config.oidc, oidc, accounts, administration, cookies, flowCookie, clock)
             appToken(codes, accounts, clock)
             shared(config, shares, runs)
+            sharedPicture(config, shares, runs)
             protected("App") {
                 install(LoginRequired) { this.accounts = accounts }
                 sync(config, accounts, runs, surroundings, reports)
@@ -163,6 +164,7 @@ fun Application.lauftakt(
             route("{...}") { handle { throw ApiError(HttpStatusCode.NotFound, tr("Das gibt es hier nicht.", "There is nothing here.")) } }
         }
         config.web?.let { directory ->
+            sharedPage(config, directory, shares, runs)
             // Diese Dateinamen enthalten eine Prüfsumme ihres Inhalts. Fehlt eine, darf keine Startseite an ihre Stelle treten.
             staticFiles("/assets", directory.resolve("assets").toFile(), index = null) {
                 contentType { file -> if (file.extension == "js") ContentType.Text.JavaScript else ContentType.defaultForFile(file) }
