@@ -85,3 +85,16 @@ nicht erprobt.
 | `server/` | Server (Kotlin mit Ktor, SQLite) |
 | `web/` | Weboberfläche (Svelte, TypeScript) |
 | `deploy/` | Dockerfile, Compose-Datei und Beispiel-Konfiguration |
+
+## Lizenz
+
+Copyright © 2026–2027 yzfsoldier
+
+Lauftakt steht unter der [GNU General Public License](LICENSE), Version 3 oder nach eigener Wahl jeder späteren Version
+(`GPL-3.0-or-later`). Man darf es nutzen, ändern und weitergeben. Wer es weitergibt, auch verändert, muss den Quellcode unter derselben Lizenz
+mitliefern. Es gibt keine Gewährleistung.
+
+**Zusätzliche Erlaubnis nach Abschnitt 7 der GPL:** Lauftakt darf mit dem Connect IQ Mobile SDK von Garmin verbunden und in dieser Form
+weitergegeben werden, auch wenn das SDK nicht unter der GPL steht. Für das SDK gelten die Bedingungen von Garmin.
+
+`handy/json/` stammt aus Android und steht unter der [Apache-Lizenz 2.0](https://www.apache.org/licenses/LICENSE-2.0).
