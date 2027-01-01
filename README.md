@@ -245,7 +245,7 @@ in Java mit `Lang.tr`. Nicht in Konstanten oder Feldern ablegen, sonst bleiben s
 ## Server
 
 Der Server zeigt im Web, was auch die App zeigt: Verlauf, Laufseite mit Karte, Wetter, Bewertung und KI-Bericht sowie die
-Statistik. Dazu kommen Konten mit Anmeldung über Passwort oder Authentik und eine Verwaltung für Admins. Läufe, Bewertungen,
+Statistik. Dazu kommen Konten mit Anmeldung über Passwort oder einen Anbieter wie Authentik und eine Verwaltung für Admins. Läufe, Bewertungen,
 Berichte und Trainingsziele gleichen sich mit der App ab, Gelöschtes liegt 30 Tage im Papierkorb. Ohne Server läuft die App
 auch allein, dann aber ohne neue KI-Berichte, CARTO-Karte und Updates.
 
@@ -346,34 +346,44 @@ Zum Testen die eigene Adresse unter „Konto“ eintragen. Klappt der Versand ni
 
 **Registrierung** (ab Server 0.3): Normalerweise legen nur Admins Konten an oder laden ein. Mit `LAUFTAKT_REGISTRATION=on` darf
 das jeder, der die Seite erreicht. Mit SMTP muss er zuerst seine E-Mail-Adresse bestätigen. Ohne SMTP bremst nur eine Grenze
-von 5 Versuchen je Adresse und Viertelstunde, das ist für einen Server im Internet nicht zu empfehlen. Für Authentik gilt
+von 5 Versuchen je Adresse und Viertelstunde, das ist für einen Server im Internet nicht zu empfehlen. Für die Anmeldung über einen Anbieter gilt
 stattdessen `OIDC_NEW_ACCOUNTS`.
 
-**Authentik** (ab Server 0.3, freiwillig):
+**Anmeldung über einen Anbieter** (ab Server 0.3, freiwillig): Der Server versteht OpenID Connect. Seit 0.15 ist er nicht mehr auf
+Authentik zugeschnitten, sondern für alle üblichen Anbieter gedacht, etwa Authentik, Keycloak, Authelia, Zitadel oder Pocket ID.
+Selbst erprobt ist Authentik.
 
-1. In Authentik „Applications“ → „New Application“ mit dem Slug `lauftakt` und einem Provider vom Typ „OAuth2/OpenID“ anlegen.
-   - Client type: Confidential
-   - Redirect URI, Typ „Strict“: `https://lauf.example.de/api/oidc/callback` mit der eigenen Adresse aus `LAUFTAKT_URL`
-   - Signing Key: den vorhandenen auswählen; keinen Encryption Key
-   - Unter „Bindings“ festlegen, wer die Anwendung nutzen darf. Ohne Einschränkung bekommt jeder Nutzer von Authentik hier ein Konto.
+1. Beim Anbieter eine Anwendung für OpenID Connect anlegen:
+   - Art: vertraulich („Confidential“, „Web“), also mit Client Secret; Ablauf „Authorization Code“
+   - Redirect URI: `https://lauf.example.de/api/oidc/callback` mit der eigenen Adresse aus `LAUFTAKT_URL`, genau so
+   - Festlegen, wer sie nutzen darf. Ohne Einschränkung bekommt hier jeder Nutzer des Anbieters ein Konto.
 2. Dem Container diese Variablen geben und ihn neu starten:
 
 | Variable | Wert |
 |---|---|
-| `OIDC_ISSUER` | „OpenID Configuration Issuer“ des Providers, etwa `https://auth.example.de/application/o/lauftakt/` |
+| `OIDC_NAME` | Name des Anbieters, wie ihn die Nutzer sehen: `Keycloak` ergibt „Mit Keycloak anmelden“. Sonst „Single Sign-on“, vor Server 0.15 „Authentik“. |
+| `OIDC_ISSUER` | Adresse des Anbieters („Issuer“). Darunter muss `/.well-known/openid-configuration` erreichbar sein. |
 | `OIDC_CLIENT_ID` | Client ID |
 | `OIDC_CLIENT_SECRET` | Client Secret; oder `OIDC_CLIENT_SECRET_FILE` mit dem Pfad einer Datei |
-| `OIDC_ADMIN_GROUP` | freiwillig: Wer in dieser Gruppe ist, wird bei der Anmeldung Admin, alle anderen verlieren die Rolle. Der letzte Admin behält sie. |
+| `OIDC_ADMIN_GROUP` | freiwillig: Wer in dieser Gruppe ist, wird bei der Anmeldung Admin, alle anderen verlieren die Rolle. Der letzte Admin behält sie. Der Anbieter muss die Gruppen in der Angabe `groups` mitschicken; fehlt sie ganz, bleiben die Rollen. |
 | `OIDC_NEW_ACCOUNTS` | `off`: nur verknüpfte Konten dürfen herein. Sonst entsteht bei der ersten Anmeldung ein neues. |
-| `OIDC_NAME` | Beschriftung des Knopfs, sonst „Authentik“ |
 
-3. Das vorhandene Konto **zuerst verknüpfen**: mit Passwort anmelden, dann „Konto“ → „Mit Authentik verknüpfen“. Wer sich
-   vorher über Authentik anmeldet, bekommt ein zweites, leeres Konto; ein Admin kann es löschen.
+3. Das vorhandene Konto **zuerst verknüpfen**: mit Passwort anmelden, dann „Konto“ → „Mit … verknüpfen“. Wer sich vorher über den
+   Anbieter anmeldet, bekommt ein zweites, leeres Konto; ein Admin kann es löschen.
 
-- Zugeordnet wird nur über die feste Kennung aus Authentik, nie über Name oder E-Mail-Adresse.
-- Der Container muss Authentik unter der Adresse aus `OIDC_ISSUER` erreichen. Bei Fehlern steht der Grund im Log.
-- Wer in Authentik gesperrt wird, bleibt hier angemeldet, bis ein Admin auch dieses Konto sperrt.
-- Die Anmeldung mit Passwort lässt sich in der Verwaltung ausschalten. Fällt Authentik aus, schaltet sie dieser Befehl im
+Beispiele für `OIDC_ISSUER`:
+
+| Anbieter | Adresse | Hinweis |
+|---|---|---|
+| Authentik | `https://auth.example.de/application/o/lauftakt/` | „Applications“ → „New Application“ mit dem Slug `lauftakt`, Provider „OAuth2/OpenID“. Redirect URI vom Typ „Strict“, einen Signing Key wählen, keinen Encryption Key. Wer hinein darf, regeln „Bindings“. |
+| Keycloak | `https://auth.example.de/realms/NAME` | „Client authentication“ einschalten. Für `OIDC_ADMIN_GROUP` einen Mapper „Group Membership“ mit dem Claim `groups` anlegen, ohne „Full group path“. |
+| andere | siehe deren Anleitung, oft nur `https://auth.example.de` | |
+
+- Zugeordnet wird nur über die feste Kennung beim Anbieter, nie über Name oder E-Mail-Adresse. Bei einem Wechsel des Anbieters muss jeder
+  sein Konto vorher lösen und danach neu verknüpfen. Wer hier kein Passwort hat, braucht dafür zuerst eines aus der Verwaltung.
+- Der Container muss den Anbieter unter der Adresse aus `OIDC_ISSUER` erreichen. Bei Fehlern steht der Grund im Log.
+- Wer beim Anbieter gesperrt wird, bleibt hier angemeldet, bis ein Admin auch dieses Konto sperrt.
+- Die Anmeldung mit Passwort lässt sich in der Verwaltung ausschalten. Fällt der Anbieter aus, schaltet sie dieser Befehl im
   Container wieder ein: `lauftakt passwort-anmeldung an`
 
 **Schuhe** (ab Server 0.9 und App 0.40): Im Profil, vor Server 0.13 und App 0.43 in den „Einstellungen“ bzw. unter „Konto“. Jeder Schuh hat Modell, Größe und die
@@ -437,7 +447,7 @@ Datenbank unter `sicherung/` im Datenordner an und behält die letzten 14. Wann 
     cd web && npm ci && npm run dev     # leitet /api an Port 8080 weiter
     cd web && npm run check
 
-- `FakeProvider.kt` (Tests) ersetzt Authentik beim Testen und bestätigt jede Anmeldung sofort.
+- `FakeProvider.kt` (Tests) ersetzt den Anbieter beim Testen und bestätigt jede Anmeldung sofort.
 - `Api.kt` trennt offene Adressen von denen, die eine Anmeldung brauchen. Neue gehören in den geschützten Zweig.
 - `AppApi.kt` gehört der App: Ihr Schlüssel gilt nur unter `/api/sync`, das Cookie des Browsers dort nicht. Die Gegenseite ist
   `ServerClient.kt` in `handy/kern`; `AppTest.kt` prüft beide miteinander. Passt eine Änderung nicht mehr zu älteren Apps, die

@@ -99,7 +99,7 @@ private fun resetPassword(name: String) {
     println(tr("Alle Geräte dieses Kontos sind abgemeldet. Bitte das Passwort nach dem Anmelden ändern.", "All devices of this account have been signed out. Please change the password after signing in."))
 }
 
-/** Falls Authentik ausfällt, während die Anmeldung mit Passwort ausgeschaltet ist. */
+/** Falls der Anbieter ausfällt, während die Anmeldung mit Passwort ausgeschaltet ist. */
 private fun enablePasswords() {
     Database(Config.fromEnvironment().data).use { Administration(it).setPasswordLogin("Befehl im Container", true) }
     println(tr("Die Anmeldung mit Passwort ist wieder eingeschaltet.", "Signing in with a password is switched on again."))

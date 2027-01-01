@@ -35,31 +35,34 @@ data class MapSource(val url: String, val attribution: String, val attributionUr
     }
 }
 
-/** Anmeldung über einen Anbieter mit OpenID Connect, gedacht für Authentik. */
+/** Anmeldung über einen beliebigen Anbieter mit OpenID Connect, etwa Authentik, Keycloak oder Authelia. */
 data class OidcConfig(
     /** Ohne / am Ende. */ val issuer: String,
     val clientId: String,
     val clientSecret: String,
-    /** Beschriftung des Knopfs. */ val label: String = "Authentik",
+    /** Name des Anbieters, wie ihn die Nutzer sehen. */ val label: String = DEFAULT_LABEL,
     /** Ist sie gesetzt, bestimmt diese Gruppe bei jeder Anmeldung, wer Admin ist. */ val adminGroup: String? = null,
     /** Legt bei der ersten Anmeldung ein Konto an. */ val createUsers: Boolean = true,
 ) {
     override fun toString() = "OidcConfig($issuer, $clientId)"
 
     companion object {
+        /** Passt in „Mit … anmelden“ und „Sign in with …“. */
+        const val DEFAULT_LABEL = "Single Sign-on"
+
         fun fromEnvironment(env: Map<String, String>): OidcConfig? {
             fun value(name: String) = env.value(name)
             val issuer = value("OIDC_ISSUER") ?: return null
             val uri = try { URI(issuer) } catch (e: URISyntaxException) { null }
             if (uri?.host == null || uri.scheme != "https" && !(uri.scheme == "http" && uri.host in Config.LOCAL)) {
-                throw ConfigException(tr("OIDC_ISSUER muss mit https:// beginnen, etwa https://auth.example.de/application/o/lauftakt/.", "OIDC_ISSUER must start with https://, for example https://auth.example.de/application/o/lauftakt/."))
+                throw ConfigException(tr("OIDC_ISSUER muss mit https:// beginnen, etwa https://auth.example.de/.", "OIDC_ISSUER must start with https://, for example https://auth.example.de/."))
             }
             val secret = env.secret("OIDC_CLIENT_SECRET")
             return OidcConfig(
                 issuer.removeSuffix("/.well-known/openid-configuration").trimEnd('/'),
                 value("OIDC_CLIENT_ID") ?: throw ConfigException(tr("Zu OIDC_ISSUER fehlt OIDC_CLIENT_ID.", "OIDC_ISSUER is set, but OIDC_CLIENT_ID is missing.")),
                 secret ?: throw ConfigException(tr("Zu OIDC_ISSUER fehlt OIDC_CLIENT_SECRET.", "OIDC_ISSUER is set, but OIDC_CLIENT_SECRET is missing.")),
-                value("OIDC_NAME") ?: "Authentik", value("OIDC_ADMIN_GROUP"), Config.switch(env, "OIDC_NEW_ACCOUNTS", default = true),
+                value("OIDC_NAME") ?: DEFAULT_LABEL, value("OIDC_ADMIN_GROUP"), Config.switch(env, "OIDC_NEW_ACCOUNTS", default = true),
             )
         }
     }

@@ -8,7 +8,10 @@ import com.nimbusds.oauth2.sdk.AuthorizationCodeGrant
 import com.nimbusds.oauth2.sdk.ResponseType
 import com.nimbusds.oauth2.sdk.Scope
 import com.nimbusds.oauth2.sdk.TokenRequest
+import com.nimbusds.oauth2.sdk.auth.ClientAuthentication
+import com.nimbusds.oauth2.sdk.auth.ClientAuthenticationMethod
 import com.nimbusds.oauth2.sdk.auth.ClientSecretBasic
+import com.nimbusds.oauth2.sdk.auth.ClientSecretPost
 import com.nimbusds.oauth2.sdk.auth.Secret
 import com.nimbusds.oauth2.sdk.http.HTTPRequest
 import com.nimbusds.oauth2.sdk.http.HTTPResponse
@@ -65,12 +68,24 @@ class OidcClient(private val config: OidcConfig, origin: String, private val clo
     fun start(timezone: String, linkSession: Long?): Pair<String, String> {
         val metadata = provider().metadata
         val flow = OidcFlow(State(), Nonce(), CodeVerifier(), timezone, linkSession, clock.millis())
-        val url = AuthenticationRequest.Builder(ResponseType.CODE, Scope("openid", "profile"), clientId, redirect)
+        val url = AuthenticationRequest.Builder(ResponseType.CODE, scope(metadata), clientId, redirect)
             .endpointURI(metadata.authorizationEndpointURI).state(flow.state).nonce(flow.nonce)
             .codeChallenge(flow.verifier, CodeChallengeMethod.S256).build().toURI().toString()
         val key = Passwords.randomToken()
         synchronized(flows) { flows[key] = flow }
         return key to url
+    }
+
+    /** Manche Anbieter nennen Gruppen nur auf Nachfrage, andere lehnen unbekannte Wünsche ab. Gebraucht werden sie nur für die Admins. */
+    private fun scope(metadata: OIDCProviderMetadata) = Scope("openid", "profile").apply {
+        if (config.adminGroup != null && metadata.scopes?.contains("groups") == true) add("groups")
+    }
+
+    /** Ohne Angabe gilt laut Standard die Übergabe im Kopf der Anfrage. */
+    private fun authentication(metadata: OIDCProviderMetadata): ClientAuthentication {
+        val methods = metadata.tokenEndpointAuthMethods
+        return if (methods.isNullOrEmpty() || ClientAuthenticationMethod.CLIENT_SECRET_BASIC in methods || ClientAuthenticationMethod.CLIENT_SECRET_POST !in methods) ClientSecretBasic(clientId, secret)
+        else ClientSecretPost(clientId, secret)
     }
 
     /** Gilt nur einmal, nur im selben Browser und nur kurz. */
@@ -84,14 +99,14 @@ class OidcClient(private val config: OidcConfig, origin: String, private val clo
         val provider = provider()
         try {
             val grant = AuthorizationCodeGrant(AuthorizationCode(code), redirect, flow.verifier)
-            val request = TokenRequest.Builder(provider.metadata.tokenEndpointURI, ClientSecretBasic(clientId, secret), grant).build()
+            val request = TokenRequest.Builder(provider.metadata.tokenEndpointURI, authentication(provider.metadata), grant).build()
             val response = OIDCTokenResponseParser.parse(request.toHTTPRequest().sendSafely(follow = false))
             if (!response.indicatesSuccess()) error("Der Anbieter lehnt den Code ab: ${response.toErrorResponse().errorObject?.code}")
             val tokens = (response.toSuccessResponse() as OIDCTokenResponse).oidcTokens
             val claims = provider.validate(tokens.idToken, flow.nonce)
             // Je nach Einstellung beim Anbieter stehen Name und Gruppen nur in den Nutzerdaten.
-            val more = if (claims.groups() != null && claims.name() != null) null else provider.details(tokens.accessToken, claims.subject.value)
-            return Person(claims.issuer.value, claims.subject.value, claims.name() ?: more?.name(), claims.groups() ?: more?.groups())
+            val more = if (claims.groups() != null && claims.username() != null) null else provider.details(tokens.accessToken, claims.subject.value)
+            return Person(claims.issuer.value, claims.subject.value, claims.username() ?: more?.username() ?: claims.otherName() ?: more?.otherName(), claims.groups() ?: more?.groups())
         } catch (e: Exception) {
             throw OidcException(OidcProblem.FAILED, e)
         }
@@ -110,7 +125,7 @@ class OidcClient(private val config: OidcConfig, origin: String, private val clo
         val response = HTTPRequest(HTTPRequest.Method.GET, URI("${config.issuer}/.well-known/openid-configuration")).sendSafely()
         response.ensureStatusCode(200)
         val metadata = OIDCProviderMetadata.parse(response.body)
-        // Authentik kann für alle Anwendungen denselben Namen nennen, etwa https://auth.example.de/.
+        // Manche Anbieter, etwa Authentik, können für alle Anwendungen denselben Namen nennen, etwa https://auth.example.de/.
         check(config.issuer == metadata.issuer.value.trimEnd('/') || config.issuer.startsWith(metadata.issuer.value.trimEnd('/') + "/")) {
             "OIDC_ISSUER ist ${config.issuer}, der Anbieter nennt sich ${metadata.issuer}"
         }
@@ -125,7 +140,7 @@ class OidcClient(private val config: OidcConfig, origin: String, private val clo
 
         fun validate(token: JWT, nonce: Nonce) = validators.computeIfAbsent(JWSAlgorithm.parse(token.header.algorithm.name)) { algorithm ->
             when (algorithm) {
-                // Ohne Signaturschlüssel unterschreibt Authentik mit dem Client Secret.
+                // Ohne Signaturschlüssel unterschreibt etwa Authentik mit dem Client Secret.
                 in JWSAlgorithm.Family.HMAC_SHA -> IDTokenValidator(metadata.issuer, clientId, algorithm, secret)
                 in JWSAlgorithm.Family.RSA, in JWSAlgorithm.Family.EC ->
                     IDTokenValidator(metadata.issuer, clientId, algorithm, metadata.jwkSetURI.toURL(), DefaultResourceRetriever(TIMEOUT_MS, TIMEOUT_MS, 100_000))
@@ -140,8 +155,18 @@ class OidcClient(private val config: OidcConfig, origin: String, private val clo
         }
     }
 
-    private fun ClaimsSet.name(): String? = getStringClaim("preferred_username")
-    private fun ClaimsSet.groups(): List<String>? = getStringListClaim("groups")
+    private fun ClaimsSet.text(claim: String): String? = getStringClaim(claim)?.takeIf { it.isNotBlank() }
+    private fun ClaimsSet.username() = text("preferred_username")
+
+    /** Nicht jeder Anbieter kennt Benutzernamen. */
+    private fun ClaimsSet.otherName() = text("nickname") ?: text("name")
+
+    /** Eine einzelne Gruppe kommt mancherorts ohne Liste. */
+    private fun ClaimsSet.groups(): List<String>? = when (val groups = getClaim("groups")) {
+        is List<*> -> groups.filterIsInstance<String>()
+        is String -> listOf(groups)
+        else -> null
+    }
 
     private fun HTTPRequest.sendSafely(follow: Boolean = true): HTTPResponse {
         connectTimeout = TIMEOUT_MS

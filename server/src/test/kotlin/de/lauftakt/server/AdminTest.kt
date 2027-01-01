@@ -189,7 +189,7 @@ class AdminTest {
 
     @Test fun firstLoginCreatesAccountAndLaterOnesFindIt() = server(provider.config) {
         admin
-        assertTrue(read("/api/status").bodyAsText().contains("\"oidc\":\"Authentik\""))
+        assertTrue(read("/api/status").bodyAsText().contains("\"oidc\":\"Single Sign-on\""))
         val (page, session) = enter()
         assertEquals("/", page)
         assertEquals("""{"name":"jimi","admin":false,"timezone":"Europe/Berlin","firstName":"","lastName":"","picture":0}""", read("/api/me", session).bodyAsText())
@@ -208,6 +208,50 @@ class AdminTest {
         provider.subject = "4"
         provider.name = null
         assertTrue(read("/api/me", enter().second).bodyAsText().contains("\"name\":\"nutzer\""))
+    }
+
+    @Test fun nameOfTheProviderIsShown() = server(provider.config.copy(label = "Keycloak")) {
+        admin
+        assertTrue("\"oidc\":\"Keycloak\"" in read("/api/status").bodyAsText())
+    }
+
+    @Test fun otherProvidersWorkToo() {
+        // Secret nur im Inhalt der Anfrage, Gruppen nur auf Nachfrage und einzeln, kein Benutzername.
+        provider.extra = ""","token_endpoint_auth_methods_supported":["client_secret_post"],"scopes_supported":["openid","profile","groups"]"""
+        provider.secretInBody = true
+        provider.nameClaim = "name"
+        provider.name = "Jimi Muster"
+        provider.groups = "chefs"
+        server(provider.config.copy(adminGroup = "chefs")) {
+            admin
+            assertEquals("/", enter().first)
+            assertEquals("openid profile groups", provider.scope)
+            assertEquals(Role.ADMIN, administration.users().single { it.user.name == "jimi-muster" }.user.role)
+        }
+        // Der Benutzername geht vor, auch wenn er nur in den Nutzerdaten steht.
+        provider.subject = "2"
+        provider.nameClaim = "preferred_username"
+        provider.name = "jimi"
+        provider.claimsInToken = false
+        provider.tamper = { it.claim("name", "Jimi Muster") }
+        server(provider.config) {
+            admin
+            assertTrue("\"name\":\"jimi\"" in read("/api/me", enter().second).bodyAsText())
+        }
+        provider.claimsInToken = true
+        provider.tamper = {}
+        // Ohne Gruppe für Admins fragt der Server auch nicht danach.
+        server(provider.config) {
+            assertEquals("/", enter().first)
+            assertEquals("openid profile", provider.scope)
+        }
+        // Nennt der Anbieter beide Wege, gilt der im Kopf der Anfrage.
+        provider.extra = ""","token_endpoint_auth_methods_supported":["client_secret_post","client_secret_basic"]"""
+        provider.secretInBody = false
+        server(provider.config.copy(adminGroup = "chefs")) {
+            assertEquals("/", enter().first)
+            assertEquals("openid profile", provider.scope)
+        }
     }
 
     @Test fun lockedAndUnknownPeopleStayOut() {
@@ -236,7 +280,7 @@ class AdminTest {
         provider.groups = null
         enter()
         assertEquals("ohne Angabe bleibt die Rolle", Role.ADMIN, role())
-        provider.groups = emptyList()
+        provider.groups = emptyList<String>()
         enter()
         assertEquals(Role.USER, role())
         provider.claimsInToken = false
@@ -244,7 +288,7 @@ class AdminTest {
         enter()
         assertEquals("Gruppen stehen nur in den Nutzerdaten", Role.ADMIN, role())
         administration.setRole(administration.users().single { it.user.name == "jimi" }.user, admin.id, Role.USER)
-        provider.groups = emptyList()
+        provider.groups = emptyList<String>()
         enter()
         assertEquals("der letzte Admin bleibt", Role.ADMIN, role())
     }
@@ -343,7 +387,8 @@ class AdminTest {
         assertNull(oidc("OIDC_ISSUER" to " "))
         val secret = folder.newFile().apply { writeText("geheim\n") }
         val found = oidc(issuer, "OIDC_CLIENT_ID" to "id", "OIDC_CLIENT_SECRET_FILE" to secret.path, "OIDC_NEW_ACCOUNTS" to "off", "OIDC_ADMIN_GROUP" to "chefs")
-        assertEquals(OidcConfig("https://auth.example.de/application/o/lauftakt", "id", "geheim", "Authentik", "chefs", false), found)
+        assertEquals(OidcConfig("https://auth.example.de/application/o/lauftakt", "id", "geheim", "Single Sign-on", "chefs", false), found)
+        assertEquals("Keycloak", oidc(issuer, "OIDC_CLIENT_ID" to "id", "OIDC_CLIENT_SECRET" to "x", "OIDC_NAME" to " Keycloak ")!!.label)
         assertFalse("geheim" in found.toString())
         for (bad in listOf(
             arrayOf(issuer), arrayOf(issuer, "OIDC_CLIENT_ID" to "id"), arrayOf("OIDC_ISSUER" to "http://auth.example.de/"),

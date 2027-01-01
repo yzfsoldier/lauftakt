@@ -17,7 +17,7 @@ import java.security.MessageDigest
 import java.util.Base64
 import java.util.Date
 
-/** Verhält sich wie Authentik, bestätigt aber jede Anmeldung sofort. */
+/** Anbieter für OpenID Connect, der verschiedene Eigenheiten nachahmen kann. Er bestätigt jede Anmeldung sofort. */
 class FakeProvider(port: Int = 0) : AutoCloseable {
     private val server = HttpServer.create(InetSocketAddress("localhost", port), 0)
     private val key: RSAKey = RSAKeyGenerator(2048).keyID("1").generate()
@@ -26,7 +26,11 @@ class FakeProvider(port: Int = 0) : AutoCloseable {
 
     var subject = "1"
     var name: String? = "Jimi"
-    var groups: List<String>? = emptyList()
+    var groups: Any? = emptyList<String>()
+    /** Statt preferred_username. */ var nameClaim = "preferred_username"
+    /** Weitere Angaben in der Beschreibung des Anbieters, mit Komma am Anfang. */ var extra = ""
+    var scope = ""
+    /** Nimmt das Client Secret nur im Inhalt der Anfrage an. */ var secretInBody = false
     var claimsInToken = true
     var signingKey = key
     var algorithm: JWSAlgorithm = JWSAlgorithm.RS256
@@ -40,7 +44,7 @@ class FakeProvider(port: Int = 0) : AutoCloseable {
         route("$path/.well-known/openid-configuration") {
             json(
                 """{"issuer":"$announced","authorization_endpoint":"${issuer}authorize","token_endpoint":"${issuer}token","userinfo_endpoint":"${issuer}userinfo",
-                   "jwks_uri":"${issuer}jwks","subject_types_supported":["public"],"response_types_supported":["code"],"id_token_signing_alg_values_supported":["RS256"]}""",
+                   "jwks_uri":"${issuer}jwks","subject_types_supported":["public"],"response_types_supported":["code"],"id_token_signing_alg_values_supported":["RS256"]$extra}""",
             )
         }
         route("$path/jwks") { json(JWKSet(key.toPublicJWK()).toString()) }
@@ -55,7 +59,7 @@ class FakeProvider(port: Int = 0) : AutoCloseable {
             val challenge = Base64.getUrlEncoder().withoutPadding().encodeToString(MessageDigest.getInstance("SHA-256").digest(body["code_verifier"].orEmpty().toByteArray()))
             val login = "Basic " + Base64.getEncoder().encodeToString("lauftakt:$SECRET".toByteArray())
             if (request == null || request["code_challenge"] != challenge || request["code_challenge_method"] != "S256" ||
-                request["redirect_uri"] != body["redirect_uri"] || requestHeaders.getFirst("Authorization") != login
+                request["redirect_uri"] != body["redirect_uri"] || (if (secretInBody) body["client_id"] != "lauftakt" || body["client_secret"] != SECRET || "Authorization" in requestHeaders else requestHeaders.getFirst("Authorization") != login)
             ) {
                 json("""{"error":"invalid_grant"}""", 400)
             } else {
@@ -69,6 +73,7 @@ class FakeProvider(port: Int = 0) : AutoCloseable {
     /** Was der Browser beim Anbieter erledigt; liefert den Code. */
     fun authorize(request: Map<String, String>): String {
         check(request["client_id"] == "lauftakt" && request["response_type"] == "code" && "openid" in request["scope"]!!.split(' '))
+        scope = request["scope"]!!
         return "code-${codes.size}-${System.nanoTime()}".also { codes[it] = request }
     }
 
@@ -83,7 +88,7 @@ class FakeProvider(port: Int = 0) : AutoCloseable {
         return SignedJWT(JWSHeader.Builder(algorithm).keyID(if (withSecret) null else "1").build(), claims.build()).apply { sign(signer) }.serialize()
     }
 
-    private fun claims(builder: JWTClaimsSet.Builder) = builder.claim("preferred_username", name).claim("groups", groups)
+    private fun claims(builder: JWTClaimsSet.Builder) = builder.claim(nameClaim, name).claim("groups", groups)
 
     private fun route(path: String, answer: HttpExchange.() -> Unit) {
         server.createContext(path) { exchange -> exchange.use { it.answer() } }
