@@ -173,7 +173,8 @@ interface AppActions {
     suspend fun saveName(firstName: String, lastName: String): String
     suspend fun saveTimezone(timezone: String): String
     /** Ändert nur, was nicht null ist. */
-    suspend fun savePrivacy(runs: Audience? = null, open: Boolean? = null, picture: Audience? = null): String
+    suspend fun savePrivacy(runs: Audience? = null, open: Boolean? = null, picture: Audience? = null, bio: Audience? = null): String
+    suspend fun saveBio(bio: String): String
     suspend fun saveFollowNotice(notice: Notice): String
     fun openNotificationSettings()
     suspend fun savePicture(picture: Uri): String

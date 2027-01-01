@@ -46,6 +46,12 @@
     </fieldset>
     <p class="soft">{tr('Alle anderen sehen den ersten Buchstaben deines Vornamens.', 'Everyone else sees the first letter of your first name.')}</p>
     <fieldset disabled={busy}>
+      <legend>{tr('Wer kann meine Bio lesen?', 'Who can read my bio?')}</legend>
+      {#each audiences as [key, title, hint] (key)}
+        <label><input type="radio" name="bio" checked={user.privacy.bio === key} onchange={() => save({ bio: key })} /><span>{title}<small>{hint}</small></span></label>
+      {/each}
+    </fieldset>
+    <fieldset disabled={busy}>
       <legend>{tr('Wer darf mir folgen?', 'Who can follow me?')}</legend>
       {#each types as [open, title, hint] (open)}
         <label><input type="radio" name="account" checked={user.privacy.open === open} onchange={() => save({ open })} /><span>{title}<small>{hint}</small></span></label>

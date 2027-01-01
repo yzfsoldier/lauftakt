@@ -14,4 +14,5 @@ enum class Audience(val key: String) {
 data class Privacy(
     val runs: Audience = Audience.ME, /** Jeder darf folgen; sonst muss der Nutzer jede Anfrage annehmen. */ val open: Boolean = false,
     /** Profilbild; null nur in der App bei Servern vor 0.26. */ val picture: Audience? = Audience.ME,
+    /** Text im Profil; null nur in der App bei Servern vor 0.27. */ val bio: Audience? = Audience.ME,
 )

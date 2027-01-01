@@ -25,6 +25,7 @@ import java.time.ZoneId
     /** Ich folge. */ val following: Boolean, /** Ich habe angefragt. */ val requested: Boolean,
     /** Folgt mir. */ val followsMe: Boolean, /** Möchte mir folgen. */ val asksMe: Boolean, /** Ich darf die Läufe sehen. */ val visible: Boolean,
     /** Stand des Profilbilds; 0 ohne oder wenn ich es nicht sehen darf. */ val picture: Long,
+    /** Leer ohne oder wenn ich sie nicht lesen darf. */ val bio: String,
 )
 /** [following] enthält auch eigene, noch offene Anfragen. */
 @Serializable data class PeopleAnswer(val requests: List<PersonAnswer>, val following: List<PersonAnswer>, val followers: List<PersonAnswer>)
@@ -34,7 +35,7 @@ import java.time.ZoneId
 /** Für die App: Sie wertet die Aufzeichnung selbst aus, wie bei eigenen Läufen. */
 @Serializable data class SeenRecordingAnswer(val name: String, /** JSON wie in der App. */ val weather: String?, val photos: List<PhotoAnswer>, val csv: String)
 
-/** Wer wem folgt. Was jemand sehen darf, entscheidet nur [find] mit [PersonAnswer.visible] und [PersonAnswer.picture]. */
+/** Wer wem folgt. Was jemand sehen darf, entscheidet nur [find] mit [PersonAnswer.visible], [PersonAnswer.picture] und [PersonAnswer.bio]. */
 class People(private val db: Database, private val clock: Clock = Clock.systemUTC()) {
     private class Found(val person: PersonAnswer, val zone: String)
 
@@ -79,7 +80,7 @@ class People(private val db: Database, private val clock: Clock = Clock.systemUT
     }
 
     private fun Connection.select(me: Long, id: Long? = null): List<Found> = query(
-        """SELECT u.id, u.name, u.first_name, u.open_account, u.run_audience, IFNULL(mine.accepted, -1), IFNULL(theirs.accepted, -1), u.timezone, u.picture_audience, IFNULL(u.picture_at, 0) FROM users u
+        """SELECT u.id, u.name, u.first_name, u.open_account, u.run_audience, IFNULL(mine.accepted, -1), IFNULL(theirs.accepted, -1), u.timezone, u.picture_audience, IFNULL(u.picture_at, 0), u.bio_audience, u.bio FROM users u
            LEFT JOIN follows mine ON mine.follower_id = ? AND mine.followed_id = u.id
            LEFT JOIN follows theirs ON theirs.follower_id = u.id AND theirs.followed_id = ?
            WHERE u.locked = 0 AND u.id <> ? AND u.id = IFNULL(?, u.id) ORDER BY u.name""", me, me, me, id,
@@ -91,7 +92,7 @@ class People(private val db: Database, private val clock: Clock = Clock.systemUT
             Audience.ME, null -> false
         }
         Found(
-            PersonAnswer(it.getLong(1), it.getString(3).ifEmpty { it.getString(2) }, it.getString(2), it.getInt(4) != 0, following, it.getInt(6) == 0, it.getInt(7) == 1, it.getInt(7) == 0, allows(5), if (allows(9)) it.getLong(10) else 0),
+            PersonAnswer(it.getLong(1), it.getString(3).ifEmpty { it.getString(2) }, it.getString(2), it.getInt(4) != 0, following, it.getInt(6) == 0, it.getInt(7) == 1, it.getInt(7) == 0, allows(5), if (allows(9)) it.getLong(10) else 0, if (allows(11)) it.getString(12) else ""),
             it.getString(8),
         )
     }

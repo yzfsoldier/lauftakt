@@ -72,12 +72,13 @@ internal class ServerAccount(context: Context, private val vault: Vault) {
     /** Zuletzt vom Server erhalten; null, wenn er kein Profil kennt. */
     val profile: RemoteProfile?
         get() = if (confirmed && prefs.contains("profil_bild")) RemoteProfile(user, prefs.getString("vorname", "").orEmpty(), prefs.getString("nachname", "").orEmpty(), prefs.getLong("profil_bild", 0), prefs.getString("zeitzone", "").orEmpty(),
-            prefs.getString("run_audience", null)?.let(Audience::of)?.let { Privacy(it, prefs.getBoolean("open_account", false), prefs.getString("picture_audience", null)?.let(Audience::of)) }) else null
+            prefs.getString("run_audience", null)?.let(Audience::of)?.let { Privacy(it, prefs.getBoolean("open_account", false), prefs.getString("picture_audience", null)?.let(Audience::of), prefs.getString("bio_audience", null)?.let(Audience::of)) }, prefs.getString("bio", null)) else null
 
     /** Server vor 0.13 kennen nur den Vornamen. */
     fun setProfile(profile: RemoteProfile?, firstName: String = profile?.firstName.orEmpty()) = prefs.edit().apply {
         putString("vorname", firstName)
         val privacy = profile?.privacy
+        putString("bio", profile?.bio).putString("bio_audience", privacy?.bio?.key)
         privacy?.picture.let { if (it == null) remove("picture_audience") else putString("picture_audience", it.key) }
         if (privacy == null) remove("run_audience").remove("open_account") else putString("run_audience", privacy.runs.key).putBoolean("open_account", privacy.open)
         if (profile == null) remove("nachname").remove("profil_bild").remove("zeitzone") else putString("nachname", profile.lastName).putLong("profil_bild", profile.picture).putString("zeitzone", profile.timezone)

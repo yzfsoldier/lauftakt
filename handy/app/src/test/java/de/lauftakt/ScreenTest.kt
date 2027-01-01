@@ -150,7 +150,8 @@ class ScreenTest {
         override suspend fun unshareRun(id: Long): ShareResult { calls += "unshare"; link = SharedLink(hours = 48); return ShareResult(link) }
         override suspend fun saveName(firstName: String, lastName: String): String { calls += "name $firstName $lastName"; return shareError }
         override suspend fun saveTimezone(timezone: String): String { calls += "zone $timezone"; return shareError }
-        override suspend fun savePrivacy(runs: Audience?, open: Boolean?, picture: Audience?): String { calls += "privacy $runs $open" + if (picture != null) " $picture" else ""; return shareError }
+        override suspend fun savePrivacy(runs: Audience?, open: Boolean?, picture: Audience?, bio: Audience?): String { calls += "privacy $runs $open" + (if (picture != null) " $picture" else "") + if (bio != null) " bio $bio" else ""; return shareError }
+        override suspend fun saveBio(bio: String): String { calls += "bio '$bio'"; return shareError }
         override suspend fun personPicture(person: Long): ImageBitmap? { calls += "picture $person"; return Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { eraseColor(0xff3377aa.toInt()) }.asImageBitmap() }
         override suspend fun savePicture(picture: android.net.Uri) = ""
         override suspend fun removePicture(): String { calls += "remove picture"; return "" }
@@ -816,6 +817,7 @@ class ScreenTest {
         compose.onNodeWithText("Freunde").performClick()
         compose.onNodeWithText("Bert").performClick()
         compose.onNodeWithText("@bert · folgt dir").assertIsDisplayed()
+        compose.onNodeWithText("Am liebsten im Wald", substring = true).assertIsDisplayed()
         save("leute_person")
         compose.onNodeWithText("Berts Runde").performClick()
         compose.onNodeWithText("1,80").assertExists()
@@ -839,7 +841,7 @@ class ScreenTest {
         assertEquals("UNFOLLOW 2", calls.last { "FOLLOW" in it })
     }
 
-    @Test @Config(qualifiers = "w360dp-h1900dp-xhdpi") fun privacyAppliesAtOnce() {
+    @Test @Config(qualifiers = "w360dp-h2300dp-xhdpi") fun privacyAppliesAtOnce() {
         var state by mutableStateOf(idle.copy(server = ServerState("lauf.example.de", "anna", confirmed = true, twoWay = true, profile = RemoteProfile("anna"))))
         compose.setContent { LauftaktTheme(false) { LauftaktApp(state, actions) } }
         compose.onNodeWithText("Einstellungen").performClick()
@@ -848,7 +850,9 @@ class ScreenTest {
         compose.onNodeWithText("Privatsphäre").assertDoesNotExist()
         fun show(privacy: Privacy) { state = state.copy(server = state.server.copy(profile = RemoteProfile("anna", privacy = privacy))) }
         // Server 0.25
-        show(Privacy(picture = null))
+        show(Privacy(picture = null, bio = null))
+        compose.onNodeWithText("Wer kann meine Bio lesen?").assertDoesNotExist()
+        compose.onNodeWithText("Bio").assertDoesNotExist()
         compose.onNodeWithText("Nur du siehst es.", substring = true).assertExists()
         compose.onNodeWithText("Wer kann mein Profilbild sehen?").assertDoesNotExist()
         compose.onNodeWithText("Nur ich").assertIsSelected().performClick()
@@ -865,16 +869,42 @@ class ScreenTest {
         compose.onAllNodesWithText("Nur ich")[1].assertIsSelected()
         compose.onNodeWithText("Nur du siehst es.", substring = true).assertDoesNotExist()
         compose.onAllNodesWithText("Alle")[1].performClick()
+        compose.onAllNodesWithText("Alle")[2].performClick()
         compose.onNodeWithText("Dein Konto ist offen", substring = true).assertIsDisplayed()
         save("privatsphaere")
-        assertEquals(listOf("privacy FOLLOWERS null", "privacy null true", "privacy EVERYONE null", "privacy null null EVERYONE"), calls.filter { "privacy" in it })
+        assertEquals(listOf("privacy FOLLOWERS null", "privacy null true", "privacy EVERYONE null", "privacy null null EVERYONE", "privacy null null bio EVERYONE"), calls.filter { "privacy" in it })
+    }
+
+    @Test @Config(qualifiers = "w360dp-h1900dp-xhdpi") fun bioIsWrittenInTheProfile() {
+        var state by mutableStateOf(idle.copy(server = ServerState("lauf.example.de", "anna", confirmed = true, twoWay = true, profile = RemoteProfile("anna", privacy = Privacy(), bio = "Läuft gern"))))
+        compose.setContent { LauftaktTheme(false) { LauftaktApp(state, actions) } }
+        compose.onNodeWithText("Einstellungen").performClick()
+        compose.onNodeWithText("Öffnen").performClick()
+        compose.onNodeWithText("10 / 150").assertExists()
+        compose.onNodeWithText("Bio speichern").assertIsNotEnabled()
+        compose.onNodeWithText("Läuft gern").performTextReplacement("x".repeat(151))
+        compose.onNodeWithText("10 / 150").assertExists()
+        compose.onNodeWithText("Läuft gern").performTextReplacement("Läuft gern\nim Wald")
+        shareError = "Der Server ist gerade nicht erreichbar."
+        compose.onNodeWithText("Bio speichern").performClick()
+        compose.onNodeWithText(shareError).assertExists()
+        shareError = ""
+        compose.onNodeWithText("Bio speichern").performClick()
+        state = state.copy(server = state.server.copy(profile = state.server.profile!!.copy(bio = "Läuft gern\nim Wald")))
+        compose.onNodeWithText("Die Bio ist gespeichert.").assertExists()
+        compose.onNodeWithText("Wer kann meine Bio lesen?").assertExists()
+        save("bio")
+        assertEquals(List(2) { "bio 'Läuft gern\nim Wald'" }, calls.filter { it.startsWith("bio") })
     }
 
     @Test @Config(qualifiers = "w360dp-h1900dp-xhdpi") fun noticesAreChosenInTheProfile() {
         var state by mutableStateOf(idle.copy(server = ServerState("lauf.example.de", "anna", confirmed = true, twoWay = true, requests = 1, profile = RemoteProfile("anna"))))
         compose.setContent { LauftaktTheme(false) { LauftaktApp(state, actions) } }
         compose.onNodeWithText("Einstellungen").performClick()
+        assertEquals(0, calls.count { it == "upload" })
         compose.onNodeWithText("Öffnen").performClick()
+        compose.waitForIdle()
+        assertEquals("gleicht beim Öffnen einmal ab", 1, calls.count { it == "upload" })
         // Server vor 0.26
         compose.onNodeWithText("Benachrichtigungen").assertDoesNotExist()
         fun show(notices: Notices, silenced: Boolean = false) { state = state.copy(server = state.server.copy(notices = notices), settings = state.settings.copy(silenced = silenced)) }
@@ -1413,7 +1443,7 @@ class ScreenTest {
     }
 
     private companion object {
-        val BERT = Person(2, "Bert", "bert", following = true, followsMe = true, visible = true, picture = 7)
+        val BERT = Person(2, "Bert", "bert", following = true, followsMe = true, visible = true, picture = 7, bio = "Marathon 2027 🏃\nAm liebsten im Wald")
         val CARLA = Person(3, "Carla", "carla", asksMe = true)
     }
 }

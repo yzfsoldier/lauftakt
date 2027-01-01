@@ -46,6 +46,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import de.lauftakt.R
+import de.lauftakt.social.Bio
 import de.lauftakt.sync.RemoteProfile
 import de.lauftakt.sync.Training
 import de.lauftakt.tr
@@ -68,7 +69,7 @@ internal fun ProfilePanel(profile: RemoteProfile?, actions: AppActions, onOpen: 
     }
 }
 
-/** Dasselbe wie im Web unter „Profil“: Bild, Name, Privatsphäre, Benachrichtigungen, Training, Schuhe und Zeitzone. Nur das Zieltempo steht in der App bei „Lauf“. */
+/** Dasselbe wie im Web unter „Profil“: Bild, Name, Bio, Privatsphäre, Benachrichtigungen, Training, Schuhe und Zeitzone. Nur das Zieltempo steht in der App bei „Lauf“. */
 @Composable
 internal fun ProfileScreen(state: AppState, actions: AppActions, onBack: () -> Unit, modifier: Modifier = Modifier) =
     Column(modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -76,8 +77,11 @@ internal fun ProfileScreen(state: AppState, actions: AppActions, onBack: () -> U
             IconButton(onBack) { Icon(painterResource(R.drawable.ic_back), tr("Zurück zu den Einstellungen", "Back to the settings")) }
             Text(tr("Profil", "Profile"), style = MaterialTheme.typography.headlineSmall)
         }
+        // Beim Öffnen der App liegt der letzte Abgleich oft erst Minuten zurück. Was der Server inzwischen Neues kann, soll hier trotzdem stehen.
+        LaunchedEffect(Unit) { if (state.server.confirmed) actions.syncRuns() }
         val profile = state.server.profile
         if (profile != null) Identity(profile, actions)
+        profile?.bio?.let { BioPanel(it, actions) }
         profile?.privacy?.let { PrivacySettings(it, actions) }
         state.server.notices?.let { NoticeSettings(it, state.settings.silenced, actions) }
         TrainingSettings(state.settings, actions)
@@ -137,6 +141,35 @@ private fun Identity(profile: RemoteProfile, actions: AppActions) {
         if (saved && same) Label(tr("Der Name ist gespeichert.", "The name has been saved."))
         Button({ run({ nameError = it }) { actions.saveName(first, last).also { saved = it.isEmpty() } } }, enabled = !busy && !same) { Text(tr("Namen speichern", "Save name")) }
     }
+}
+
+/** Ein paar Worte für alle, die sie lesen dürfen. */
+@Composable
+private fun BioPanel(bio: String, actions: AppActions) = Panel {
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    var saved by remember { mutableStateOf(false) }
+    // Ändert sie sich woanders, gilt die neue.
+    var text by rememberSaveable(bio) { mutableStateOf(bio) }
+    val same = text.trim() == bio
+    Text("Bio", style = MaterialTheme.typography.titleMedium)
+    Label(tr("Ein paar Worte über dich. Wer sie lesen kann, stellst du unter „Privatsphäre“ ein.", "A few words about you. You choose who can read them under “Privacy”."))
+    OutlinedTextField(
+        text, { if (it.length <= Bio.MAX) { text = it; saved = false } }, Modifier.fillMaxWidth(), label = { Text(tr("Über dich", "About you")) }, minLines = 3,
+        supportingText = { Text("${text.length} / ${Bio.MAX}") }, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+    )
+    if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
+    if (saved && same) Label(tr("Die Bio ist gespeichert.", "The bio has been saved."))
+    Button({
+        busy = true
+        error = ""
+        scope.launch {
+            error = actions.saveBio(text)
+            saved = error.isEmpty()
+            busy = false
+        }
+    }, enabled = !busy && !same) { Text(tr("Bio speichern", "Save bio")) }
 }
 
 /** Persönliche Werte für Takt und KI-Berichte, auch ohne Server. */

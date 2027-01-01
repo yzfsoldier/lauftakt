@@ -6,6 +6,7 @@ data class Person(
     val following: Boolean = false, /** Ich habe angefragt. */ val requested: Boolean = false, val followsMe: Boolean = false,
     /** Möchte mir folgen. */ val asksMe: Boolean = false, /** Ich darf die Läufe sehen. */ val visible: Boolean = false,
     /** Wechselt mit jedem neuen Profilbild; 0 ohne oder wenn ich es nicht sehen darf. */ val picture: Long = 0,
+    /** Leer ohne oder wenn ich sie nicht lesen darf. */ val bio: String = "",
 )
 
 /** [following] enthält auch eigene, noch offene Anfragen. */

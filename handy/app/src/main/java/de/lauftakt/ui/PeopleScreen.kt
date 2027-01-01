@@ -235,6 +235,7 @@ private fun PersonScreen(id: Long, actions: AppActions, pictures: PersonPictures
             if (busy) item { Panel { Label(tr("Frage den Server …", "Asking the server …")) } }
             return@LazyColumn
         }
+        if (person.bio.isNotEmpty()) item { Text(person.bio, Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodyLarge) }
         item {
             FollowButton(person, !busy) { change ->
                 busy = true

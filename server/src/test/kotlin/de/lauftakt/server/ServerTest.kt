@@ -78,7 +78,7 @@ class ServerTest {
         assertEquals(HttpStatusCode.Forbidden, send("/api/setup", setup("falsch")).status)
         assertFalse(accounts.hasUsers())
         val done = send("/api/setup", setup())
-        assertEquals("""{"name":"jörg","admin":true,"timezone":"Europe/Berlin","firstName":"","lastName":"","picture":0,"privacy":{"runs":"me","open":false,"picture":"me"}}""", done.bodyAsText())
+        assertEquals("""{"name":"jörg","admin":true,"timezone":"Europe/Berlin","firstName":"","lastName":"","picture":0,"privacy":{"runs":"me","open":false,"picture":"me","bio":"me"},"bio":""}""", done.bodyAsText())
         assertEquals(HttpStatusCode.OK, read("/api/me", cookie(done)).status)
         assertEquals(HttpStatusCode.Conflict, send("/api/setup", setup(name = "zweiter")).status)
         assertNull(accounts.createFirstAdmin("zweiter", PASSWORD, "UTC"))
@@ -202,11 +202,27 @@ class ServerTest {
         assertTrue("Asia/Tokyo" in read("/api/me", cookie).bodyAsText())
     }
 
+    @Test fun bioIsCleanedAndLimited() = server {
+        accounts.createUser("anna", "nur zum testen", "UTC", Role.USER)
+        val anna = cookie(send("/api/login", login("anna")))
+        suspend fun save(bio: String) = send("/api/me/bio", Json.encodeToString(mapOf("bio" to bio)), anna)
+        suspend fun bio() = Json.decodeFromString<UserAnswer>(read("/api/me", anna).bodyAsText()).bio
+        assertEquals(HttpStatusCode.OK, save("  Läuft\r\ngern  \n\n\n\nim\tWald\u0000\u202e 🏃‍♀️<b> ").status)
+        assertEquals("Läuft\ngern\n\nim Wald 🏃‍♀️<b>", bio())
+        assertEquals(HttpStatusCode.UnprocessableEntity, save("x".repeat(151)).status)
+        assertEquals("Läuft\ngern\n\nim Wald 🏃‍♀️<b>", bio())
+        assertEquals(HttpStatusCode.OK, save("x".repeat(150) + "  ").status)
+        assertEquals(150, bio().length)
+        save("")
+        assertEquals("", bio())
+        assertEquals(HttpStatusCode.Unauthorized, send("/api/me/bio", """{"bio":"x"}""").status)
+    }
+
     @Test fun privacyStartsStrictAndChangesOnlyWhatIsSent() = server {
         val admin = cookie(send("/api/setup", setup()))
         accounts.createUser("anna", PASSWORD, "Europe/Berlin", Role.USER)
         val anna = cookie(send("/api/login", login("anna")))
-        fun privacy(runs: String, open: Boolean, picture: String = "me") = """"privacy":{"runs":"$runs","open":$open,"picture":"$picture"}"""
+        fun privacy(runs: String, open: Boolean, picture: String = "me") = """"privacy":{"runs":"$runs","open":$open,"picture":"$picture","bio":"me"}"""
         assertTrue(privacy("me", false) in read("/api/me", anna).bodyAsText())
         assertEquals(HttpStatusCode.Unauthorized, send("/api/me/privacy", """{"open":true}""").status)
         assertTrue(privacy("followers", false) in send("/api/me/privacy", """{"runs":"followers"}""", anna).bodyAsText())

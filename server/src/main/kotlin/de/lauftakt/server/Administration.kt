@@ -19,7 +19,7 @@ class Administration(private val db: Database, private val clock: Clock = Clock.
         query(
             """SELECT id, name, role, timezone, locked, created_at, last_seen, password_hash IS NOT NULL,
                       (SELECT COUNT(*) FROM sessions WHERE user_id = users.id AND expires_at > ?),
-                      EXISTS (SELECT 1 FROM identities WHERE user_id = users.id), email, first_name, last_name, picture_at, run_audience, open_account, picture_audience
+                      EXISTS (SELECT 1 FROM identities WHERE user_id = users.id), email, first_name, last_name, picture_at, run_audience, open_account, picture_audience, bio, bio_audience
                FROM users ORDER BY name""", clock.millis(),
         ) {
             val lastSeen = it.getLong(7).takeUnless { _ -> it.wasNull() }
@@ -150,7 +150,7 @@ class Administration(private val db: Database, private val clock: Clock = Clock.
      */
     fun enter(person: Person, timezone: String, adminGroup: String?, createUsers: Boolean): User = db.transaction {
         val found = query(
-            """SELECT u.id, u.name, u.role, u.timezone, u.locked, u.first_name, u.last_name, u.picture_at, u.run_audience, u.open_account, u.picture_audience FROM identities i JOIN users u ON u.id = i.user_id
+            """SELECT u.id, u.name, u.role, u.timezone, u.locked, u.first_name, u.last_name, u.picture_at, u.run_audience, u.open_account, u.picture_audience, u.bio, u.bio_audience FROM identities i JOIN users u ON u.id = i.user_id
                WHERE i.issuer = ? AND i.subject = ?""", person.issuer, person.subject,
         ) { Accounts.user(it) to (it.getInt(5) != 0) }.singleOrNull()
         if (found?.second == true) throw OidcException(OidcProblem.LOCKED)
@@ -200,7 +200,7 @@ class Administration(private val db: Database, private val clock: Clock = Clock.
     private fun change(admin: User, id: Long, action: Connection.(User) -> Unit) = db.transaction {
         requireAdmin(admin)
         if (id == admin.id) throw InvalidInput(tr("Das eigene Konto lässt sich hier nicht ändern.", "You cannot change your own account here."))
-        val target = query("SELECT id, name, role, timezone, first_name, last_name, picture_at, run_audience, open_account, picture_audience FROM users WHERE id = ?", id) { Accounts.user(it) }.singleOrNull()
+        val target = query("SELECT id, name, role, timezone, first_name, last_name, picture_at, run_audience, open_account, picture_audience, bio, bio_audience FROM users WHERE id = ?", id) { Accounts.user(it) }.singleOrNull()
             ?: throw InvalidInput(tr("Dieses Konto gibt es nicht mehr.", "This account no longer exists."))
         action(target)
     }

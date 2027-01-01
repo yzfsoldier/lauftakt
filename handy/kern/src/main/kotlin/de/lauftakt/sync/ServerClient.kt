@@ -66,6 +66,7 @@ data class RemoteProfile(
     val name: String, val firstName: String = "", val lastName: String = "", /** Wechselt mit jedem neuen Bild, 0 ohne. */ val picture: Long = 0,
     /** Zeitzone für das Web, das Handy hat seine eigene. Leer bei Servern vor 0.14, dort ist sie hier nicht einstellbar. */ val timezone: String = "",
     /** null bei Servern vor 0.25. */ val privacy: Privacy? = null,
+    /** Leer ohne; null bei Servern vor 0.27. */ val bio: String? = null,
 )
 
 /** Ein Lauf im Papierkorb; ab [until] ist er endgültig weg. */
@@ -156,12 +157,14 @@ open class ServerClient(private val address: String, private val token: String? 
     open fun rename(firstName: String, lastName: String): RemoteProfile =
         profile(parse(call("POST", "/api/sync/profile/name", JSONObject().put("firstName", firstName).put("lastName", lastName).toString().toByteArray())))
 
+    open fun changeBio(bio: String): RemoteProfile = profile(parse(call("POST", "/api/sync/profile/bio", JSONObject().put("bio", bio).toString().toByteArray())))
+
     open fun changeTimezone(timezone: String): RemoteProfile =
         profile(parse(call("POST", "/api/sync/profile/timezone", JSONObject().put("timezone", timezone).toString().toByteArray())))
 
     /** Ändert nur, was nicht null ist. */
-    open fun changePrivacy(runs: Audience?, open: Boolean?, picture: Audience? = null): RemoteProfile =
-        profile(parse(call("POST", "/api/sync/profile/privacy", JSONObject().putOpt("runs", runs?.key).putOpt("open", open).putOpt("picture", picture?.key).toString().toByteArray())))
+    open fun changePrivacy(runs: Audience?, open: Boolean?, picture: Audience? = null, bio: Audience? = null): RemoteProfile =
+        profile(parse(call("POST", "/api/sync/profile/privacy", JSONObject().putOpt("runs", runs?.key).putOpt("open", open).putOpt("picture", picture?.key).putOpt("bio", bio?.key).toString().toByteArray())))
 
     /** JPEG. */
     open fun picture(): ByteArray = call("GET", "/api/sync/profile/picture").bytes
@@ -176,7 +179,7 @@ open class ServerClient(private val address: String, private val token: String? 
     private fun notices(o: JSONObject): Notices? = Notice.of(o.optString("follow"))?.let { Notices(it, o.text("address"), o.text("blocked")?.let(MailBlock::of)) }
 
     private fun profile(o: JSONObject) = RemoteProfile(o.optString("name"), o.optString("firstName"), o.optString("lastName"), o.optLong("picture"), o.optString("timezone"),
-        o.optJSONObject("privacy")?.let { p -> Audience.of(p.optString("runs"))?.let { Privacy(it, p.optBoolean("open"), Audience.of(p.optString("picture"))) } })
+        o.optJSONObject("privacy")?.let { p -> Audience.of(p.optString("runs"))?.let { Privacy(it, p.optBoolean("open"), Audience.of(p.optString("picture")), Audience.of(p.optString("bio"))) } }, if (o.has("bio")) o.getString("bio") else null)
 
     open fun people(): People = read("/api/sync/people") { o ->
         fun list(name: String) = o.getJSONArray(name).let { a -> (0 until a.length()).map { person(a.getJSONObject(it)) } }
@@ -216,7 +219,7 @@ open class ServerClient(private val address: String, private val token: String? 
     }
 
     private fun person(o: JSONObject) = Person(
-        o.getLong("id"), o.getString("name"), o.getString("username"), o.optBoolean("open"), o.optBoolean("following"), o.optBoolean("requested"), o.optBoolean("followsMe"), o.optBoolean("asksMe"), o.optBoolean("visible"), o.optLong("picture"),
+        o.getLong("id"), o.getString("name"), o.getString("username"), o.optBoolean("open"), o.optBoolean("following"), o.optBoolean("requested"), o.optBoolean("followsMe"), o.optBoolean("asksMe"), o.optBoolean("visible"), o.optLong("picture"), o.optString("bio"),
     )
 
     /** Zuletzt Gelöschtes zuerst. */

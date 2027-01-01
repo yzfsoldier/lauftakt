@@ -131,6 +131,27 @@ class PeopleTest {
         assertEquals(HttpStatusCode.NotFound, ask(bert, "/people/${anna.id}/picture").status)
     }
 
+    @Test fun bioHasItsOwnAudience() = server {
+        suspend fun reads(user: User): Boolean {
+            val texts = listOf(false, true).flatMap { app -> listOf("", "/search?text=anna", "/${anna.id}", "/${anna.id}/runs/$run").map { ask(user, "/people$it", app = app).bodyAsText() } }
+            val found = people.find(user.id, anna.id)!!.bio.isNotEmpty()
+            assertEquals(found, texts.any { "Waldläuferin" in it })
+            return found
+        }
+        accounts.changeBio(anna, "Waldläuferin")
+        accounts.changePrivacy(anna, Audience.EVERYONE, true, Audience.EVERYONE)
+        people.follow(bert.id, anna.id)
+        assertFalse("Vorgabe", reads(bert))
+        accounts.changePrivacy(anna, null, null, bio = Audience.FOLLOWERS)
+        assertTrue(reads(bert))
+        assertFalse("auch Admins nicht", reads(carla))
+        accounts.changePrivacy(anna, Audience.ME, null, Audience.ME, Audience.EVERYONE)
+        assertTrue(reads(bert) && reads(carla))
+        assertEquals("nicht zu suchen", 0, people.search(bert.id, "waldl").size)
+        accounts.changePrivacy(anna, null, null, bio = Audience.ME)
+        assertFalse(reads(bert))
+    }
+
     @Test fun privatePartsStayPrivate() = server {
         accounts.changePrivacy(anna, Audience.EVERYONE, true)
         val texts = listOf("/people", "/people/search?text=än", "/people/${anna.id}", "/people/${anna.id}/runs/$run").flatMap { path -> listOf(ask(bert, path), ask(bert, path, app = true)).map { it.bodyAsText() } }

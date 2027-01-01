@@ -258,6 +258,11 @@ class Database(directory: Path) : Closeable {
                 "ALTER TABLE users ADD COLUMN follow_notice TEXT NOT NULL DEFAULT 'app' CHECK (follow_notice IN ('off', 'app', 'email', 'both'))",
                 "ALTER TABLE users ADD COLUMN language TEXT",
             ),
+            listOf(
+                // Kurzer Text im Profil und wer ihn lesen darf.
+                "ALTER TABLE users ADD COLUMN bio TEXT NOT NULL DEFAULT ''",
+                "ALTER TABLE users ADD COLUMN bio_audience TEXT NOT NULL DEFAULT 'me' CHECK (bio_audience IN ('everyone', 'followers', 'me'))",
+            ),
         )
     }
 }

@@ -306,7 +306,9 @@ object ServerSync {
 
     internal suspend fun changeTimezone(context: Context, timezone: String): String = changeProfile(context) { it.changeTimezone(timezone) }
 
-    internal suspend fun changePrivacy(context: Context, runs: Audience?, open: Boolean?, picture: Audience? = null): String = changeProfile(context) { it.changePrivacy(runs, open, picture) }
+    internal suspend fun changePrivacy(context: Context, runs: Audience?, open: Boolean?, picture: Audience? = null, bio: Audience? = null): String = changeProfile(context) { it.changePrivacy(runs, open, picture, bio) }
+
+    internal suspend fun changeBio(context: Context, bio: String): String = changeProfile(context) { it.changeBio(bio) }
 
     internal suspend fun savePicture(context: Context, picture: Uri): String {
         val image = withContext(Dispatchers.IO) { ProfilePicture.prepare(context, picture) }

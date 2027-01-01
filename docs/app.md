@@ -57,8 +57,8 @@ Notizen, filtern nach Jahr und Länge. Herunterziehen gleicht mit dem Server ab.
 
 ## Profil und Schuhe
 
-Das Profil steht oben in den „Einstellungen“: Name, Bild, Privatsphäre, Benachrichtigungen, Ziel,
-Schrittfrequenz, Zeitzone und Schuhe. Name, Bild, Privatsphäre, Benachrichtigungen und Zeitzone liegen auf dem Server.
+Das Profil steht oben in den „Einstellungen“: Name, Bild, Bio, Privatsphäre, Benachrichtigungen, Ziel,
+Schrittfrequenz, Zeitzone und Schuhe. Name, Bild, Bio, Privatsphäre, Benachrichtigungen und Zeitzone liegen auf dem Server.
 
 Der aktive Schuh zählt jeden Lauf, der nach dem Aktivieren beginnt. Kilometer von früher trägt man beim Anlegen ein. Auf der Seite eines
 Laufs lässt sich ein anderer Schuh wählen.
@@ -71,6 +71,7 @@ Im Profil stellt man ein, wer die eigenen Läufe sehen darf und wer einem folgen
 |---|---|
 | Wer kann meine Läufe sehen? | **Alle:** jeder mit einem Konto auf diesem Server. **Follower:** nur wer einem folgt. **Nur ich:** niemand sonst. |
 | Wer kann mein Profilbild sehen? | Dieselbe Auswahl, unabhängig von den Läufen. Alle anderen sehen den ersten Buchstaben des Vornamens. |
+| Wer kann meine Bio lesen? | Dieselbe Auswahl. Die Bio ist ein Text von bis zu 150 Zeichen und steht auf der Seite, die sich im Bereich „Freunde“ hinter dem Namen öffnet. |
 | Wer darf mir folgen? | **Offenes Konto:** jeder sofort. **Privates Konto:** nur nach Zustimmung. |
 
 Jedes Konto beginnt überall mit „Nur ich“ und mit „Privates Konto“. Geteilte Links funktionieren unabhängig davon.

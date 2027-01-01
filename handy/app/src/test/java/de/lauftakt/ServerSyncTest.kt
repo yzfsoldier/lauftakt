@@ -132,11 +132,12 @@ class ServerSyncTest {
         override fun share(id: Long, hideEnds: Boolean): SharedLink { ask(); assertTrue("vorher hochgeladen", id in remote); log += "teilen $id"; return SharedLink("$id", hideEnds) }
         override fun unshare(id: Long) { ask(); log += "beenden $id" }
         override fun rename(firstName: String, lastName: String): RemoteProfile { ask(); return theirProfile!!.copy(firstName = firstName.trim(), lastName = lastName).also { theirProfile = it } }
-        override fun changePrivacy(runs: Audience?, open: Boolean?, picture: Audience?): RemoteProfile {
+        override fun changePrivacy(runs: Audience?, open: Boolean?, picture: Audience?, bio: Audience?): RemoteProfile {
             ask()
             val old = theirProfile!!.privacy!!
-            return theirProfile!!.copy(privacy = Privacy(runs ?: old.runs, open ?: old.open, picture ?: old.picture)).also { theirProfile = it }
+            return theirProfile!!.copy(privacy = Privacy(runs ?: old.runs, open ?: old.open, picture ?: old.picture, bio ?: old.bio)).also { theirProfile = it }
         }
+        override fun changeBio(bio: String): RemoteProfile { ask(); return theirProfile!!.copy(bio = bio.trim()).also { theirProfile = it } }
         override fun changeTimezone(timezone: String): RemoteProfile { ask(); return theirProfile!!.copy(timezone = timezone).also { theirProfile = it } }
         override fun picture(): ByteArray { ask(); log += "bild"; return theirPicture }
         override fun savePicture(image: ByteArray): RemoteProfile { ask(); theirPicture = image; return theirProfile!!.copy(picture = theirProfile!!.picture + 1).also { theirProfile = it } }
@@ -704,6 +705,13 @@ class ServerSyncTest {
         assertEquals("", runBlocking { ServerSync.changePrivacy(context, null, true) })
         assertEquals("", runBlocking { ServerSync.changePrivacy(context, null, null, Audience.EVERYONE) })
         assertEquals(Privacy(Audience.FOLLOWERS, open = true, picture = Audience.EVERYONE), state.profile!!.privacy)
+        assertNull("Server vor 0.27", state.profile!!.bio)
+        theirProfile = theirProfile!!.copy(bio = "")
+        sync()
+        assertEquals("", state.profile!!.bio)
+        assertEquals("", runBlocking { ServerSync.changeBio(context, "Läuft gern ") })
+        assertEquals("", runBlocking { ServerSync.changePrivacy(context, null, null, bio = Audience.EVERYONE) })
+        assertEquals("Läuft gern" to Audience.EVERYONE, state.profile!!.let { it.bio to it.privacy!!.bio })
         failure = ServerException.Problem.UNREACHABLE
         assertEquals("Störung", runBlocking { ServerSync.rename(context, "X", "") })
         assertEquals("Änni", state.user)

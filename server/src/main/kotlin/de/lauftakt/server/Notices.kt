@@ -61,7 +61,7 @@ class NoticeStore(private val db: Database, private val mail: Boolean) {
     /** Null, wenn dieses Konto keine Mail zu Anfragen möchte oder bekommen kann. */
     fun mailTo(userId: Long): Recipient? = db.transaction {
         query(
-            """SELECT id, name, role, timezone, email, language, first_name, last_name, picture_at, run_audience, open_account, picture_audience FROM users
+            """SELECT id, name, role, timezone, email, language, first_name, last_name, picture_at, run_audience, open_account, picture_audience, bio, bio_audience FROM users
                WHERE id = ? AND follow_notice IN ('email', 'both') AND email IS NOT NULL AND locked = 0""", userId,
         ) { Recipient(Accounts.user(it), it.getString("email"), Language.of(it.getString("language")) ?: Lang.default) }.singleOrNull()
     }

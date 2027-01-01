@@ -32,11 +32,11 @@ internal fun PrivacySettings(privacy: Privacy, actions: AppActions) = Panel {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
 
-    fun save(runs: Audience? = null, open: Boolean? = null, picture: Audience? = null) {
+    fun save(runs: Audience? = null, open: Boolean? = null, picture: Audience? = null, bio: Audience? = null) {
         busy = true
         error = ""
         scope.launch {
-            error = actions.savePrivacy(runs, open, picture)
+            error = actions.savePrivacy(runs, open, picture, bio)
             busy = false
         }
     }
@@ -48,6 +48,7 @@ internal fun PrivacySettings(privacy: Privacy, actions: AppActions) = Panel {
         AudienceChoice(tr("Wer kann mein Profilbild sehen?", "Who can see my profile picture?"), picture, !busy) { save(picture = it) }
         Label(tr("Alle anderen sehen den ersten Buchstaben deines Vornamens.", "Everyone else sees the first letter of your first name."))
     }
+    privacy.bio?.let { bio -> AudienceChoice(tr("Wer kann meine Bio lesen?", "Who can read my bio?"), bio, !busy) { save(bio = it) } }
     Column(Modifier.selectableGroup()) {
         Text(tr("Wer darf mir folgen?", "Who can follow me?"), style = MaterialTheme.typography.bodyLarge)
         Choice(tr("Offenes Konto", "Open account"), tr("Jeder kann dir sofort folgen, auch wer schon angefragt hat", "Anyone can follow you right away, including those who have already asked"), privacy.open, !busy) { save(open = true) }

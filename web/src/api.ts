@@ -13,9 +13,9 @@ export interface Administration {
   backupAt: number | null
 }
 /** [name] ist der Benutzername zum Anmelden; Vor- und Nachname sind leer, wenn nicht angegeben. */
-export interface User { name: string; admin: boolean; timezone: string; firstName: string; lastName: string; /** Wechselt mit jedem neuen Profilbild, 0 ohne. */ picture: number; privacy: Privacy }
+export interface User { name: string; admin: boolean; timezone: string; firstName: string; lastName: string; /** Wechselt mit jedem neuen Profilbild, 0 ohne. */ picture: number; privacy: Privacy; /** Leer ohne. */ bio: string }
 export type Audience = 'everyone' | 'followers' | 'me'
-export interface Privacy { runs: Audience; /** Jeder darf folgen, sonst nur nach Zustimmung. */ open: boolean; /** Wer das Profilbild sieht. */ picture: Audience }
+export interface Privacy { runs: Audience; /** Jeder darf folgen, sonst nur nach Zustimmung. */ open: boolean; /** Wer das Profilbild sieht. */ picture: Audience; bio: Audience }
 /** So wird jemand angesprochen. */
 export const shown = (user: { name: string; firstName: string }) => user.firstName || user.name
 export interface Device { id: number; name: string; createdAt: number; lastSeen: number; current: boolean }
@@ -94,6 +94,7 @@ export interface Person {
   id: number; name: string; username: string; /** Folgen geht ohne Zustimmung. */ open: boolean; following: boolean; /** Ich habe angefragt. */ requested: boolean
   followsMe: boolean; /** Möchte mir folgen. */ asksMe: boolean; /** Ich darf die Läufe sehen. */ visible: boolean
   /** Wechselt mit jedem neuen Profilbild; 0 ohne oder wenn ich es nicht sehen darf. */ picture: number
+  /** Leer ohne oder wenn ich sie nicht lesen darf. */ bio: string
 }
 export interface People { requests: Person[]; /** Auch offene Anfragen. */ following: Person[]; followers: Person[] }
 export interface PersonRuns { person: Person; /** Null, wenn ich sie nicht sehen darf. */ runs: RunRow[] | null; timezone: string }

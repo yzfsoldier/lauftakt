@@ -40,6 +40,7 @@
       </div>
       <FollowButton person={found.person} {busy} onclick={toggle} />
     </div>
+    {#if found.person.bio}<p class="bio">{found.person.bio}</p>{/if}
     {#if found.runs?.length}
       <RunList runs={found.runs} timezone={found.timezone} href={(run) => `/friends/${id}/runs/${run.id}`} />
       {#if found.runs.some((r) => r.name.includes(' in '))}
@@ -55,5 +56,6 @@
   .back { justify-self: start; }
   .head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
   .name { flex: 1; min-width: 160px; }
+  .bio { max-width: 60ch; white-space: pre-line; overflow-wrap: anywhere; }
   h1 { overflow-wrap: anywhere; }
 </style>

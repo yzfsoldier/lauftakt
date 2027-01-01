@@ -29,15 +29,16 @@ import kotlin.math.min
 internal val PICTURE_PATHS = listOf("/api/me/picture", "/api/sync/profile/picture")
 
 /** Profil für die App; [picture] wie in [User]. */
-@Serializable data class ProfileAnswer(val name: String, val firstName: String, val lastName: String, val picture: Long, /** Für die Anzeige im Web (ab 0.14). */ val timezone: String, /** Ab 0.25. */ val privacy: PrivacyAnswer)
+@Serializable data class ProfileAnswer(val name: String, val firstName: String, val lastName: String, val picture: Long, /** Für die Anzeige im Web (ab 0.14). */ val timezone: String, /** Ab 0.25. */ val privacy: PrivacyAnswer, /** Ab 0.27. */ val bio: String)
+@Serializable data class BioRequest(val bio: String)
 
-/** [runs] und [picture] sind Schlüssel aus [Audience]. */
-@Serializable data class PrivacyAnswer(val runs: String, val open: Boolean, /** Ab 0.26. */ val picture: String)
-@Serializable data class PrivacyRequest(val runs: String? = null, val open: Boolean? = null, val picture: String? = null)
+/** [runs], [picture] und [bio] sind Schlüssel aus [Audience]. */
+@Serializable data class PrivacyAnswer(val runs: String, val open: Boolean, /** Ab 0.26. */ val picture: String, /** Ab 0.27. */ val bio: String)
+@Serializable data class PrivacyRequest(val runs: String? = null, val open: Boolean? = null, val picture: String? = null, val bio: String? = null)
 
-internal fun Privacy.answer() = PrivacyAnswer(runs.key, open, (picture ?: Audience.ME).key)
+internal fun Privacy.answer() = PrivacyAnswer(runs.key, open, (picture ?: Audience.ME).key, (bio ?: Audience.ME).key)
 
-internal fun User.profile() = ProfileAnswer(name, real.first, real.last, picture, timezone, privacy.answer())
+internal fun User.profile() = ProfileAnswer(name, real.first, real.last, picture, timezone, privacy.answer(), bio)
 
 /** Profilbilder. Sie liegen in der Datenbank und sind damit in jeder Kopie enthalten. */
 class Pictures(private val db: Database, private val clock: Clock = Clock.systemUTC()) {
@@ -109,14 +110,18 @@ internal inline fun <reified T : Any> Route.profile(path: String, accounts: Acco
         val request = call.receive<RealNameRequest>()
         call.respond(answer(withContext(Dispatchers.IO) { accounts.rename(call.session.user, RealName.of(request.firstName, request.lastName)) }))
     }
+    post("$path/bio") {
+        val request = call.receive<BioRequest>()
+        call.respond(answer(withContext(Dispatchers.IO) { accounts.changeBio(call.session.user, request.bio) }))
+    }
     post("$path/timezone") {
         val request = call.receive<TimezoneRequest>()
         call.respond(answer(withContext(Dispatchers.IO) { accounts.changeTimezone(call.session.user, request.timezone) }))
     }
     post("$path/privacy") {
         val request = call.receive<PrivacyRequest>()
-        val (runs, picture) = listOf(request.runs, request.picture).map { key -> key?.let { Audience.of(it) ?: throw InvalidInput(tr("Diese Einstellung gibt es nicht.", "There is no such setting.")) } }
-        call.respond(answer(withContext(Dispatchers.IO) { accounts.changePrivacy(call.session.user, runs, request.open, picture) }))
+        val (runs, picture, bio) = listOf(request.runs, request.picture, request.bio).map { key -> key?.let { Audience.of(it) ?: throw InvalidInput(tr("Diese Einstellung gibt es nicht.", "There is no such setting.")) } }
+        call.respond(answer(withContext(Dispatchers.IO) { accounts.changePrivacy(call.session.user, runs, request.open, picture, bio) }))
     }
     get("$path/picture") {
         val image = withContext(Dispatchers.IO) { pictures.find(call.session.user.id) } ?: throw ApiError(HttpStatusCode.NotFound, tr("Es gibt kein Profilbild.", "There is no profile picture."))

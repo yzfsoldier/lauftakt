@@ -2,6 +2,7 @@
   import { tr } from './lang'
   import { api, type User } from './api'
   import Avatar from './Avatar.svelte'
+  import Bio from './Bio.svelte'
   import Notices from './Notices.svelte'
   import { prepare } from './picture'
   import Privacy from './Privacy.svelte'
@@ -46,6 +47,7 @@
     </div>
   </section>
   <RealName {user} {load} {onchange} />
+  <Bio {user} {load} {onchange} />
   <Privacy {user} {load} {onchange} />
   <Notices {load} />
   <Training {load} />

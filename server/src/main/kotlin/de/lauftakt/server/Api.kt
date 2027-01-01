@@ -63,7 +63,7 @@ import java.time.Clock
 @Serializable data class RealNameRequest(val firstName: String, val lastName: String)
 /** [confirmation] ist das Passwort oder, wenn es keines gibt, der eigene Name. */
 @Serializable data class LeaveRequest(val confirmation: String)
-@Serializable data class UserAnswer(/** Benutzername */ val name: String, val admin: Boolean, val timezone: String, /** Leer ohne Angabe. */ val firstName: String, val lastName: String, /** Wie in [User]. */ val picture: Long, val privacy: PrivacyAnswer)
+@Serializable data class UserAnswer(/** Benutzername */ val name: String, val admin: Boolean, val timezone: String, /** Leer ohne Angabe. */ val firstName: String, val lastName: String, /** Wie in [User]. */ val picture: Long, val privacy: PrivacyAnswer, val bio: String)
 @Serializable data class DeviceAnswer(val id: Long, val name: String, val createdAt: Long, val lastSeen: Long, val current: Boolean)
 
 /** Antwort mit Fehler; die Meldung ist für den Nutzer bestimmt. */
@@ -301,7 +301,7 @@ private fun Route.account(accounts: Accounts, administration: Administration, no
     }
 }
 
-internal fun User.answer() = UserAnswer(name, role == Role.ADMIN, timezone, real.first, real.last, picture, privacy.answer())
+internal fun User.answer() = UserAnswer(name, role == Role.ADMIN, timezone, real.first, real.last, picture, privacy.answer(), bio)
 
 internal fun tooMany(): Nothing =
     throw ApiError(HttpStatusCode.TooManyRequests, tr("Zu viele Versuche. Bitte warte 15 Minuten.", "Too many attempts. Please wait 15 minutes."))
