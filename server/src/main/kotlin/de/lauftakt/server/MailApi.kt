@@ -32,14 +32,14 @@ internal class Letters(private val mailer: Mailer, private val origin: String) {
     fun invite(to: String, from: String, token: String) = mailer.send(to, Letter(
         tr("Einladung zu Lauftakt", "Invitation to Lauftakt"), hello,
         tr("$from lädt dich zu Lauftakt ein. Über diesen Link legst du dein Konto an:", "$from invites you to Lauftakt. Use this link to create your account:"),
-        tr("Konto anlegen", "Create account") to "$origin/einladung#$token",
+        tr("Konto anlegen", "Create account") to "$origin/invite#$token",
         listOf(tr("Der Link gilt einmal und 7 Tage lang.", "The link works once and for 7 days.")),
     ))
 
     fun register(to: String, token: String) = mailer.send(to, Letter(
         tr("Dein Konto bei Lauftakt", "Your Lauftakt account"), hello,
         tr("über diesen Link legst du dein Konto an:", "use this link to create your account:"),
-        tr("Konto anlegen", "Create account") to "$origin/einladung#$token",
+        tr("Konto anlegen", "Create account") to "$origin/invite#$token",
         listOf(
             tr("Der Link gilt einmal und 24 Stunden lang.", "The link works once and for 24 hours."),
             tr("Wenn du kein Konto anlegen wolltest, kannst du diese Mail ignorieren.", "If you did not want to create an account, you can ignore this email."),
@@ -56,7 +56,7 @@ internal class Letters(private val mailer: Mailer, private val origin: String) {
     fun reset(to: String, user: User, token: String) = mailer.send(to, Letter(
         tr("Passwort zurücksetzen", "Reset your password"), hello(user.shown),
         tr("über diesen Link vergibst du ein neues Passwort:", "use this link to choose a new password:"),
-        tr("Neues Passwort vergeben", "Choose a new password") to "$origin/passwort#$token",
+        tr("Neues Passwort vergeben", "Choose a new password") to "$origin/reset-password#$token",
         listOf(
             tr("Der Link gilt einmal und eine Stunde lang. Dein Benutzername ist ${user.name}.", "The link works once and for one hour. Your username is ${user.name}."),
             tr("Wenn du das nicht angefordert hast, kannst du diese Mail ignorieren. Dein Passwort bleibt dann, wie es ist.", "If you did not ask for this, you can ignore this email. Your password then stays as it is."),
@@ -66,7 +66,7 @@ internal class Letters(private val mailer: Mailer, private val origin: String) {
     fun confirm(to: String, name: String, token: String) = mailer.send(to, Letter(
         tr("E-Mail-Adresse bestätigen", "Confirm your email address"), hello(name),
         tr("bestätige mit diesem Link, dass die Adresse zu deinem Konto gehören soll:", "use this link to confirm that this address should belong to your account:"),
-        tr("Adresse bestätigen", "Confirm address") to "$origin/bestaetigen#$token",
+        tr("Adresse bestätigen", "Confirm address") to "$origin/confirm-email#$token",
         listOf(tr("Der Link gilt 24 Stunden lang. Wenn du das nicht warst, kannst du diese Mail ignorieren.", "The link works for 24 hours. If this was not you, you can ignore this email.")),
     ))
 

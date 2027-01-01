@@ -82,7 +82,7 @@ class Database(directory: Path) : Closeable {
         }
         if (version == MIGRATIONS.size) return
         if (version > 0) {
-            val copy = Backup.folder(directory).resolve("vor-umstellung-$version.db")
+            val copy = Backup.folder(directory).resolve("before-migration-$version.db")
             Backup.copy(connection, copy)
             LoggerFactory.getLogger(javaClass).info("Datenbank vor der Umstellung gesichert: {}", copy)
         }

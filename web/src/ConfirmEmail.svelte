@@ -28,5 +28,5 @@
   {#if done}<p class="done" role="status">{tr('Die Adresse gehört jetzt zu deinem Konto.', 'The address now belongs to your account.')}</p>
   {:else}<button class="main" onclick={confirm} disabled={busy}>{tr('Bestätigen', 'Confirm')}</button>{/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
-  <a href="/konto" onclick={follow}>{tr('Zum Konto', 'To your account')}</a>
+  <a href="/account" onclick={follow}>{tr('Zum Konto', 'To your account')}</a>
 </section>

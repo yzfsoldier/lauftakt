@@ -30,7 +30,7 @@
 </script>
 
 <main>
-  <a class="back" href="/konto" onclick={follow}>{tr('← Konto', '← Account')}</a>
+  <a class="back" href="/account" onclick={follow}>{tr('← Konto', '← Account')}</a>
   <h1>{tr('Profil', 'Profile')}</h1>
   <section class="panel">
     <h2>{tr('Profilbild', 'Profile picture')}</h2>

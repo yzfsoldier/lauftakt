@@ -30,15 +30,15 @@
 
   /** Gründe, mit denen der Server nach einer Anmeldung beim Anbieter zurückleitet, siehe OidcProblem. */
   const PROBLEMS: Record<string, string> = {
-    abgelehnt: tr('Die Anmeldung wurde abgebrochen.', 'The sign-in was cancelled.'),
-    abgelaufen: tr('Die Anmeldung hat zu lange gedauert oder wurde in einem anderen Browser begonnen. Bitte versuche es noch einmal.', 'The sign-in took too long or was started in another browser. Please try again.'),
-    fehlgeschlagen: tr('Die Anmeldung ist fehlgeschlagen. Den Grund findet der Admin im Log des Servers.', 'The sign-in failed. The admin will find the reason in the server log.'),
-    gesperrt: tr('Dieses Konto ist gesperrt.', 'This account is locked.'),
-    'kein-konto': tr('Für dich gibt es hier noch kein Konto. Bitte wende dich an den Admin.', 'There is no account for you here yet. Please contact the admin.'),
-    vergeben: tr('Diese Anmeldung gehört schon zu einem anderen Konto.', 'This sign-in already belongs to another account.'),
+    denied: tr('Die Anmeldung wurde abgebrochen.', 'The sign-in was cancelled.'),
+    expired: tr('Die Anmeldung hat zu lange gedauert oder wurde in einem anderen Browser begonnen. Bitte versuche es noch einmal.', 'The sign-in took too long or was started in another browser. Please try again.'),
+    failed: tr('Die Anmeldung ist fehlgeschlagen. Den Grund findet der Admin im Log des Servers.', 'The sign-in failed. The admin will find the reason in the server log.'),
+    locked: tr('Dieses Konto ist gesperrt.', 'This account is locked.'),
+    'no-account': tr('Für dich gibt es hier noch kein Konto. Bitte wende dich an den Admin.', 'There is no account for you here yet. Please contact the admin.'),
+    taken: tr('Diese Anmeldung gehört schon zu einem anderen Konto.', 'This sign-in already belongs to another account.'),
   }
-  const problem = new URLSearchParams(location.search).get('fehler')
-  let notice = $state(problem === null ? '' : (PROBLEMS[problem] ?? PROBLEMS.fehlgeschlagen))
+  const problem = new URLSearchParams(location.search).get('error')
+  let notice = $state(problem === null ? '' : (PROBLEMS[problem] ?? PROBLEMS.failed))
   if (problem !== null) history.replaceState(null, '', location.pathname)
 
   async function load() {
@@ -66,20 +66,20 @@
   }
 
   /** Seiten, auf denen man ein Konto anlegt oder wieder hineinkommt. */
-  const ENTRY = ['/einladung', '/passwort', '/passwort-vergessen', '/registrieren']
+  const ENTRY = ['/invite', '/reset-password', '/forgot-password', '/register']
   /** Ziele von Links aus Mails, die auch angemeldet gelten. */
-  const fromMail = $derived(['/bestaetigen', '/passwort'].includes(route.path))
+  const fromMail = $derived(['/confirm-email', '/reset-password'].includes(route.path))
   const leave = () => {
     user = null
     resetFilter()
   }
   const request = loader(leave)
-  const run = $derived(/^\/laeufe\/(\d+)$/.exec(route.path)?.[1])
-  const links = [['/', tr('Verlauf', 'History')], ['/statistik', tr('Statistik', 'Statistics')], ['/konto', tr('Konto', 'Account')]]
-  const current = (href: string) => (href === route.path || (href === '/' && (run || route.path === '/papierkorb')) || (href === '/konto' && ['/verwaltung', '/profil'].includes(route.path)) ? 'page' : undefined)
+  const run = $derived(/^\/runs\/(\d+)$/.exec(route.path)?.[1])
+  const links = [['/', tr('Verlauf', 'History')], ['/statistics', tr('Statistik', 'Statistics')], ['/account', tr('Konto', 'Account')]]
+  const current = (href: string) => (href === route.path || (href === '/' && (run || route.path === '/trash')) || (href === '/account' && ['/admin', '/profile'].includes(route.path)) ? 'page' : undefined)
 
   /** Geteilter Lauf, auch ohne Konto sichtbar. */
-  const shared = /^\/geteilt\/([^/]+)$/.exec(location.pathname)?.[1]
+  const shared = /^\/shared\/([^/]+)$/.exec(location.pathname)?.[1]
   if (!shared) load()
 </script>
 
@@ -100,15 +100,15 @@
   {#if notice}<p class="notice error" role="alert">{notice}</p>{/if}
   {#if run}
     {#key run}<RunPage id={run} timezone={user.timezone} load={request} />{/key}
-  {:else if route.path === '/statistik'}
+  {:else if route.path === '/statistics'}
     <Statistics load={request} />
-  {:else if route.path === '/papierkorb'}
+  {:else if route.path === '/trash'}
     <Trash timezone={user.timezone} load={request} />
-  {:else if route.path === '/konto'}
+  {:else if route.path === '/account'}
     <Account {user} version={status?.version ?? ''} oidc={status?.oidc ?? null} passwordLogin={status?.passwordLogin ?? true} mail={status?.mail ?? false} onleave={leave} load={request} />
-  {:else if route.path === '/profil'}
+  {:else if route.path === '/profile'}
     <Profile {user} load={request} onchange={(changed) => (user = changed)} />
-  {:else if route.path === '/verwaltung' && user.admin}
+  {:else if route.path === '/admin' && user.admin}
     <Admin timezone={user.timezone} version={status?.version ?? ''} oidc={status?.oidc ?? null} mail={status?.mail ?? false} load={request} />
   {:else}
     <History timezone={user.timezone} load={request} />
@@ -125,15 +125,15 @@
       </div>
     {:else if status?.setupNeeded}
       <Setup onenter={enter} />
-    {:else if status && route.path === '/bestaetigen'}
+    {:else if status && route.path === '/confirm-email'}
       <ConfirmEmail />
-    {:else if status && route.path === '/passwort'}
+    {:else if status && route.path === '/reset-password'}
       <ResetPassword onenter={enter} />
-    {:else if status?.mail && route.path === '/passwort-vergessen'}
+    {:else if status?.mail && route.path === '/forgot-password'}
       <MailRequest purpose="password" />
-    {:else if status?.registration && route.path === '/registrieren'}
+    {:else if status?.registration && route.path === '/register'}
       {#if status.mail}<MailRequest purpose="account" />{:else}<Invite open onenter={enter} />{/if}
-    {:else if status && route.path === '/einladung'}
+    {:else if status && route.path === '/invite'}
       <Invite onenter={enter} />
     {:else if status}
       <Login {status} onenter={enter} />

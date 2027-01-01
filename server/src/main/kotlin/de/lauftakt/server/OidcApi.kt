@@ -41,7 +41,7 @@ internal fun Route.oidcLogin(
     get("/oidc/callback") {
         val flow = client.take(flowCookie.get(call), call.parameters["state"])
         flowCookie.clear(call)
-        val page = if (flow?.linkSession != null) "/konto" else "/"
+        val page = if (flow?.linkSession != null) "/account" else "/"
         val problem = try {
             if (flow == null) throw OidcException(OidcProblem.EXPIRED)
             if (call.parameters["error"] == "access_denied") throw OidcException(OidcProblem.DENIED)
@@ -62,7 +62,7 @@ internal fun Route.oidcLogin(
             if (e.problem == OidcProblem.FAILED) log.warn("Anmeldung über {} fehlgeschlagen: {}", config.label, reason(e))
             e.problem
         }
-        call.respondRedirect(if (problem == null) page else "$page?fehler=${problem.code}")
+        call.respondRedirect(if (problem == null) page else "$page?error=${problem.code}")
     }
 }
 

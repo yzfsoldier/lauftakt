@@ -38,7 +38,7 @@ data class Person(val issuer: String, val subject: String, val name: String?, va
 
 /** [code] steht nach der Rückkehr in der Adresse, die Texte dazu hat die Weboberfläche. */
 enum class OidcProblem(val code: String) {
-    DENIED("abgelehnt"), EXPIRED("abgelaufen"), FAILED("fehlgeschlagen"), LOCKED("gesperrt"), NO_ACCOUNT("kein-konto"), TAKEN("vergeben")
+    DENIED("denied"), EXPIRED("expired"), FAILED("failed"), LOCKED("locked"), NO_ACCOUNT("no-account"), TAKEN("taken")
 }
 
 class OidcException(val problem: OidcProblem, cause: Throwable? = null) : Exception(problem.code, cause)

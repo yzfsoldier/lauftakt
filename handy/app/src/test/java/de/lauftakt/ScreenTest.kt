@@ -126,7 +126,7 @@ class ScreenTest {
         override suspend fun shareRun(id: Long, hideEnds: Boolean): ShareResult {
             calls += "share $hideEnds"
             if (shareError.isNotEmpty()) return ShareResult(null, shareError)
-            link = SharedLink("https://lauf.example.de/geteilt/abc", hideEnds, 1_798_811_000_000, 48)
+            link = SharedLink("https://lauf.example.de/shared/abc", hideEnds, 1_798_811_000_000, 48)
             return ShareResult(link)
         }
         override suspend fun unshareRun(id: Long): ShareResult { calls += "unshare"; link = SharedLink(hours = 48); return ShareResult(link) }
@@ -821,7 +821,7 @@ class ScreenTest {
         compose.onNodeWithText("Start und Ziel verbergen").performClick()
         compose.onNodeWithText("Nicht mehr teilen").performClick()
         compose.onNodeWithText("Link erstellen").assertIsDisplayed()
-        val sent = "send https://lauf.example.de/geteilt/abc"
+        val sent = "send https://lauf.example.de/shared/abc"
         assertEquals(listOf("share true", "share false", sent, sent, "share true", "unshare"), calls.filter { "sh" in it || "send" in it })
     }
 

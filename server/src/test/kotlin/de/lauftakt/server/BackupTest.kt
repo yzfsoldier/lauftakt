@@ -48,7 +48,7 @@ class BackupTest {
     private fun RunStore.add(user: User, csv: String) = import(user.id, folder.newFile().toPath().also { Files.writeString(it, csv) })
     private fun RunStore.ids(user: User) = list(user.id).map { it.summary.startedAtMs }
     private fun backup(db: Database) = Backup(db, data).create().fileName.toString()
-    private fun csv(user: User, id: Long): Path = data.resolve("laeufe/${user.id}/$id.csv.gz")
+    private fun csv(user: User, id: Long): Path = data.resolve("runs/${user.id}/$id.csv.gz")
 
     @Test fun oneCopyEachNightAndTheOldestLeave() = start { db, _ ->
         val clock = TestClock(Instant.parse("2026-12-01T12:00:00Z"))
@@ -62,7 +62,7 @@ class BackupTest {
         assertNotNull(backup.createIfDue())
         assertNull(backup.createIfDue())
         assertEquals(clock.millis(), Backup.last(data))
-        Files.writeString(data.resolve("sicherung/vor-umstellung-1.db"), "bleibt")
+        Files.writeString(data.resolve("backup/before-migration-1.db"), "bleibt")
         repeat(20) {
             clock.now = clock.now.plusSeconds(86_400)
             assertNotNull(backup.createIfDue())
@@ -70,9 +70,9 @@ class BackupTest {
         val daily = copies.filter { it.startsWith("lauftakt-") }
         assertEquals(Backup.KEEP, daily.size)
         assertEquals("lauftakt-2026-12-09.db" to "lauftakt-2026-12-22.db", daily.min() to daily.max())
-        assertTrue("vor-umstellung-1.db" in copies)
-        assertFalse(Files.exists(data.resolve("sicherung/neu.tmp")))
-        val file = data.resolve("sicherung/${daily.max()}")
+        assertTrue("before-migration-1.db" in copies)
+        assertFalse(Files.exists(data.resolve("backup/new.tmp")))
+        val file = data.resolve("backup/${daily.max()}")
         if (Backup.posix(file)) assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(file)))
     }
 
@@ -115,7 +115,7 @@ class BackupTest {
         assertTrue(assertThrows(ConfigException::class.java) { Database(data) }.message!!.contains("lauftakt wiederherstellen"))
         Restoration.request(data, copies.single())
         start { _, runs -> assertEquals(listOf(1_000_000L), runs.ids(anna)) }
-        assertEquals(1, copies.count { it.startsWith("vor-wiederherstellung-") })
+        assertEquals(1, copies.count { it.startsWith("before-restore-") })
     }
 
     @Test fun everyInterruptionIsContinued() {
@@ -129,7 +129,7 @@ class BackupTest {
         // Abbruch nach dem Tausch, vor finish: Der zweite Versuch darf die alte Datenbank nicht überschreiben.
         assertNotNull(Restoration.prepare(data))
         assertNotNull(Restoration.prepare(data))
-        val old = Backup.all(data).single { it.fileName.toString().startsWith("vor-") }
+        val old = Backup.all(data).single { it.fileName.toString().startsWith("before-") }
         assertEquals(2, Backup.open(old) { query("SELECT count(*) FROM users") { it.getInt(1) } }.single())
         // Abbruch mitten im Tausch: Die alte ist schon weg, die neue noch nicht da.
         Files.delete(data.resolve("lauftakt.db"))
@@ -138,7 +138,7 @@ class BackupTest {
             assertEquals(listOf(1_000_000L), runs.ids(anna))
         }
         assertEquals(2, Backup.open(old) { query("SELECT count(*) FROM users") { it.getInt(1) } }.single())
-        assertFalse(Files.exists(data.resolve("lauftakt.db.neu")))
+        assertFalse(Files.exists(data.resolve("lauftakt.db.new")))
     }
 
     @Test fun runsNeverReachAnotherAccount() {
@@ -158,7 +158,7 @@ class BackupTest {
             assertEquals(0, runs.reconcile().added)
             assertEquals(listOf(1_000_000L), runs.ids(anna))
         }
-        val aside = data.resolve("sicherung").toFile().listFiles()!!.single { it.name.startsWith("laeufe-ohne-konto-") }
+        val aside = data.resolve("backup").toFile().listFiles()!!.single { it.name.startsWith("runs-without-account-") }
         assertTrue(aside.resolve("${anna.id + 1}/2000000.csv.gz").exists())
     }
 
@@ -185,7 +185,7 @@ class BackupTest {
     @Test fun unusableCopiesAreRefused() {
         start { db, _ -> db.user("anna"); backup(db) }
         val good = copies.single()
-        val folder = data.resolve("sicherung")
+        val folder = data.resolve("backup")
         Files.writeString(folder.resolve("kaputt.db"), "keine Datenbank, aber lang genug, um eine sein zu wollen".repeat(20))
         java.sql.DriverManager.getConnection("jdbc:sqlite:${folder.resolve("neuer.db")}").use { it.update("PRAGMA user_version = 999") }
         for (name in listOf("kaputt.db", "neuer.db", "fehlt.db", "../lauftakt.db")) assertThrows(name, ConfigException::class.java) { Restoration.request(data, name) }

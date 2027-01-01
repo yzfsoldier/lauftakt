@@ -207,7 +207,7 @@ class ServerTest {
         fun confirm(text: String) = """{"confirmation":"$text"}"""
         assertTrue("einzige Admin" in send("/api/me/delete", confirm(PASSWORD), admin).bodyAsText())
         val anna = accounts.createUser("anna", PASSWORD, "Europe/Berlin", Role.USER)
-        val files = java.nio.file.Files.createDirectories(folder.root.toPath().resolve("data/laeufe/${anna.id}"))
+        val files = java.nio.file.Files.createDirectories(folder.root.toPath().resolve("data/runs/${anna.id}"))
         val cookie = cookie(send("/api/login", login("anna")))
         assertEquals(HttpStatusCode.UnprocessableEntity, send("/api/me/delete", confirm("anna"), cookie).status)
         assertEquals(HttpStatusCode.NoContent, send("/api/me/delete", confirm(PASSWORD), cookie).status)
@@ -234,7 +234,7 @@ class ServerTest {
     }
 
     @Test fun webAppAnswersUnknownPagesButNotUnknownApi() = server {
-        for (path in listOf("/", "/laeufe/5")) assertEquals("<p>Startseite</p>", get(path).bodyAsText())
+        for (path in listOf("/", "/runs/5")) assertEquals("<p>Startseite</p>", get(path).bodyAsText())
         val page = get("/")
         assertTrue(page.headers["Content-Security-Policy"]!!.contains("default-src 'self'"))
         assertEquals("no-cache", page.headers[HttpHeaders.CacheControl])

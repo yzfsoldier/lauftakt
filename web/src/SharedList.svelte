@@ -34,7 +34,7 @@
       {#each rows as row (row.run.id)}
         <li>
           <div>
-            <a href="/laeufe/{row.run.id}" onclick={follow}>{row.run.name}</a>
+            <a href="/runs/{row.run.id}" onclick={follow}>{row.run.name}</a>
             <p class="soft">{dateTime(row.run.id, timezone)} · {km(row.run.distanceM)} km</p>
             <p class="soft">{tr(`Link gilt bis ${dateTime(row.until, timezone)}`, `Link works until ${dateTime(row.until, timezone)}`)}</p>
           </div>

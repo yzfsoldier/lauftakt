@@ -16,7 +16,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 
 /**
- * Geprüfte Kopien der Datenbank unter `sicherung/`. Die Aufzeichnungen unter `laeufe/` sind nicht enthalten: Sie ändern
+ * Geprüfte Kopien der Datenbank unter `backup/`. Die Aufzeichnungen unter `runs/` sind nicht enthalten: Sie ändern
  * sich kaum und gehören mit dem ganzen Datenordner an einen anderen Ort gesichert.
  */
 class Backup(private val db: Database, private val data: Path, private val clock: Clock = Clock.systemDefaultZone()) {
@@ -32,7 +32,7 @@ class Backup(private val db: Database, private val data: Path, private val clock
     fun create(): Path {
         val folder = folder(data)
         val file = folder.resolve("$DAILY${LocalDate.now(clock)}.db")
-        val temp = folder.resolve("neu.tmp")
+        val temp = folder.resolve("new.tmp")
         try {
             db.copyTo(temp)
             check(temp)
@@ -53,7 +53,7 @@ class Backup(private val db: Database, private val data: Path, private val clock
         const val KEEP = 14
 
         fun folder(data: Path): Path {
-            val folder = data.resolve("sicherung")
+            val folder = data.resolve(DataFolder.BACKUP)
             if (Files.notExists(folder)) {
                 Files.createDirectories(folder)
                 if (posix(folder)) Files.setPosixFilePermissions(folder, PosixFilePermissions.fromString("rwx------"))
@@ -62,7 +62,7 @@ class Backup(private val db: Database, private val data: Path, private val clock
         }
 
         /** Alle Kopien, auch die vor Umstellungen, älteste zuerst. */
-        fun all(data: Path): List<Path> = data.resolve("sicherung").toFile().listFiles { file -> file.isFile && file.name.endsWith(".db") }.orEmpty()
+        fun all(data: Path): List<Path> = data.resolve(DataFolder.BACKUP).toFile().listFiles { file -> file.isFile && file.name.endsWith(".db") }.orEmpty()
             .sortedBy { it.lastModified() }.map { it.toPath() }
 
         private fun daily(data: Path) = all(data).filter { it.fileName.toString().startsWith(DAILY) }.sortedBy { it.fileName.toString() }

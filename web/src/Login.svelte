@@ -49,7 +49,7 @@
       <label>{tr('Passwort', 'Password')} <input bind:value={password} name="password" type="password" autocomplete="current-password" required /></label>
       <button class={{ main: !status.oidc }} disabled={busy}>{tr('Anmelden', 'Sign in')}</button>
     </form>
-    {#if status.mail}<a href="/passwort-vergessen" onclick={follow}>{tr('Passwort vergessen?', 'Forgot your password?')}</a>{/if}
-    {#if status.registration}<a href="/registrieren" onclick={follow}>{tr('Konto erstellen', 'Create account')}</a>{/if}
+    {#if status.mail}<a href="/forgot-password" onclick={follow}>{tr('Passwort vergessen?', 'Forgot your password?')}</a>{/if}
+    {#if status.registration}<a href="/register" onclick={follow}>{tr('Konto erstellen', 'Create account')}</a>{/if}
   {/if}
 </div>

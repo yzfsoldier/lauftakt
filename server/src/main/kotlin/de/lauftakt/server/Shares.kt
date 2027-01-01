@@ -19,7 +19,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.hypot
 
-internal const val SHARED_PAGE = "/geteilt"
+internal const val SHARED_PAGE = "/shared"
 internal const val SHARED_API = "/api/shared"
 
 /** Ein Lauf, den jeder mit dem Link sehen darf. */

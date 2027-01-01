@@ -100,7 +100,7 @@
       <p class="soft">{tr(`${user.admin ? 'Admin' : 'Nutzer'} · Server ${version}`, `${user.admin ? 'Admin' : 'User'} · Server ${version}`)}</p>
     </div>
     <div class="buttons">
-      <a class="button" href="/profil" onclick={follow}>{tr('Profil', 'Profile')}</a>
+      <a class="button" href="/profile" onclick={follow}>{tr('Profil', 'Profile')}</a>
       <button onclick={leave} disabled={busy}>{tr('Abmelden', 'Sign out')}</button>
     </div>
   </div>
@@ -110,7 +110,7 @@
         <h2>{tr('Verwaltung', 'Administration')}</h2>
         <p class="soft">{tr('Nutzer, Einladungen und Protokoll', 'Users, invitations and activity log')}</p>
       </div>
-      <a class="button" href="/verwaltung" onclick={follow}>{tr('Öffnen', 'Open')}</a>
+      <a class="button" href="/admin" onclick={follow}>{tr('Öffnen', 'Open')}</a>
     </section>
   {/if}
   <SharedList timezone={user.timezone} load={request} />

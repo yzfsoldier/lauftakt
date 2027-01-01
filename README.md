@@ -259,7 +259,7 @@ App 0.34 konnte nur hochladen. Nach dem Update bleibt es dabei, bis man dort „
   ab App 0.42 mit Server 0.12 auch in der App. Von dort kommt er mit „Wiederherstellen“ auch auf das Handy zurück, ab Server 0.6
   samt KI-Bericht. Die App braucht für den Papierkorb eine Verbindung zum Server; ohne eigenen Server löscht sie sofort endgültig. Fehlt ein Lauf nur, löscht die App deshalb nichts.
 - Liest man einen gelöschten Lauf in der App wieder ein, kommt er auch auf dem Server zurück.
-- Weicht eine Aufzeichnung ab, gilt die vollständigere; die andere bleibt 30 Tage unter `laeufe/<Nutzer>/abweichend`. Bei
+- Weicht eine Aufzeichnung ab, gilt die vollständigere; die andere bleibt 30 Tage unter `runs/<Nutzer>/conflicts`. Bei
   Bewertungen gilt die spätere Änderung.
 - Beim Einrichten legt die App eine Sicherung aller Läufe in ihrem eigenen Speicher an. Sie ersetzt keine Sicherung außerhalb des Handys.
 - Abmelden geht in der App oder im Web unter „Konto“. Ohne Benutzung endet die Anmeldung nach einem Jahr. Ein neues Passwort meldet auch die App ab.
@@ -410,7 +410,7 @@ Notizen und KI-Bericht noch den Namen des Kontos.
   den Hauptschlüssel nehmen. Über den Server weiterleiten darf man die Karten nicht, das
   [verbietet CARTO](https://carto.com/legal/basemap-terms/).
 - Suchmaschinen sollen die Seiten nicht aufnehmen.
-- Die Empfänger müssen den Server erreichen. Verlangt der Reverse Proxy selbst eine Anmeldung, muss er `/geteilt`, `/api`,
+- Die Empfänger müssen den Server erreichen. Verlangt der Reverse Proxy selbst eine Anmeldung, muss er `/shared`, `/api`,
   `/assets` und `/icon.svg` ohne sie durchlassen.
 - Nach dem Wiederherstellen einer Datenbankkopie sind alle Freigaben beendet.
 
@@ -423,10 +423,12 @@ Notizen und KI-Bericht noch den Namen des Kontos.
   löschen. In den Kopien der Datenbank bleiben gelöschte Konten, bis diese verschwinden.
 
 **Sichern und wiederherstellen** (ab Server 0.7): Jede Nacht kurz nach 3 Uhr (Zeitzone des Containers) legt der Server eine geprüfte Kopie der
-Datenbank unter `sicherung/` im Datenordner an und behält die letzten 14. Wann die letzte entstand, steht in der Verwaltung. Mit
+Datenbank unter `backup/` im Datenordner an und behält die letzten 14. Wann die letzte entstand, steht in der Verwaltung. Mit
 `lauftakt sicherung` entsteht sofort eine.
 
-- Die Kopien enthalten Konten, Bewertungen, Berichte und Einstellungen, aber **nicht die Aufzeichnungen** unter `laeufe/`. Sie helfen
+- Bis Server 0.15 hießen die Ordner `laeufe`, `sicherung` und je Nutzer `abweichend`, seitdem `runs`, `backup` und `conflicts`. Einen so alten
+  Datenordner vor dem Start umbenennen, sonst findet der Server die Aufzeichnungen nicht.
+- Die Kopien enthalten Konten, Bewertungen, Berichte und Einstellungen, aber **nicht die Aufzeichnungen** unter `runs/`. Sie helfen
   bei einer beschädigten Datenbank oder einem Versehen, nicht bei einer kaputten Festplatte. Sichere deshalb den ganzen Datenordner
   zusätzlich an einen anderen Ort, auf Unraid `/mnt/user/appdata/lauftakt`, und halte den Container dabei kurz an.
 - **Alles verloren:** Den gesicherten Ordner bei angehaltenem Container zurückkopieren (Eigentümer 1000:1000) und starten.
@@ -435,7 +437,7 @@ Datenbank unter `sicherung/` im Datenordner an und behält die letzten 14. Wann 
 
       docker run --rm -v /mnt/user/appdata/lauftakt:/data ghcr.io/yzfsoldier/lauftakt-server:latest lauftakt wiederherstellen
 
-- Die bisherige Datenbank bleibt als `vor-wiederherstellung-…` erhalten. Läufe, die erst nach der Kopie dazukamen, ergänzt der Server
+- Die bisherige Datenbank bleibt als `before-restore-…` erhalten. Läufe, die erst nach der Kopie dazukamen, ergänzt der Server
   aus ihren Dateien; Bewertungen, Berichte und Konten von danach fehlen.
 - Alle Geräte müssen sich neu anmelden. Die App zeigt dann vor dem Abgleich eine Vorschau. **Lies sie genau:** Seit der Kopie gelöschte
   Läufe können wieder da sein, seitdem aus dem Papierkorb geholte wieder darin liegen.
@@ -459,9 +461,9 @@ Datenbank unter `sicherung/` im Datenordner an und behält die letzten 14. Wann 
   eines Links.
 - `Surroundings.kt` holt Wetter und Orte nach, `Reports.kt` erstellt Berichte, `ServiceApi.kt` enthält die Adressen dazu. Beide
   Seiten der Einstellungen prüft `Training.kt` in `handy/kern`.
-- `RunStore.kt` legt die Läufe als `laeufe/<Nutzer>/<Startzeit>.csv.gz` ab. Die Kennzahlen in der Datenbank sind nur daraus
+- `RunStore.kt` legt die Läufe als `runs/<Nutzer>/<Startzeit>.csv.gz` ab. Die Kennzahlen in der Datenbank sind nur daraus
   berechnet; ändert sich die Auswertung, `RunSummary.VERSION` erhöhen, dann rechnet der Server sie beim Start neu.
-- Umstellungen der Datenbank stehen als Liste in `Database.kt`; vorher legt der Server eine Kopie unter `sicherung/` an.
+- Umstellungen der Datenbank stehen als Liste in `Database.kt`; vorher legt der Server eine Kopie unter `backup/` an.
 - `Backup.kt` legt die nächtlichen Kopien an, `Restoration.kt` spielt sie beim Start ein, `RunStore.reconcile` gleicht danach die Läufe
   mit ihren Dateien ab. `deploy/image-test.sh` spielt den Ernstfall bei jedem Bau durch.
 - Passwörter liegen als Argon2id-Hash in der Datenbank, Sitzungen nur als Prüfsumme. Ohne Benutzung enden sie nach 30 Tagen.

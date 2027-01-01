@@ -87,7 +87,7 @@ private fun restore(data: Path, name: String) {
     }
     Restoration.request(data, name)
     println(tr("$name ist geprüft und vorgemerkt. Beim nächsten Start des Containers ersetzt sie die Datenbank.", "$name has been checked and scheduled. It replaces the database the next time the container starts."))
-    println(tr("Die jetzige Datenbank bleibt unter „sicherung“ erhalten, alle Geräte müssen sich neu anmelden.", "The current database is kept in the folder “sicherung”, and all devices have to sign in again."))
+    println(tr("Die jetzige Datenbank bleibt unter „backup“ erhalten, alle Geräte müssen sich neu anmelden.", "The current database is kept in the folder “backup”, and all devices have to sign in again."))
     println(tr("Doch nicht? lauftakt wiederherstellen abbrechen", "Changed your mind? lauftakt wiederherstellen abbrechen"))
 }
 

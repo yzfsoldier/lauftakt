@@ -240,7 +240,7 @@ class RunStore(internal val db: Database, private val directory: Path, private v
         for ((userId, id) in old) purge(userId, id)
         if (old.isNotEmpty()) log.info("{} Läufe endgültig aus dem Papierkorb gelöscht", old.size)
         db.transaction { update("DELETE FROM places WHERE cell NOT IN (SELECT $CELL FROM runs WHERE $CELL IS NOT NULL)") }
-        directory.resolve("laeufe").toFile().listFiles().orEmpty().flatMap { it.resolve(OTHERS).listFiles().orEmpty().toList() }
+        directory.resolve(DataFolder.RUNS).toFile().listFiles().orEmpty().flatMap { it.resolve(DataFolder.CONFLICTS).listFiles().orEmpty().toList() }
             .filter { it.lastModified() < limit }.forEach { it.delete() }
     }
 
@@ -249,7 +249,7 @@ class RunStore(internal val db: Database, private val directory: Path, private v
     private fun deleteFiles(userId: Long, id: Long) {
         Files.deleteIfExists(csvFile(userId, id))
         Files.deleteIfExists(fitFile(userId, id))
-        folder(userId).resolve(OTHERS).toFile().listFiles { file -> file.name.startsWith("$id.") }.orEmpty().forEach { it.delete() }
+        folder(userId).resolve(DataFolder.CONFLICTS).toFile().listFiles { file -> file.name.startsWith("$id.") }.orEmpty().forEach { it.delete() }
     }
 
     /** Womit die App vergleicht, was sie noch hochladen muss. */
@@ -473,7 +473,7 @@ class RunStore(internal val db: Database, private val directory: Path, private v
             val current = readCsv(userId, id)
             if (csv == current) return
             val loser = if (better) current else csv
-            write(folder(userId).resolve(OTHERS).resolve("$id.${Accounts.digest(loser).take(12)}.csv.gz"), loser.toByteArray())
+            write(folder(userId).resolve(DataFolder.CONFLICTS).resolve("$id.${Accounts.digest(loser).take(12)}.csv.gz"), loser.toByteArray())
         }
 
         private fun parse(csv: String): RunRecord =
@@ -539,7 +539,7 @@ class RunStore(internal val db: Database, private val directory: Path, private v
 
     private fun json(record: RunRecord) = Json.encodeToString(RunSummary.serializer(), RunSummary.of(record))
 
-    private fun folder(userId: Long) = directory.resolve("laeufe").resolve("$userId")
+    private fun folder(userId: Long) = directory.resolve(DataFolder.RUNS).resolve("$userId")
     private fun csvFile(userId: Long, id: Long) = folder(userId).resolve("$id.csv.gz")
     private fun fitFile(userId: Long, id: Long) = folder(userId).resolve("$id.fit.gz")
 
@@ -572,7 +572,6 @@ class RunStore(internal val db: Database, private val directory: Path, private v
         /** So lange liegt Gelöschtes im Papierkorb. */
         val KEEP: Duration = Duration.ofDays(30)
         /** Unterordner für unterlegene Fassungen. */
-        private const val OTHERS = "abweichend"
         const val MAX_BYTES = 20_000_000
         private const val MAX_UNPACKED = 4_000_000_000L
         private const val MAX_FILES = 50_000

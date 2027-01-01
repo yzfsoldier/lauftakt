@@ -71,7 +71,7 @@ class ShareTest {
     private suspend fun HttpClient.share(user: User, body: String = "{}"): HttpResponse =
         post("/api/runs/$run/share") { header(HttpHeaders.Cookie, cookie(user)); header(HttpHeaders.Origin, URL); header(HttpHeaders.ContentType, "application/json"); setBody(body) }
     private suspend fun link(answer: HttpResponse) = Json.decodeFromString<ShareAnswer>(answer.bodyAsText()).url!!
-    private suspend fun HttpClient.open(url: String) = get(url.replace("$URL/geteilt/", "/api/shared/"))
+    private suspend fun HttpClient.open(url: String) = get(url.replace("$URL/shared/", "/api/shared/"))
 
     @Test fun linkShowsTheRunWithoutPrivateParts() = server {
         store.rate(anna.id, run, RunRating(7, Feeling.GOOD, "Beine schwer").toJson())
@@ -89,7 +89,7 @@ class ShareTest {
         assertTrue("openstreetmap" in answer.headers["Content-Security-Policy"]!! && "cartocdn" in answer.headers["Content-Security-Policy"]!!)
         // Der Schlüssel öffnet nichts anderes.
         assertEquals(HttpStatusCode.Unauthorized, get("/api/runs/$run").status)
-        assertEquals(HttpStatusCode.NotFound, open("$URL/geteilt/geraten").status)
+        assertEquals(HttpStatusCode.NotFound, open("$URL/shared/geraten").status)
     }
 
     @Test fun sharedRunsCanHaveTheirOwnMapKey() = server(sharedMapKey = "nur-teilen") {

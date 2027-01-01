@@ -107,11 +107,11 @@ class MailTest {
         assertEquals("Lauftakt <lauf@example.de>", mail.from.single().toString())
         assertEquals("Passwort zurücksetzen", mail.subject)
         assertTrue(mail.messageID, mail.messageID.matches(Regex("<[0-9.]+@example.de>")))
-        val token = mail.token("passwort")
+        val token = mail.token("reset-password")
         assertFalse(db.transaction { query("SELECT token_hash FROM mail_tokens") { it.getString(1) } }.any { token in it })
 
         fun reset(token: String, password: String = "ganz neues wort") = """{"token":"$token","password":"$password"}"""
-        assertEquals("nur der neueste Link gilt", HttpStatusCode.NotFound, send("/api/password/reset", reset(postbox.receivedMessages[0].token("passwort"))).status)
+        assertEquals("nur der neueste Link gilt", HttpStatusCode.NotFound, send("/api/password/reset", reset(postbox.receivedMessages[0].token("reset-password"))).status)
         assertEquals(HttpStatusCode.UnprocessableEntity, send("/api/password/reset", reset(token, "kurz")).status)
         val done = send("/api/password/reset", reset(token))
         assertEquals("""{"name":"anna","admin":false,"timezone":"UTC","firstName":"","lastName":"","picture":0}""", done.bodyAsText())
@@ -133,7 +133,7 @@ class MailTest {
         assertEquals("Reset your password", mail.subject)
         assertTrue("Hello anna," in mail.text())
         assertTrue("Your username is anna." in mail.text())
-        mail.token("passwort")
+        mail.token("reset-password")
     }
 
     @Test fun mailsAreDesignedAndSafe() {
@@ -207,14 +207,14 @@ class MailTest {
             assertEquals(bad, HttpStatusCode.UnprocessableEntity, send("/api/me/email", change(bad), cookie).status)
         }
         assertEquals(HttpStatusCode.NoContent, send("/api/me/email", change("Anna@example.de"), cookie).status)
-        val token = mail(1).token("bestaetigen")
+        val token = mail(1).token("confirm-email")
         assertNull("gilt erst nach der Bestätigung", accounts.email(anna))
         assertEquals(HttpStatusCode.NoContent, send("/api/email/confirm", """{"token":"$token"}""").status)
         assertEquals("anna@example.de", accounts.email(anna))
         assertEquals(HttpStatusCode.NotFound, send("/api/email/confirm", """{"token":"$token"}""").status)
 
         send("/api/me/email", change("neu@example.de"), cookie)
-        send("/api/email/confirm", """{"token":"${mail(2, "neu@example.de").token("bestaetigen")}"}""")
+        send("/api/email/confirm", """{"token":"${mail(2, "neu@example.de").token("confirm-email")}"}""")
         assertEquals("die alte Adresse erfährt davon", "Deine E-Mail-Adresse wurde geändert", mail(3, "anna@example.de").subject)
         assertEquals("schon vergeben", HttpStatusCode.UnprocessableEntity, send("/api/me/email", change("neu@example.de"), cookie(admin)).status)
         assertEquals(HttpStatusCode.NoContent, send("/api/me/email", change(""), cookie).status)
@@ -226,7 +226,7 @@ class MailTest {
         val answer = send("/api/admin/invites", """{"email":"Carla@example.de"}""", chef)
         assertNull("der Link steht nur in der Mail", Json.decodeFromString<NewInviteAnswer>(answer.bodyAsText()).url)
         assertEquals("carla@example.de", administration.invites().single().email)
-        val token = mail(1).token("einladung")
+        val token = mail(1).token("invite")
         val done = send("/api/invite/accept", """{"token":"$token","name":"carla","password":"$PASSWORD","timezone":"UTC"}""")
         assertEquals(HttpStatusCode.OK, done.status)
         assertEquals("damit bestätigt", "carla@example.de", administration.users().single { it.user.name == "carla" }.email)
@@ -252,14 +252,14 @@ class MailTest {
     @Test fun registrationConfirmsTheAddressFirst() = server(registration = true) {
         assertEquals("ohne Bestätigung geht es nicht", HttpStatusCode.NotFound, send("/api/register", """{"name":"neu","password":"$PASSWORD","timezone":"UTC"}""").status)
         assertEquals(HttpStatusCode.NoContent, send("/api/register/mail", """{"email":"Neu@example.de"}""").status)
-        val token = mail(1).token("einladung")
+        val token = mail(1).token("invite")
         assertEquals("keine Einladung eines Admins", emptyList<Invite>(), administration.invites())
         assertEquals(HttpStatusCode.OK, send("/api/invite/accept", """{"token":"$token","name":"neu","password":"$PASSWORD","timezone":"UTC"}""").status)
         val user = administration.users().single { it.user.name == "neu" }
         assertEquals("neu@example.de" to Role.USER, user.email to user.user.role)
         // Wer es mit einer bekannten Adresse versucht, sieht keinen Unterschied; der Besitzer bekommt einen Hinweis.
         assertEquals(HttpStatusCode.NoContent, send("/api/register/mail", """{"email":"neu@example.de"}""").status)
-        assertFalse("einladung#" in mail(2).text())
+        assertFalse("invite#" in mail(2).text())
     }
 
     @Test fun registrationWithoutMailIsLimited() = server(null, registration = true) {

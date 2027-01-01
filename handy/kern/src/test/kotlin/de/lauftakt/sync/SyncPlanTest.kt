@@ -92,7 +92,7 @@ class SyncPlanTest {
     }
 
     @Test fun addressesNeedHttps() {
-        for (good in listOf("lauf.example.de", " https://Lauf.example.de/ ", "https://lauf.example.de/konto?x=1")) {
+        for (good in listOf("lauf.example.de", " https://Lauf.example.de/ ", "https://lauf.example.de/account?x=1")) {
             assertEquals(good, "https://lauf.example.de", ServerClient.normalizeAddress(good))
         }
         assertEquals("https://lauf.example.de:8443", ServerClient.normalizeAddress("lauf.example.de:8443"))

@@ -99,7 +99,7 @@ internal fun Route.administration(config: Config, administration: Administration
             administration.requirePasswords(config)
             val admin = call.session.user
             val token = administration.invite(admin, email)
-            if (email == null || letters == null) return@withContext NewInviteAnswer("${config.origin}/einladung#$token")
+            if (email == null || letters == null) return@withContext NewInviteAnswer("${config.origin}/invite#$token")
             try {
                 mailing { letters.invite(email, admin.shown, token) }
             } catch (e: ApiError) {

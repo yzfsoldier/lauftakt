@@ -34,13 +34,13 @@ class Restoration private constructor(private val data: Path, private val name: 
     companion object {
         private val log = LoggerFactory.getLogger(Restoration::class.java)
         private val STAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmmss").withZone(ZoneOffset.UTC)
-        private fun marker(data: Path) = data.resolve("wiederherstellen.txt")
+        private fun marker(data: Path) = data.resolve("restore.txt")
 
         /** Prüft die Kopie [name] und merkt sie für den nächsten Start vor. */
         fun request(data: Path, name: String) {
             val file = Backup.all(data).find { it.fileName.toString() == name } ?: throw ConfigException(tr("Eine Kopie mit dem Namen „$name“ gibt es nicht.", "There is no copy named “$name”."))
             try { Backup.check(file) } catch (e: IOException) { throw ConfigException(e.message.orEmpty()) }
-            val temp = data.resolve("wiederherstellen.tmp")
+            val temp = data.resolve("restore.tmp")
             Files.writeString(temp, name)
             Files.move(temp, marker(data), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
         }
@@ -55,10 +55,10 @@ class Restoration private constructor(private val data: Path, private val name: 
             val current = data.resolve("lauftakt.db")
             // Bleibt nach einem Abbruch gleich, daran ist der schon erledigte Tausch zu erkennen.
             val stamp = STAMP.format(Instant.ofEpochMilli(Files.getLastModifiedTime(marker).toMillis()))
-            val old = Backup.folder(data).resolve("vor-wiederherstellung-$stamp.db")
+            val old = Backup.folder(data).resolve("before-restore-$stamp.db")
             if (Files.exists(old) && Files.exists(current)) return Restoration(data, name)
 
-            val next = data.resolve("lauftakt.db.neu")
+            val next = data.resolve("lauftakt.db.new")
             val source = Backup.all(data).find { it.fileName.toString() == name }
             val users = try {
                 Backup.open(source ?: throw IOException(tr("Die Kopie $name fehlt.", "The copy $name is missing."))) {
@@ -89,10 +89,10 @@ class Restoration private constructor(private val data: Path, private val name: 
             } catch (e: IOException) {
                 emptyMap()
             }
-            for (folder in data.resolve("laeufe").toFile().listFiles().orEmpty()) {
+            for (folder in data.resolve(DataFolder.RUNS).toFile().listFiles().orEmpty()) {
                 val id = folder.name.toLongOrNull() ?: continue
                 if (id in users && (id !in now || now[id] == users[id])) continue
-                val target = Files.createDirectories(Backup.folder(data).resolve("laeufe-ohne-konto-$stamp")).resolve(folder.name)
+                val target = Files.createDirectories(Backup.folder(data).resolve("runs-without-account-$stamp")).resolve(folder.name)
                 Files.move(folder.toPath(), target)
                 log.warn("Läufe eines Kontos, das die Kopie nicht kennt, liegen jetzt unter {}", target)
             }

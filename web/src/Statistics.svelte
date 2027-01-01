@@ -104,7 +104,7 @@
           {#each stats.records as record (record.kind + record.meters)}
             <li>
               {#if record.runId === null}<div>{@render row(record)}</div>
-              {:else}<a href="/laeufe/{record.runId}" onclick={follow}>{@render row(record)}</a>{/if}
+              {:else}<a href="/runs/{record.runId}" onclick={follow}>{@render row(record)}</a>{/if}
             </li>
           {/each}
         </ul>

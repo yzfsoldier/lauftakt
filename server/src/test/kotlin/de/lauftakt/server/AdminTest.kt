@@ -157,9 +157,9 @@ class AdminTest {
         import(bert)
         assertTrue(overview(chef).users.single { it.name == "bert" }.bytes > 0)
         assertEquals(HttpStatusCode.NoContent, send("/api/admin/users/${bert.id}", null, chef, HttpMethod.Delete).status)
-        assertFalse(Files.exists(data.resolve("laeufe/${bert.id}")))
+        assertFalse(Files.exists(data.resolve("runs/${bert.id}")))
         assertThrows(InvalidInput::class.java) { import(bert) }
-        assertFalse(Files.exists(data.resolve("laeufe/${bert.id}")))
+        assertFalse(Files.exists(data.resolve("runs/${bert.id}")))
         val next = accounts.createUser("bert", PASSWORD, "UTC", Role.USER)
         assertTrue("Nummern kommen nie wieder vor", next.id > bert.id)
         assertEquals(emptyList<StoredRun>(), store.list(next.id))
@@ -167,7 +167,7 @@ class AdminTest {
 
     @Test fun inviteWorksOnceAndExpires() = server {
         val chef = cookie(admin)
-        suspend fun invite() = Json.decodeFromString<NewInviteAnswer>(send("/api/admin/invites", "{}", chef).bodyAsText()).url!!.also { assertTrue(it.startsWith("$URL/einladung#")) }.substringAfter('#')
+        suspend fun invite() = Json.decodeFromString<NewInviteAnswer>(send("/api/admin/invites", "{}", chef).bodyAsText()).url!!.also { assertTrue(it.startsWith("$URL/invite#")) }.substringAfter('#')
         fun accept(token: String, name: String = "carla") = """{"token":"$token","name":"$name","password":"$PASSWORD","timezone":"UTC"}"""
         val token = invite()
         assertEquals(HttpStatusCode.NoContent, send("/api/invite", """{"token":"$token"}""").status)
@@ -256,15 +256,15 @@ class AdminTest {
 
     @Test fun lockedAndUnknownPeopleStayOut() {
         server(provider.config) {
-            assertEquals("das erste Konto braucht den Einrichtungscode", "/?fehler=kein-konto" to null, enter())
+            assertEquals("das erste Konto braucht den Einrichtungscode", "/?error=no-account" to null, enter())
             admin
             enter()
             administration.setLocked(admin, administration.users().single { it.user.name == "jimi" }.user.id, true)
-            assertEquals("/?fehler=gesperrt" to null, enter())
+            assertEquals("/?error=locked" to null, enter())
         }
         server(provider.config.copy(createUsers = false)) {
             provider.subject = "neu"
-            assertEquals("/?fehler=kein-konto" to null, enter())
+            assertEquals("/?error=no-account" to null, enter())
         }
         server {
             assertEquals(HttpStatusCode.NotFound, send("/api/oidc/login", """{"timezone":"UTC"}""").status)
@@ -295,7 +295,7 @@ class AdminTest {
 
     @Test fun forgedAnswersAreRejected() = server(provider.config) {
         admin
-        val failed = "/?fehler=fehlgeschlagen" to null
+        val failed = "/?error=failed" to null
         val good = provider.signingKey
         for ((name, tamper) in mapOf<String, (com.nimbusds.jwt.JWTClaimsSet.Builder) -> Unit>(
             "Nonce" to { it.claim("nonce", "andere") }, "Empfänger" to { it.audience("andere-app") }, "Anbieter" to { it.issuer("https://boese.example/") },
@@ -321,16 +321,16 @@ class AdminTest {
         assertTrue(begun.headers[HttpHeaders.SetCookie]!!.contains("HttpOnly"))
         val code = provider.authorize(request)
         suspend fun back(state: String?, cookie: String?) = read("/api/oidc/callback?code=$code&state=$state", cookie).headers[HttpHeaders.Location]
-        assertEquals("/?fehler=abgelaufen", back(request["state"], null))
-        assertEquals("/?fehler=abgelaufen", back("falsch", own))
-        assertEquals("nach einem Fehlversuch verbraucht", "/?fehler=abgelaufen", back(request["state"], own))
+        assertEquals("/?error=expired", back(request["state"], null))
+        assertEquals("/?error=expired", back("falsch", own))
+        assertEquals("nach einem Fehlversuch verbraucht", "/?error=expired", back(request["state"], own))
 
         val slow = send("/api/oidc/login", """{"timezone":"UTC"}""")
         clock.now += Duration.ofMinutes(11)
-        assertEquals("/?fehler=abgelaufen" to null, enter(slow))
+        assertEquals("/?error=expired" to null, enter(slow))
         val declined = send("/api/oidc/login", """{"timezone":"UTC"}""")
         val state = FakeProvider.parameters(Json.decodeFromString<RedirectAnswer>(declined.bodyAsText()).url.substringAfter('?'))["state"]
-        assertEquals("/?fehler=abgelehnt", read("/api/oidc/callback?error=access_denied&state=$state", cookies(declined).single()).headers[HttpHeaders.Location])
+        assertEquals("/?error=denied", read("/api/oidc/callback?error=access_denied&state=$state", cookies(declined).single()).headers[HttpHeaders.Location])
         assertEquals(1, administration.users().size)
     }
 
@@ -340,14 +340,14 @@ class AdminTest {
         assertEquals(HttpStatusCode.Unauthorized, send("/api/me/oidc", password(PASSWORD)).status)
         assertEquals(HttpStatusCode.UnprocessableEntity, send("/api/me/oidc", password("falschfalsch"), chef).status)
         // Der Rückweg gilt nur in derselben Sitzung.
-        assertEquals("/konto?fehler=abgelaufen", enter(send("/api/me/oidc", password(PASSWORD), chef)).first)
+        assertEquals("/account?error=expired", enter(send("/api/me/oidc", password(PASSWORD), chef)).first)
         assertFalse(administration.isLinked(admin))
-        assertEquals("/konto", enter(send("/api/me/oidc", password(PASSWORD), chef), chef).first)
+        assertEquals("/account", enter(send("/api/me/oidc", password(PASSWORD), chef), chef).first)
         assertTrue(administration.isLinked(admin))
         assertTrue(read("/api/me", enter().second).bodyAsText().contains("\"name\":\"chef\""))
 
         val anna = cookie(accounts.createUser("anna", PASSWORD, "UTC", Role.USER))
-        assertEquals("schon mit einem anderen Konto verknüpft", "/konto?fehler=vergeben", enter(send("/api/me/oidc", password(PASSWORD), anna), anna).first)
+        assertEquals("schon mit einem anderen Konto verknüpft", "/account?error=taken", enter(send("/api/me/oidc", password(PASSWORD), anna), anna).first)
         assertEquals(HttpStatusCode.UnprocessableEntity, send("/api/me/oidc/remove", password("falschfalsch"), chef).status)
         assertEquals(HttpStatusCode.NoContent, send("/api/me/oidc/remove", password(PASSWORD), chef).status)
         assertFalse(administration.isLinked(admin))

@@ -96,7 +96,7 @@
 </script>
 
 <main>
-  <a class="back" href="/konto" onclick={follow}>{tr('← Konto', '← Account')}</a>
+  <a class="back" href="/account" onclick={follow}>{tr('← Konto', '← Account')}</a>
   <div>
     <h1>{tr('Verwaltung', 'Administration')}</h1>
     <p class="soft">{tr(`Server ${version}${data ? ` · ${bytes(data.freeBytes)} frei` : ''}`, `Server ${version}${data ? ` · ${bytes(data.freeBytes)} free` : ''}`)}</p>

@@ -60,7 +60,7 @@ class RunTest {
         store.import(user.id, folder.newFile().toPath().also { Files.write(it, bytes) })
 
     private fun ids(user: User = anna) = store.list(user.id).map { it.summary.startedAtMs }
-    private fun files() = data.resolve("laeufe/${anna.id}").toFile().list()!!.sorted()
+    private fun files() = data.resolve("runs/${anna.id}").toFile().list()!!.sorted()
 
     /** Aufzeichnung der App zum Lauf aus [FitSamples], 3 s später begonnen und ohne Puls, Höhe und Strecke. */
     private val own = (sequenceOf(RunSamples.HEADER) + RunSamples.run(1791, FitSamples.START_MS + 3000) { 3.0 }).joinToString("\n")
@@ -156,7 +156,7 @@ class RunTest {
             assertTrue(Accounts(it).hasUsers())
             assertEquals(emptyList<StoredRun>(), RunStore(it, old).list(1))
         }
-        assertTrue(Files.exists(old.resolve("sicherung/vor-umstellung-1.db")))
+        assertTrue(Files.exists(old.resolve("backup/before-migration-1.db")))
     }
 
     @Test fun exportComesBackComplete() {
@@ -173,7 +173,7 @@ class RunTest {
         assertEquals(ids(), ids(bert))
         for (id in ids()) assertEquals(String(store.csv(anna.id, id)!!), String(store.csv(bert.id, id)!!))
         assertEquals(rating, store.find(bert.id, 1_000_000)!!.rating)
-        Files.delete(data.resolve("laeufe/${anna.id}/1000000.csv.gz"))
+        Files.delete(data.resolve("runs/${anna.id}/1000000.csv.gz"))
         val names = java.util.zip.ZipInputStream(export(anna).inputStream()).use { zip -> generateSequence { zip.nextEntry?.name }.toList() }
         assertTrue("FEHLENDE_LAEUFE.txt" in names)
     }

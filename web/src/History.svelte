@@ -119,7 +119,7 @@
       <ul>
         {#each list as run (run.id)}
           <li>
-            <a href="/laeufe/{run.id}" onclick={follow}>
+            <a href="/runs/{run.id}" onclick={follow}>
               <span class="name"><b>{run.name}</b> <span class="soft info">
                 {dateTime(run.id, timezone)}{run.symbol ? ` · ${run.symbol}` : ''}
                 {#if run.weather}<span class="weather"><WeatherIcon weather={run.weather} size={20} /> {Math.round(run.weather.temperature)} °C</span>{/if}
@@ -142,7 +142,7 @@
   {#if shown.some((r) => r.name.includes(' in '))}
     <p class="soft">{tr('Ortsnamen: ©', 'Place names: ©')} <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">{tr('OpenStreetMap-Mitwirkende', 'OpenStreetMap contributors')}</a></p>
   {/if}
-  {#if runs}<a class="trash" href="/papierkorb" onclick={follow}>{tr('Papierkorb', 'Trash')}</a>{/if}
+  {#if runs}<a class="trash" href="/trash" onclick={follow}>{tr('Papierkorb', 'Trash')}</a>{/if}
 </main>
 
 <style>
