@@ -198,7 +198,7 @@ Jede Etappe endet mit etwas, das du ausprobieren kannst.
 6. **Dienste auf dem Server.** Wetter, Orte und KI-Berichte, Bewertungen und Bearbeiten im Web.
    *Fertig, wenn* ein im Web gestarteter Bericht auch in der App erscheint.
 7. **Feinschliff.** Suche und Filter im Verlauf, Export und Zeitzone im Web, eigenes Konto löschen, nächtliche Kopie der Datenbank und Wiederherstellung.
-   *Gebaut* am 31.12.2026 (Server 0.7), Sicherung und Wiederherstellung sind einmal echt durchgespielt, Anleitung im README.
+   *Gebaut* am 31.12.2026 (Server 0.7), Sicherung und Wiederherstellung sind einmal echt durchgespielt, Anleitung in [server.md](server.md).
 
 Der Kern kommt zuerst, weil alles darauf aufbaut. Das Web kommt vor dem Abgleich, weil sich mit importierten
 Läufen die Auswertung prüfen lässt, bevor die App Daten anfasst.
