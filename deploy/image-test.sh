@@ -49,10 +49,12 @@ expect "Vorschaubild" "$(curl -s -o "$dir/antwort" -w '%{http_code} %{content_ty
 # Ein Bild am Lauf bleibt über den Neustart erhalten. Das Vorschaubild von eben dient als JPEG.
 cp "$dir/antwort" "$dir/bild.jpg"
 expect "Bild am Lauf" "$(curl -s -o "$dir/antwort" -w '%{http_code}' -b "$dir/cookies" -H "Origin: $url" --data-binary "@$dir/bild.jpg" "$url/api/runs/1798700000000/photos")" 200
-photo=$(tr -d '[]"' < "$dir/antwort")
+photo=$(sed 's/.*"id":"\([^"]*\)".*/\1/' "$dir/antwort")
+expect "Bildbeschreibung" "$(send "runs/1798700000000/photos/$photo/caption" '{"caption":"Am Kanal"}')" 200
 docker restart "$name" >/dev/null
 healthy
 curl -sf -b "$dir/cookies" "$url/api/runs/1798700000000/photos/$photo" | cmp - "$dir/bild.jpg" || fail "Das Bild am Lauf fehlt nach dem Neustart."
+curl -sf -b "$dir/cookies" "$url/api/runs/1798700000000" | grep -q '"caption":"Am Kanal"' || fail "Die Bildbeschreibung fehlt nach dem Neustart."
 expect "Anmeldung nach Neustart" "$(send login "{\"name\":\"test\",\"password\":\"$password\"}")" 200
 new=$(docker exec "$name" lauftakt passwort test | sed -n 's/^Neues Passwort: //p')
 expect "altes Passwort" "$(send login "{\"name\":\"test\",\"password\":\"$password\"}")" 401
