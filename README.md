@@ -116,6 +116,8 @@ suchen und erscheint auch in geteilten Läufen und ihrer Vorschau.
 Für Urkunden, Siegerfotos oder Landmarken: auf der Seite eines Laufs unter „Bilder“ → „Bilder hinzufügen“, in der App und im Web. Bis zu
 20 je Lauf. Ein Tippen zeigt sie groß; in der App vergrößern zwei Finger oder doppeltes Tippen.
 
+- **Beschreibung** (ab App 0.48 und Server 0.21): Bild groß ansehen → „Beschreiben“, bis zu 200 Zeichen. Sie steht unter dem Bild, wird
+  abgeglichen (die spätere Änderung gilt), ist Teil der Datensicherung (`captions.json`) und in geteilten Läufen zu lesen.
 - App und Browser verkleinern auf höchstens 2048 Pixel je Seite und speichern neu als JPEG. Angaben wie der Aufnahmeort fallen dabei weg,
   das Original bleibt unverändert in der Galerie.
 - Bilder werden abgeglichen, auch über das Mobilfunknetz. Ein gelöschtes verschwindet auf beiden Seiten. Mit dem Lauf landen sie im Papierkorb
@@ -166,6 +168,11 @@ exportieren und die ZIP- oder FIT-Datei in der App unter „Einstellungen“ →
 Distanz, Laufzeit, Tempo, Tempotreue, Puls und Anstieg je Woche, Monat, Jahr oder insgesamt,
 dazu Rekorde. Aufzeichnungen unter 200 m zählen nicht.
 
+- **Serie** (ab App 0.48 und Server 0.21): So viele Wochen in Folge gab es mindestens einen Lauf, dazu die letzten zwölf Wochen und die längste
+  Serie. Es zählen Kalenderwochen von Montag bis Sonntag. Fehlt diese Woche noch ein Lauf, bleibt die Serie bis Sonntag bestehen.
+- **Neue Rekorde** (ab App 0.48 und Server 0.21) stehen mit Pokal auf der Seite des Laufs, der sie aufgestellt hat: Bestzeiten, längster
+  Lauf, Höhenmeter und Tempotreue, jeweils mit dem Wert davor. Sie bleiben dort auch stehen, wenn ein späterer Lauf besser war. Der erste
+  Lauf und die erste Zeit über eine Strecke zählen nicht, denn sie überbieten nichts. In geteilten Läufen erscheinen sie nicht.
 - Tempo ist Gesamtzeit durch Gesamtdistanz; Tempotreue und Puls sind nach Laufzeit gewichtet.
 - Bestzeiten (1, 5, 10 km, Halbmarathon, Marathon) sind der schnellste Abschnitt irgendwo in
   einem Lauf. Pausen darin zählen mit.

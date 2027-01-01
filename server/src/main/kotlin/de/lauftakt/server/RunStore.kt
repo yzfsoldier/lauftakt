@@ -195,8 +195,10 @@ class RunStore(internal val db: Database, private val directory: Path, private v
                 zip.closeEntry()
             }
             val names = mutableSetOf<String>()
+            val listed = mutableSetOf<Long>()
             for (run in list(userId)) {
                 val id = run.summary.startedAtMs
+                listed += id
                 // Bei der Umstellung auf Winterzeit gibt es eine Stunde zweimal.
                 val name = exportName(id, zone).let { if (names.add(it)) it else it.replace(".csv", "_$id.csv") }
                 try {
@@ -209,6 +211,8 @@ class RunStore(internal val db: Database, private val directory: Path, private v
                 // Nach seinem Lauf, denn zu unbekannten Läufen nimmt der Import keine Bilder an.
                 for (photo in photoFolder(userId).of(id)) photoFolder(userId).read(photo)?.let { add(photo.fileName, it) }
             }
+            val captions = photoFolder(userId).captions().filterKeys { it.run in listed }
+            if (captions.isNotEmpty()) add(Photo.CAPTIONS, PhotoFolder.captionsJson(captions).toByteArray())
             val titles = list(userId).filter { it.title.at > 0 }.associate { "${it.summary.startedAtMs}" to it.title }
             if (titles.isNotEmpty()) add(RunName.FILE, SharedSetting.toJson(titles).toByteArray())
             shoes.box(userId).takeIf { it.entries.isNotEmpty() }?.let { add(ShoeBox.FILE, it.toJson().toByteArray()) }
@@ -267,6 +271,26 @@ class RunStore(internal val db: Database, private val directory: Path, private v
 
     /** Kennungen der Bilder eines Laufs, das älteste zuerst. */
     fun photos(userId: Long, id: Long): List<String> = photoFolder(userId).of(id).map { it.id }
+
+    /** Dasselbe mit Beschreibungen. */
+    fun photoAnswers(userId: Long, id: Long): List<PhotoAnswer> = photoFolder(userId).let { folder ->
+        val captions = folder.captions()
+        folder.of(id).map { PhotoAnswer(it.id, captions[it]?.value.orEmpty()) }
+    }
+
+    /** Beschreibungen nach Dateinamen, für den Abgleich. */
+    fun captions(userId: Long): Map<String, SharedSetting> = photoFolder(userId).captions().mapKeys { it.key.fileName }
+
+    /** False, wenn dieser Nutzer das Bild nicht hat. */
+    fun describePhoto(userId: Long, photo: Photo, caption: String): Boolean = locked(userId) {
+        if (Photo.cleanCaption(caption) == null) throw InvalidInput(Photo.longCaption())
+        has(userId, photo.run) && photoFolder(userId).describe(photo, caption, clock.millis())
+    }
+
+    /** Eine vorgehende Uhr soll nicht dauerhaft gewinnen. */
+    fun mergeCaptions(userId: Long, captions: Map<String, SharedSetting>) {
+        locked(userId) { photoFolder(userId).mergeCaptions(captions.mapValues { it.value.copy(at = minOf(it.value.at, clock.millis())) }) }
+    }
 
     /** Dateinamen aller Bilder und aller gelöschten, für den Abgleich. */
     fun photoStates(userId: Long): Pair<List<String>, List<String>> = photoFolder(userId).let { it.all().map(Photo::fileName) to it.deleted().map(Photo::fileName) }
@@ -412,6 +436,7 @@ class RunStore(internal val db: Database, private val directory: Path, private v
         private val trash = trash(userId).associateByTo(mutableMapOf()) { it.summary.startedAtMs }
         private val ratings = mutableMapOf<Long, RunRating>()
         private var titles = emptyMap<String, SharedSetting>()
+        private var captions = emptyMap<String, SharedSetting>()
         private var result = ImportResult()
 
         fun addAll(zip: ZipInputStream) {
@@ -424,6 +449,10 @@ class RunStore(internal val db: Database, private val directory: Path, private v
                     if (++files > MAX_FILES || bytes > MAX_UNPACKED) throw InvalidInput(tr("Das ZIP enthält zu viele oder zu große Dateien.", "The ZIP contains too many files or files that are too large."))
                     if (entry.name == ShoeBox.FILE) {
                         SharedSetting.parse(zip.readNBytes(MAX_SHOES).decodeToString())?.let { shoes.merge(userId, it) }
+                        continue
+                    }
+                    if (entry.name == Photo.CAPTIONS) {
+                        SharedSetting.parse(zip.readNBytes(MAX_NAMES).decodeToString())?.let { captions = it }
                         continue
                     }
                     if (entry.name == RunName.FILE) {
@@ -535,6 +564,7 @@ class RunStore(internal val db: Database, private val directory: Path, private v
         }
 
         fun finish(): ImportResult {
+            if (captions.isNotEmpty()) mergeCaptions(userId, captions)
             // Eine schon vorhandene Bewertung hat Vorrang, wie in der App.
             val added = db.transaction {
                 for ((id, title) in titles) {

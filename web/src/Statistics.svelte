@@ -4,6 +4,7 @@
   import DistanceBars from './DistanceBars.svelte'
   import { day, duration, km, pace } from './format'
   import Metric from './Metric.svelte'
+  import { recordName, recordValue } from './records'
   import { follow } from './router.svelte'
   import type { Load } from './session'
 
@@ -13,6 +14,7 @@
   let offset = $state(0)
   let stats = $state.raw<Stats>()
   let error = $state('')
+  const streak = $derived(stats?.streak)
 
   $effect(() => {
     const query = `/stats?period=${period}&offset=${offset}`
@@ -24,40 +26,28 @@
     }, (text) => current && (error = text))
     return () => (current = false)
   })
-
-  function name(record: RunningRecord) {
-    switch (record.kind) {
-      case 'longest_run': return tr('Längster Lauf', 'Longest run')
-      case 'best_week': return tr('Stärkste Woche', 'Best week')
-      case 'week_streak': return tr('Wochen in Folge gelaufen', 'Weeks in a row with a run')
-      case 'most_ascent': return tr('Meiste Höhenmeter', 'Most ascent')
-      case 'best_on_target': return tr('Beste Tempotreue (ab 3 km)', 'Best pace accuracy (from 3 km)')
-    }
-    switch (record.meters) {
-      case 1000: return tr('Schnellster Kilometer', 'Fastest kilometre')
-      case 21098: return tr('Schnellster Halbmarathon', 'Fastest half marathon')
-      case 42195: return tr('Schnellster Marathon', 'Fastest marathon')
-      default: return tr(`Schnellste ${(record.meters ?? 0) / 1000} km`, `Fastest ${(record.meters ?? 0) / 1000} km`)
-    }
-  }
-  function value(record: RunningRecord) {
-    switch (record.kind) {
-      case 'best_time': return duration(record.value * 1000)
-      case 'longest_run': case 'best_week': return `${km(record.value)} km`
-      case 'most_ascent': return `${record.value} m`
-      case 'best_on_target': return `${record.value} %`
-      default: return String(record.value)
-    }
-  }
 </script>
 
 {#snippet row(record: RunningRecord)}
-  <span><span>{name(record)}</span> <span class="soft">{record.runId === null ? tr('ab ', 'from ') : ''}{day(record.date)}</span></span>
-  <b>{value(record)}</b>
+  <span><span>{recordName(record)}</span> <span class="soft">{record.runId === null ? tr('ab ', 'from ') : ''}{day(record.date)}</span></span>
+  <b>{recordValue(record.kind, record.value)}</b>
 {/snippet}
 
 <main>
   <h1>{tr('Statistik', 'Statistics')}</h1>
+  <!-- Hängt nicht vom gewählten Zeitraum ab und steht deshalb darüber. -->
+  {#if streak && stats?.records.length}
+    <section class="panel streak">
+      <p class="total"><b>{streak.weeks}</b> {streak.unit}</p>
+      <div>
+        <div class="weeks" role="img" aria-label={tr(`In ${streak.recent.filter(Boolean).length} der letzten ${streak.recent.length} Wochen gelaufen`, `Ran in ${streak.recent.filter(Boolean).length} of the last ${streak.recent.length} weeks`)}>
+          {#each streak.recent as ran, i (i)}<i class={{ ran, open: !ran && i === streak.recent.length - 1 }}></i>{/each}
+        </div>
+        <p class="soft">{streak.hint}</p>
+        <p class="soft">{streak.record}</p>
+      </div>
+    </section>
+  {/if}
   <div class="periods" role="group" aria-label={tr('Zeitraum', 'Period')}>
     {#each Object.entries(PERIODS) as [key, label] (key)}
       <button aria-pressed={key === period} onclick={() => { period = key as keyof typeof PERIODS; offset = 0 }}>{label}</button>
@@ -114,6 +104,11 @@
 </main>
 
 <style>
+  .streak { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); align-items: center; }
+  .weeks { display: flex; gap: 6px; margin-bottom: 12px; }
+  .weeks i { flex: 1; height: 12px; border-radius: 6px; background: var(--field); }
+  .weeks .ran { background: var(--accent); }
+  .weeks .open { background: none; border: 2px solid var(--accent); }
   .periods { display: flex; gap: 8px; flex-wrap: wrap; }
   .span { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
   .span h2 { flex: 1; text-align: center; }

@@ -73,9 +73,9 @@ class PhotoTest {
     @Test fun runsHavePictures() = server {
         for (user in listOf(anna, bert)) import(user, RunSamples.file(900, NOW).toByteArray())
         val red = jpeg(0xff0000)
-        assertEquals(1, Json.decodeFromString<List<String>>(upload(anna, NOW, red).bodyAsText()).size)
-        val (first, second) = Json.decodeFromString<List<String>>(upload(anna, NOW, jpeg(0x00ff00)).bodyAsText())
-        assertTrue("\"photos\":[\"$first\",\"$second\"]" in read(anna, "/runs/$NOW"))
+        assertEquals(1, Json.decodeFromString<List<PhotoAnswer>>(upload(anna, NOW, red).bodyAsText()).size)
+        val (first, second) = Json.decodeFromString<List<PhotoAnswer>>(upload(anna, NOW, jpeg(0x00ff00)).bodyAsText()).map { it.id }
+        assertTrue("\"photos\":[{\"id\":\"$first\",\"caption\":\"\"},{\"id\":\"$second\"" in read(anna, "/runs/$NOW"))
         val answer = load(anna, "/runs/$NOW/photos/$first")
         assertEquals("image/jpeg", answer.headers[HttpHeaders.ContentType])
         assertArrayEquals(red, answer.readRawBytes())
@@ -89,6 +89,28 @@ class PhotoTest {
         assertEquals(HttpStatusCode.OK, remove(anna, NOW, first))
         assertEquals(HttpStatusCode.NotFound, load(anna, "/runs/$NOW/photos/$first").status)
         assertEquals(listOf(second), store.photos(anna.id, NOW))
+    }
+
+    private suspend fun HttpClient.describe(user: User, photo: String, text: String) =
+        post("/api/runs/$NOW/photos/$photo/caption") { header(HttpHeaders.Cookie, cookie(user)); header(HttpHeaders.Origin, URL); header(HttpHeaders.ContentType, "application/json"); setBody("""{"caption":"$text"}""") }
+
+    @Test fun picturesHaveDescriptions() = server {
+        for (user in listOf(anna, bert)) import(user, RunSamples.file(900, NOW).toByteArray())
+        val photo = store.addPhoto(anna.id, NOW, jpeg(1))!!.single()
+        assertEquals("""[{"id":"$photo","caption":"Urkunde <b>Platz 3</b>"}]""", describe(anna, photo, " Urkunde  <b>Platz 3</b>").bodyAsText())
+        assertEquals(HttpStatusCode.NotFound, describe(bert, photo, "fremd").status)
+        assertEquals(HttpStatusCode.UnprocessableEntity, describe(anna, photo, "x".repeat(201)).status)
+        val token = Shares(db).start(anna.id, NOW, true)!!.token
+        assertTrue("Urkunde <b>Platz 3</b>" in get("/api/shared/$token").bodyAsText())
+        // Auch im Export, auf der anderen Seite gilt die spätere.
+        val zip = ByteArrayOutputStream().also { store.export(anna.id, ZoneId.of("Europe/Berlin"), it) }.toByteArray()
+        assertEquals(0, import(bert, zip).unreadable)
+        assertEquals("Urkunde <b>Platz 3</b>", store.photoAnswers(bert.id, NOW).single().caption)
+        describe(bert, photo, "Berts")
+        import(bert, zip)
+        assertEquals("Berts", store.photoAnswers(bert.id, NOW).single().caption)
+        describe(anna, photo, "")
+        assertEquals("", store.photoAnswers(anna.id, NOW).single().caption)
     }
 
     @Test fun sharedRunsShowTheirPictures() = server {

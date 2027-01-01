@@ -55,6 +55,9 @@ export interface Course {
 
 export interface Rating { effort: number | null; effortLabel: string | null; feeling: string | null; symbol: string | null; level: number | null; note: string }
 
+export interface NewRecord { kind: string; meters: number | null; value: number; previous: number; /** Inzwischen überboten. */ beaten: boolean }
+export interface Photo { id: string; /** Beschreibung, leer ohne. */ caption: string }
+
 export interface Run {
   id: number; name: string; distanceM: number; durationMs: number; pace: number; cadence: number | null; heartRate: number | null
   maxHeartRate: number | null; ascentM: number | null; descentM: number | null; calories: number | null; powerW: number | null
@@ -62,7 +65,7 @@ export interface Run {
   firstHalfPace: number; secondHalfPace: number; pauses: number; pausedMs: number; contactMs: number | null
   oscillationCm: number | null; stepM: number | null; splits: { label: string; pace: number }[]; rating: Rating | null; weather: Weather | null; course: Course; shoe: RunShoe | null
   /** Name ohne eigenen, null in geteilten Läufen. */ automatic: string | null
-  /** Kennungen der Bilder, leer in geteilten Läufen. */ photos: string[]
+  photos: Photo[]; /** Damals neue Rekorde, leer in geteilten Läufen. */ records: NewRecord[]
 }
 
 export interface Summary {
@@ -70,9 +73,11 @@ export interface Summary {
 }
 export interface Bucket { label: string; name: string; summary: Summary }
 export interface RunningRecord { kind: string; meters: number | null; value: number; date: string; runId: number | null }
+/** [recent]: die letzten Wochen mit oder ohne Lauf, diese zuletzt. */
+export interface Streak { weeks: number; unit: string; hint: string; record: string; recent: boolean[] }
 export interface Stats {
   title: string; summary: Summary; weeks: number; previous: string; previousDistanceM: number | null; hasEarlier: boolean
-  buckets: Bucket[]; records: RunningRecord[]
+  buckets: Bucket[]; records: RunningRecord[]; streak: Streak
 }
 export interface MapSource { url: string; attribution: string; attributionUrl: string }
 export interface ImportResult { added: number; completed: number; known: number; unreadable: number; otherSports: number; ratings: number; trashed: number }

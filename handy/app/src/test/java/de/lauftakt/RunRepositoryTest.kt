@@ -134,6 +134,7 @@ class RunRepositoryTest {
         NameStore.rename(directory, 1000, "Erster „Halber“")
         val jpeg = byteArrayOf(-1, 0xd8.toByte(), 7, -1, 0xd9.toByte())
         val photo = de.lauftakt.photo.PhotoStore.folder(directory).add(1000, jpeg, 5)
+        de.lauftakt.photo.PhotoStore.folder(directory).describe(photo, "Siegerfoto", 6)
         val target = Uri.parse("content://dokumente/backup.zip")
         val zip = ByteArrayOutputStream()
         shadowOf(resolver).registerOutputStream(target, zip)
@@ -149,6 +150,7 @@ class RunRepositoryTest {
         NameStore.load(directory)
         assertEquals(mapOf(1000L to "Erster „Halber“"), NameStore.names)
         assertEquals(listOf(photo), de.lauftakt.photo.PhotoStore.folder(directory).all())
+        assertEquals("Siegerfoto", de.lauftakt.photo.PhotoStore.folder(directory).captions()[photo]?.value)
 
         // Eine neuere Bewertung in der App bleibt beim erneuten Import erhalten.
         RatingStore.save(directory, 1000, RunRating(effort = 3))

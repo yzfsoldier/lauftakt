@@ -354,6 +354,7 @@ private val SHEET_CORNER = 24.dp
 /** Alles zu einem Lauf unterhalb von Datum und Karte. */
 @Composable
 private fun RunContent(run: RunRecord, state: AppState, actions: AppActions, onRate: (RunRating) -> Unit, onReport: () -> Unit, onShoe: (String?) -> Unit) {
+    NewRecordsPanel(run, state.history)
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Metric(tr("Distanz", "Distance"), formatKm(run.distanceM), "km", Modifier.weight(1f))
         Metric(tr("Laufzeit", "Time"), formatDuration(run.durationMs), "", Modifier.weight(1f))
@@ -369,7 +370,7 @@ private fun RunContent(run: RunRecord, state: AppState, actions: AppActions, onR
         }
     }
     RatingPanel(state.ratings[run.id], onRate)
-    PhotoPanel(run.id, state.photos[run.id].orEmpty(), actions)
+    PhotoPanel(run.id, state.photos[run.id].orEmpty(), state.captions, actions)
     ReportPanel(run.id, state, onReport)
     RunShoePanel(run.id, state.shoes, onShoe)
     Panel {

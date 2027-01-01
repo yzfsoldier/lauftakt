@@ -1,6 +1,7 @@
 package de.lauftakt.ui
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia
@@ -51,6 +52,16 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -60,7 +71,7 @@ import de.lauftakt.tr
 
 /** Urkunden, Siegerfotos und was es unterwegs zu sehen gab. */
 @Composable
-internal fun PhotoPanel(runId: Long, photos: List<Photo>, actions: AppActions) {
+internal fun PhotoPanel(runId: Long, photos: List<Photo>, captions: Map<Photo, String>, actions: AppActions) {
     var shown by rememberSaveable(runId) { mutableStateOf<Int?>(null) }
     val picker = rememberLauncherForActivityResult(PickMultipleVisualMedia(Photo.MAX_PER_RUN)) { uris: List<Uri> -> if (uris.isNotEmpty()) actions.addPhotos(runId, uris) }
     Panel {
@@ -68,58 +79,88 @@ internal fun PhotoPanel(runId: Long, photos: List<Photo>, actions: AppActions) {
         if (photos.isEmpty()) Label(tr("Etwa Urkunde, Siegerfoto oder was es unterwegs zu sehen gab. Teilst du den Lauf, sind sie dort auch zu sehen.", "Such as a certificate, a winner’s photo or what you saw along the way. If you share the run, they can be seen there too."))
         else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
             photos.forEachIndexed { i, photo ->
-                Picture(
-                    photo, THUMB_PX, actions, ContentScale.Crop,
-                    Modifier.size(112.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                        .clickable { shown = i }.semantics { contentDescription = tr("Bild ${i + 1} von ${photos.size}", "Picture ${i + 1} of ${photos.size}") },
-                )
+                Column(Modifier.width(112.dp), Arrangement.spacedBy(4.dp)) {
+                    Picture(
+                        photo, THUMB_PX, actions, ContentScale.Crop,
+                        Modifier.size(112.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                            .clickable { shown = i }.semantics { contentDescription = tr("Bild ${i + 1} von ${photos.size}", "Picture ${i + 1} of ${photos.size}") },
+                    )
+                    captions[photo]?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                }
             }
         }
         FilledTonalButton({ picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }, enabled = photos.size < Photo.MAX_PER_RUN) { Text(tr("Bilder hinzufügen", "Add pictures")) }
     }
     val first = shown
     LaunchedEffect(photos.isEmpty()) { if (photos.isEmpty()) shown = null }
-    if (first != null && photos.isNotEmpty()) PhotoViewer(photos, first, actions) { shown = null }
+    if (first != null && photos.isNotEmpty()) Dialog({ shown = null }, DialogProperties(usePlatformDefaultWidth = false)) { PhotoViewer(photos, captions, first, actions) { shown = null } }
 }
 
 /** Alle Bilder des Laufs über den ganzen Bildschirm, zum Wischen und Vergrößern. */
 @Composable
-private fun PhotoViewer(photos: List<Photo>, first: Int, actions: AppActions, onClose: () -> Unit) =
-    Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false)) {
-        val pager = rememberPagerState(first.coerceIn(photos.indices)) { photos.size }
-        var asking by remember { mutableStateOf(false) }
-        var zoomed by remember { mutableStateOf(false) }
-        val current = photos[pager.currentPage.coerceIn(photos.indices)]
-        LaunchedEffect(current) { zoomed = false }
-        Column(Modifier.fillMaxSize().background(Color.Black)) {
-            // Vergrößert verschiebt Wischen das Bild, statt zu blättern.
-            HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), userScrollEnabled = !zoomed, key = { photos[it].id }) { page ->
-                Zoomable(page == pager.currentPage, { zoomed = it }) {
-                    Picture(
-                        photos[page], Photo.MAX_SIDE, actions, ContentScale.Fit,
-                        Modifier.fillMaxSize().semantics { contentDescription = tr("Bild ${page + 1} von ${photos.size}, groß", "Picture ${page + 1} of ${photos.size}, large") },
-                    )
-                }
-            }
-            Row(Modifier.fillMaxWidth().padding(8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                TextButton(onClose) { Text(tr("Schließen", "Close"), color = Color.White) }
-                Text("${photos.indexOf(current) + 1} / ${photos.size}", color = Color.White)
-                TextButton({ asking = true }) { Text(tr("Löschen", "Delete"), color = Color.White) }
+internal fun PhotoViewer(photos: List<Photo>, captions: Map<Photo, String>, first: Int, actions: AppActions, onClose: () -> Unit) {
+    val pager = rememberPagerState(first.coerceIn(photos.indices)) { photos.size }
+    var asking by remember { mutableStateOf(false) }
+    var zoomed by remember { mutableStateOf(false) }
+    val current = photos[pager.currentPage.coerceIn(photos.indices)]
+    var editing by rememberSaveable(current.id) { mutableStateOf(false) }
+    LaunchedEffect(current) { zoomed = false }
+    BackHandler(editing) { editing = false }
+    Column(Modifier.fillMaxSize().background(Color.Black)) {
+        // Oben, damit die Tastatur das Feld nicht verdeckt.
+        if (editing) CaptionEditor(captions[current].orEmpty(), { actions.describePhoto(current, it) }) { editing = false }
+        // Vergrößert verschiebt Wischen das Bild, statt zu blättern.
+        HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), userScrollEnabled = !zoomed && !editing, key = { photos[it].id }) { page ->
+            Zoomable(page == pager.currentPage, { zoomed = it }) {
+                Picture(
+                    photos[page], Photo.MAX_SIDE, actions, ContentScale.Fit,
+                    Modifier.fillMaxSize().semantics { contentDescription = tr("Bild ${page + 1} von ${photos.size}, groß", "Picture ${page + 1} of ${photos.size}, large") },
+                )
             }
         }
-        if (asking) AlertDialog(
-            onDismissRequest = { asking = false },
-            title = { Text(tr("Bild löschen?", "Delete picture?")) },
-            text = { Text(tr("Es verschwindet auch auf dem Server. In deiner Galerie bleibt das Original.", "It is also removed from the server. The original stays in your gallery.")) },
-            confirmButton = {
-                TextButton({
-                    asking = false
-                    actions.deletePhoto(current)
-                }) { Text(tr("Bild löschen", "Delete picture"), color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = { TextButton({ asking = false }) { Text(tr("Abbrechen", "Cancel")) } },
-        )
+        if (!editing) captions[current]?.let { Text(it, Modifier.align(Alignment.CenterHorizontally).padding(horizontal = 16.dp, vertical = 8.dp), color = Color.White, textAlign = TextAlign.Center) }
+        if (!editing) Row(Modifier.fillMaxWidth().padding(8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            TextButton(onClose) { Text(tr("Schließen", "Close"), color = Color.White) }
+            Text("${photos.indexOf(current) + 1} / ${photos.size}", color = Color.White)
+            TextButton({ editing = true }) { Text(tr("Beschreiben", "Describe"), color = Color.White) }
+            TextButton({ asking = true }) { Text(tr("Löschen", "Delete"), color = Color.White) }
+        }
     }
+    if (asking) AlertDialog(
+        onDismissRequest = { asking = false },
+        title = { Text(tr("Bild löschen?", "Delete picture?")) },
+        text = { Text(tr("Es verschwindet auch auf dem Server. In deiner Galerie bleibt das Original.", "It is also removed from the server. The original stays in your gallery.")) },
+        confirmButton = {
+            TextButton({
+                asking = false
+                actions.deletePhoto(current)
+            }) { Text(tr("Bild löschen", "Delete picture"), color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = { TextButton({ asking = false }) { Text(tr("Abbrechen", "Cancel")) } },
+    )
+}
+
+@Composable
+private fun CaptionEditor(caption: String, onSave: (String) -> Unit, onClose: () -> Unit) {
+    var text by rememberSaveable { mutableStateOf(caption) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                text, { if (it.length <= Photo.MAX_CAPTION) text = it }, Modifier.fillMaxWidth().focusRequester(focus), label = { Text(tr("Beschreibung", "Description")) }, maxLines = 4,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button({
+                    if (text.trim() != caption) onSave(text)
+                    onClose()
+                }) { Text(tr("Speichern", "Save")) }
+                TextButton(onClose) { Text(tr("Abbrechen", "Cancel")) }
+            }
+        }
+    }
+}
 
 /** Vergrößern mit zwei Fingern oder doppeltem Tippen. */
 @OptIn(ExperimentalFoundationApi::class)

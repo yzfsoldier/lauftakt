@@ -18,6 +18,10 @@ object PhotoStore {
     @Volatile var photos: Map<Long, List<Photo>> = emptyMap()
         private set
 
+    /** Beschreibungen, ebenso; Bilder ohne fehlen. */
+    @Volatile var captions: Map<Photo, String> = emptyMap()
+        private set
+
     private var open: Pair<File, PhotoFolder>? = null
 
     /** Immer derselbe, damit Abgleich und Oberfläche nicht aneinander vorbei schreiben. */
@@ -26,6 +30,7 @@ object PhotoStore {
 
     fun load(directory: File) {
         photos = folder(directory).all().groupBy { it.run }
+        captions = folder(directory).captions().mapValues { it.value.value }.filterValues { it.isNotEmpty() }
     }
 
     /** Verkleinert und neu gespeichert: Angaben wie der Aufnahmeort bleiben in der Galerie. Null, wenn unlesbar. */

@@ -117,7 +117,7 @@ internal fun sharedRun(token: String, shares: Shares, store: RunStore): VisibleR
     val share = shares.open(token) ?: return null
     val stored = store.find(share.userId, share.runId) ?: return null
     val run = store.load(share.userId, share.runId)?.first ?: return null
-    val answer = run.answer(stored, store.places(share.userId), share.zone).copy(rating = null, photos = store.photos(share.userId, share.runId))
+    val answer = run.answer(stored, store.places(share.userId), share.zone).copy(rating = null, photos = store.photoAnswers(share.userId, share.runId))
     return VisibleRun(if (share.hideEnds) answer.copy(course = answer.course.withoutEnds()) else answer, share.zone, share.hideEnds)
 }
 

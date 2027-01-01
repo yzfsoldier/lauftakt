@@ -121,6 +121,12 @@ class Syncer(
             if (e.problem != Problem.REJECTED) throw e
             rejected += photo.fileName
         }
+        remote.captions?.let { theirCaptions ->
+            val mine = folder.captions().mapKeys { it.key.fileName }.filterKeys { name -> name !in rejected && Photo.parse(name)!!.run in runs }
+            val later = mine.filter { (name, it) -> theirCaptions[name].let { other -> it.value != other?.value.orEmpty() && it.at > (other?.at ?: 0) } }
+            if (later.isNotEmpty()) client.sendCaptions(later)
+            if (twoWay && folder.mergeCaptions(theirCaptions)) result = result.copy(extras = true)
+        }
         return result
     }
 

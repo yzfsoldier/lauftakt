@@ -2,14 +2,19 @@ package de.lauftakt.ui
 
 import de.lauftakt.Lang
 import de.lauftakt.tr
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -31,12 +36,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import de.lauftakt.R
 import de.lauftakt.stats.Period
 import de.lauftakt.stats.Record
 import de.lauftakt.stats.Statistics
+import de.lauftakt.stats.Streak
 import de.lauftakt.stats.Summary
 import kotlin.math.roundToInt
 import java.time.LocalDate
@@ -60,6 +68,7 @@ fun StatsScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(tr("Statistik", "Statistics"), Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.headlineSmall)
+        if (runs.isNotEmpty()) StreakPanel(remember(runs, today) { statistics.streak(runs, today) })
         PeriodPicker(period) {
             period = it
             offset = 0
@@ -115,6 +124,26 @@ fun StatsScreen(
     }
 }
 
+/** Hängt nicht vom gewählten Zeitraum ab und steht deshalb darüber. */
+@Composable
+private fun StreakPanel(streak: Streak) = Panel {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("${streak.weeks}", Modifier.alignByBaseline(), style = numberStyle(44))
+        Text(streak.unit, Modifier.alignByBaseline(), style = MaterialTheme.typography.titleMedium)
+    }
+    val weeks = tr("In ${streak.recent.count { it }} der letzten ${streak.recent.size} Wochen gelaufen", "Ran in ${streak.recent.count { it }} of the last ${streak.recent.size} weeks")
+    Row(Modifier.fillMaxWidth().semantics { contentDescription = weeks }, Arrangement.spacedBy(6.dp)) {
+        streak.recent.forEachIndexed { i, ran ->
+            val color = if (ran) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest
+            // Diese Woche ist noch offen.
+            val open = !ran && i == streak.recent.lastIndex
+            Box(Modifier.weight(1f).height(12.dp).then(if (open) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, CircleShape) else Modifier.background(color, CircleShape)))
+        }
+    }
+    Label(streak.hint)
+    Label(streak.record)
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PeriodPicker(selected: Period, onSelect: (Period) -> Unit) {
@@ -159,13 +188,13 @@ private fun RecordRow(record: Record, onOpen: (Long) -> Unit) {
             Text(recordName(record.kind), style = MaterialTheme.typography.bodyLarge)
             Label((if (id == null) tr("ab ", "from ") else "") + record.date.format(recordDate))
         }
-        Text(recordValue(record), style = numberStyle(20))
+        Text(recordValue(record.kind, record.value), style = numberStyle(20))
     }
 }
 
 private val recordDate get() = Lang.date("d. MMM yyyy", "d MMM yyyy")
 
-private fun recordName(kind: Record.Kind) = when (kind) {
+internal fun recordName(kind: Record.Kind) = when (kind) {
     is Record.BestTime -> when (kind.meters) {
         21_098 -> tr("Schnellster Halbmarathon", "Fastest half marathon")
         42_195 -> tr("Schnellster Marathon", "Fastest marathon")
@@ -179,10 +208,10 @@ private fun recordName(kind: Record.Kind) = when (kind) {
     Record.Other.BEST_ON_TARGET -> tr("Beste Tempotreue (ab 3 km)", "Best pace accuracy (from 3 km)")
 }
 
-private fun recordValue(record: Record) = when (record.kind) {
-    is Record.BestTime -> formatDuration(record.value * 1000L)
-    Record.Other.LONGEST_RUN, Record.Other.BEST_WEEK -> "${formatKm(record.value)} km"
-    Record.Other.WEEK_STREAK -> "${record.value}"
-    Record.Other.MOST_ASCENT -> "${record.value} m"
-    Record.Other.BEST_ON_TARGET -> "${record.value} %"
+internal fun recordValue(kind: Record.Kind, value: Int) = when (kind) {
+    is Record.BestTime -> formatDuration(value * 1000L)
+    Record.Other.LONGEST_RUN, Record.Other.BEST_WEEK -> "${formatKm(value)} km"
+    Record.Other.WEEK_STREAK -> "$value"
+    Record.Other.MOST_ASCENT -> "$value m"
+    Record.Other.BEST_ON_TARGET -> "$value %"
 }

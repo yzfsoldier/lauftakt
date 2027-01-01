@@ -46,6 +46,24 @@ data class Record(val kind: Kind, val value: Int, val date: LocalDate, /** null,
     enum class Other : Kind { LONGEST_RUN, MOST_ASCENT, BEST_ON_TARGET, BEST_WEEK, WEEK_STREAK }
 }
 
+/** Rekord, den ein Lauf an seinem Tag aufgestellt hat. */
+data class NewRecord(val kind: Record.Kind, val value: Int, /** Der Rekord davor. */ val previous: Int, /** Ein späterer Lauf war besser. */ val beaten: Boolean)
+
+/** Kalenderwochen in Folge mit mindestens einem Lauf. */
+data class Streak(
+    /** Bis zu dieser oder, solange hier noch keiner war, bis zur letzten Woche. */ val weeks: Int, val longest: Int,
+    /** Diese Woche gab es schon einen Lauf. */ val thisWeek: Boolean, /** Die letzten Wochen, diese zuletzt. */ val recent: List<Boolean>,
+) {
+    val unit: String get() = if (weeks == 1) tr("Woche in Folge", "week in a row") else tr("Wochen in Folge", "weeks in a row")
+    val hint: String get() = when {
+        thisWeek && weeks == longest && weeks > 1 -> tr("Diese Woche zählt schon. Länger war deine Serie noch nie.", "This week already counts. Your streak has never been longer.")
+        thisWeek -> tr("Diese Woche zählt schon.", "This week already counts.")
+        weeks > 0 -> tr("Lauf noch bis Sonntag, damit die Serie weitergeht.", "Run by Sunday to keep the streak going.")
+        else -> tr("Mit dem nächsten Lauf beginnt eine neue Serie.", "Your next run starts a new streak.")
+    }
+    val record: String get() = tr("Längste Serie: $longest ${if (longest == 1) "Woche" else "Wochen"}", "Longest streak: $longest ${if (longest == 1) "week" else "weeks"}")
+}
+
 /** Reine Berechnungen über den Verlauf. [zone] bestimmt, an welchem Tag ein Lauf begann. */
 class Statistics(private val zone: ZoneId) {
     fun date(run: RunRecord): LocalDate =
@@ -109,6 +127,27 @@ class Statistics(private val zone: ZoneId) {
     fun weeks(span: Span): Int =
         ChronoUnit.WEEKS.between(monday(span.start), monday(span.end.minusDays(1))).toInt() + 1
 
+    /** Nur was frühere Läufe übertrifft: Der erste Lauf und die erste Zeit über eine Strecke haben nichts zu überbieten. */
+    fun newRecords(run: RunRecord, all: List<RunRecord>): List<NewRecord> {
+        val (earlier, later) = all.filter { it.id != run.id }.partition { it.startedAtMs < run.startedAtMs }
+            .let { (before, after) -> before.map(::marks) to after.map(::marks) }
+        return marks(run).mapNotNull { (kind, value) ->
+            val lower = kind is Record.BestTime
+            fun better(a: Int, b: Int) = if (lower) a < b else a > b
+            val previous = earlier.mapNotNull { it[kind] }.let { if (lower) it.minOrNull() else it.maxOrNull() }
+            if (previous == null || !better(value, previous)) null
+            else NewRecord(kind, value, previous, later.any { marks -> marks[kind]?.let { better(it, value) } == true })
+        }
+    }
+
+    /** Womit ein einzelner Lauf Rekorde aufstellen kann. */
+    private fun marks(run: RunRecord): Map<Record.Kind, Int> = buildMap {
+        put(Record.Other.LONGEST_RUN, run.distanceM)
+        for ((meters, seconds) in run.bestTimes.toSortedMap()) put(Record.BestTime(meters), seconds)
+        run.ascentM?.takeIf { it > 0 }?.let { put(Record.Other.MOST_ASCENT, it) }
+        run.onTarget?.takeIf { run.distanceM >= MIN_ON_TARGET_M }?.let { put(Record.Other.BEST_ON_TARGET, (it * 100).roundToInt()) }
+    }
+
     /** Bei Gleichstand zählt der ältere Lauf. */
     fun records(all: List<RunRecord>): List<Record> {
         val runs = all.sortedBy { it.startedAtMs }
@@ -134,6 +173,17 @@ class Statistics(private val zone: ZoneId) {
         runs.filter { it.onTarget != null && it.distanceM >= MIN_ON_TARGET_M }.maxByOrNull { it.onTarget!! }
             ?.let { add(Record.Other.BEST_ON_TARGET, (it.onTarget!! * 100).roundToInt(), it) }
         return records
+    }
+
+    fun streak(runs: List<RunRecord>, today: LocalDate): Streak {
+        val now = monday(today)
+        val weeks = runs.mapTo(mutableSetOf()) { monday(date(it)) }
+        val last = if (now in weeks) now else now.minusWeeks(1)
+        return Streak(
+            generateSequence(last) { it.minusWeeks(1) }.takeWhile { it in weeks }.count(),
+            if (weeks.isEmpty()) 0 else streak(weeks.sorted())?.second ?: 1,
+            now in weeks, (RECENT_WEEKS - 1 downTo 0).map { now.minusWeeks(it.toLong()) in weeks },
+        )
     }
 
     /** Längste Folge von Wochen mit mindestens einem Lauf; erst ab zwei Wochen. */
@@ -166,6 +216,7 @@ class Statistics(private val zone: ZoneId) {
         /** Kurze Läufe treffen das Zieltempo zu leicht. */
         private const val MIN_ON_TARGET_M = 3000
         private const val MAX_MONTH_BARS = 24L
+        private const val RECENT_WEEKS = 12
         private val day get() = Lang.date("d. MMM", "d MMM")
         private val dayName get() = Lang.date("EE, d. MMM", "EE, d MMM")
         private val month get() = Lang.date("LLLL yyyy", "LLLL yyyy")

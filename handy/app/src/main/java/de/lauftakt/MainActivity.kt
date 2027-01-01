@@ -417,6 +417,11 @@ class MainActivity : ComponentActivity(), AppActions {
         null
     }
 
+    override fun describePhoto(photo: Photo, caption: String) = changeHistory(upload = true) {
+        PhotoStore.folder(RunRepository.directory(this)).describe(photo, caption, System.currentTimeMillis())
+        null
+    }
+
     override suspend fun photo(photo: Photo, side: Int): ImageBitmap? =
         withContext(Dispatchers.IO) { PhotoStore.bitmap(RunRepository.directory(this@MainActivity), photo, side)?.asImageBitmap() }
 

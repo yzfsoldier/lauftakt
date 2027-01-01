@@ -9,6 +9,7 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.util.Log
 import de.lauftakt.photo.Photo
+import de.lauftakt.photo.PhotoFolder
 import de.lauftakt.photo.PhotoStore
 import de.lauftakt.place.RunName
 import de.lauftakt.shoes.ShoeStore
@@ -75,6 +76,7 @@ class RunRepository(private val resolver: ContentResolver, private val directory
                             val rated = RunRating.runId(entry.name)
                             val photo = Photo.parse(entry.name)
                             if (photo != null) tally.addPhoto(zip, photo)
+                            else if (entry.name == Photo.CAPTIONS) addSettings(zip) { PhotoStore.folder(directory).mergeCaptions(it) }
                             else if (entry.name == ShoeBox.FILE) addSettings(zip) { ShoeStore.merge(directory, it) }
                             else if (entry.name == RunName.FILE) addSettings(zip) { NameStore.merge(directory, it) }
                             else if (rated != null) addRating(zip, rated)
@@ -214,6 +216,13 @@ class RunRepository(private val resolver: ContentResolver, private val directory
                 PhotoStore.folder(directory).file(photo).inputStream().use { it.copyTo(zip) }
                 zip.closeEntry()
             }
+        }
+        // Nach allen Bildern, denn beim Import zählen nur Beschreibungen vorhandener.
+        val captions = PhotoStore.folder(directory).captions()
+        if (captions.isNotEmpty()) {
+            zip.putNextEntry(ZipEntry(Photo.CAPTIONS))
+            zip.write(PhotoFolder.captionsJson(captions).toByteArray())
+            zip.closeEntry()
         }
         val names = NameStore.read(directory)
         if (names.isNotEmpty()) {

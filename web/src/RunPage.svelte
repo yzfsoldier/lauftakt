@@ -5,6 +5,7 @@
   import { ALTITUDE_STEPS, known, paceScale } from './chart'
   import { dateTime, decimal, duration, km, pace } from './format'
   import Metric from './Metric.svelte'
+  import NewRecordsPanel from './NewRecordsPanel.svelte'
   import PhotoPanel from './PhotoPanel.svelte'
   import RatingPanel from './RatingPanel.svelte'
   import ReportPanel from './ReportPanel.svelte'
@@ -105,6 +106,7 @@
         {/if}
       </section>
     {/if}
+    {#if run.records.length}<NewRecordsPanel records={run.records} />{/if}
     <div class="metrics">
       <Metric label={tr('Distanz', 'Distance')} value={km(run.distanceM)} unit="km" />
       <Metric label={tr('Laufzeit', 'Time')} value={duration(run.durationMs)} />

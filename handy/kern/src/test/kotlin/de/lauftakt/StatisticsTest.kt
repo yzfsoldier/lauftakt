@@ -48,6 +48,41 @@ class StatisticsTest {
         assertEquals(listOf("2023", "2024", "2025", "2026"), buckets.map { it.label })
     }
 
+    @Test fun streakSurvivesAnOpenWeek() {
+        val monday = LocalDate.of(2026, 12, 28)
+        fun streak(vararg weeksAgo: Long, day: LocalDate = today) = statistics.streak(weeksAgo.map { RunSamples.on(monday.minusWeeks(it), 3000) }, day)
+        val running = streak(0, 1, 2, 5, 6)
+        assertEquals(3 to 3, running.weeks to running.longest)
+        assertTrue(running.thisWeek)
+        assertEquals(listOf(false, false, false, false, false, true, true, false, false, true, true, true), running.recent)
+        // Ohne Lauf in dieser Woche zählt die Serie bis Sonntag weiter, erst danach ist sie vorbei.
+        val open = streak(1, 2, 5, 6, 7)
+        assertEquals(2 to 3, open.weeks to open.longest)
+        assertEquals(2, streak(1, 2, day = LocalDate.of(2027, 1, 3)).weeks)
+        assertEquals(0, streak(1, 2, day = LocalDate.of(2027, 1, 4)).weeks)
+        assertEquals(1 to 1, streak(0).let { it.weeks to it.longest })
+        assertEquals(0 to 0, streak().let { it.weeks to it.longest })
+        // Zwei Läufe in einer Woche sind eine Woche, auch über den Jahreswechsel.
+        assertEquals(1, statistics.streak(listOf(RunSamples.on(LocalDate.of(2026, 12, 31), 3000), RunSamples.on(LocalDate.of(2027, 1, 3), 3000)), LocalDate.of(2027, 1, 3)).weeks)
+    }
+
+    @Test fun runKnowsTheRecordsItSet() {
+        val (last, fast, _, second, first) = runs
+        fun kinds(run: de.lauftakt.history.RunRecord) = statistics.newRecords(run, runs).map { it.kind }
+        assertEquals("nichts zu überbieten", emptyList<Any>(), kinds(first))
+        assertEquals("gleich schnell ist kein Rekord", listOf<Any>(Record.Other.LONGEST_RUN), kinds(second))
+        assertEquals(emptyList<Any>(), kinds(runs[2]))
+        val records = statistics.newRecords(fast, runs).associateBy { it.kind }
+        assertEquals(setOf(Record.Other.LONGEST_RUN, Record.BestTime(1000), Record.BestTime(5000)), records.keys)
+        val longest = records.getValue(Record.Other.LONGEST_RUN)
+        assertEquals(listOf(6000, 5000, true), listOf(longest.value, longest.previous, longest.beaten))
+        val kilometre = records.getValue(Record.BestTime(1000))
+        assertTrue(kilometre.value < kilometre.previous && !kilometre.beaten)
+        // Die erste Zeit über 10 km hat keinen Vorgänger, der längste Lauf ist es trotzdem.
+        assertEquals(listOf<Any>(Record.Other.LONGEST_RUN), kinds(last))
+        assertEquals("Reihenfolge der Liste egal", statistics.newRecords(fast, runs), statistics.newRecords(fast, runs.reversed()))
+    }
+
     @Test fun recordsFindFastestLongestAndStreak() {
         val records = statistics.records(runs).associateBy { it.kind }
         fun value(kind: Record.Kind) = records.getValue(kind).value

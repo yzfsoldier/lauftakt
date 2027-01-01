@@ -46,6 +46,7 @@ internal const val UPLOAD_PATH = "$SYNC_PATH/runs"
     /** Vorname zum Anzeigen, leer ohne (ab 0.12). user bleibt der Benutzername, daran erkennt die App das Konto. */ val firstName: String = "",
     /** Für die Profilseite (ab 0.13). */ val profile: ProfileAnswer,
     /** Dateinamen der Bilder und der gelöschten Bilder (ab 0.20). */ val photos: List<String>, val deletedPhotos: List<String>,
+    /** Beschreibungen nach Dateinamen des Bilds (ab 0.21). */ val captions: Map<String, SettingValue>,
 )
 @Serializable data class RatingRequest(/** JSON wie in der App; null entfernt die Bewertung. */ val rating: String?, val changedAt: Long? = null)
 @Serializable data class UploadAnswer(/** added, completed, known oder deleted */ val result: String)
@@ -117,6 +118,7 @@ internal fun Route.sync(config: Config, accounts: Accounts, store: RunStore, sur
                     store.training(user.id).mapValues { SettingValue(it.value.value, it.value.at) }, reports.available, config.updateKey, true,
                     store.shoes.box(user.id).entries.mapValues { SettingValue(it.value.value, it.value.at) },
                     firstName = user.real.first, profile = user.profile(), photos = photos, deletedPhotos = deletedPhotos,
+                    captions = store.captions(user.id).mapValues { SettingValue(it.value.value, it.value.at) },
                 )
             },
         )

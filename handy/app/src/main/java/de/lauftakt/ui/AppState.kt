@@ -40,6 +40,8 @@ data class AppState(
     val names: Map<Long, String> = emptyMap(),
     /** Bilder nach Kennung des Laufs. */
     val photos: Map<Long, List<Photo>> = emptyMap(),
+    /** Beschreibungen der Bilder, die eine haben. */
+    val captions: Map<Photo, String> = emptyMap(),
     val shoes: ShoeBox = ShoeBox(),
     /** Lauf, der im Verlauf erscheinen soll, etwa nach dem Tippen auf eine Benachrichtigung. */
     val openRun: Long? = null,
@@ -171,6 +173,8 @@ interface AppActions {
     fun sendLink(url: String)
     fun addPhotos(runId: Long, pictures: List<Uri>)
     fun deletePhoto(photo: Photo)
+    /** Eine leere Beschreibung entfernt die vorhandene. */
+    fun describePhoto(photo: Photo, caption: String)
     /** Auf ungefähr [side] Pixel verkleinert; null, wenn unlesbar. */
     suspend fun photo(photo: Photo, side: Int): ImageBitmap?
     /** Ein leerer Name gibt dem Lauf wieder den automatischen. */

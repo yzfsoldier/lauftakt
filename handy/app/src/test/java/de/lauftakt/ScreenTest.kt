@@ -148,6 +148,7 @@ class ScreenTest {
         override fun chooseShoe(runId: Long, shoe: String?) { calls += "choose $shoe" }
         override fun addPhotos(runId: Long, pictures: List<android.net.Uri>) { calls += "photos ${pictures.size}" }
         override fun deletePhoto(photo: de.lauftakt.photo.Photo) { calls += "delete photo ${photo.id}" }
+        override fun describePhoto(photo: de.lauftakt.photo.Photo, caption: String) { calls += "describe ${photo.id[0]} '$caption'" }
         override suspend fun photo(photo: de.lauftakt.photo.Photo, side: Int): ImageBitmap? =
             Bitmap.createBitmap(160, 120, Bitmap.Config.ARGB_8888).apply { eraseColor(if (photo.id[0] == '1') 0xff3377aa.toInt() else 0xffaa7733.toInt()) }.asImageBitmap()
         override fun renameRun(id: Long, name: String) { calls += "rename '$name'" }
@@ -887,7 +888,8 @@ class ScreenTest {
         var state by mutableStateOf(idle.copy(history = listOf(run), openRun = run.id, settings = SettingsState(map = false)))
         compose.setContent { LauftaktTheme(false) { LauftaktApp(state, actions) } }
         compose.onNodeWithText("Bilder hinzufügen").performScrollTo().assertIsDisplayed()
-        state = state.copy(photos = mapOf(run.id to listOf(first, second)))
+        state = state.copy(photos = mapOf(run.id to listOf(first, second)), captions = mapOf(first to "Urkunde, Platz 3 beim Silvesterlauf"))
+        compose.onNodeWithText("Urkunde, Platz 3", substring = true).performScrollTo().assertIsDisplayed()
         compose.onNodeWithContentDescription("Bild 1 von 2").performScrollTo().assertIsDisplayed()
         save("lauf_bilder")
         compose.onNodeWithContentDescription("Bild 2 von 2").performClick()
@@ -918,6 +920,33 @@ class ScreenTest {
         // Kommt danach wieder eines dazu, öffnet es sich nicht von selbst.
         state = state.copy(photos = mapOf(run.id to listOf(first)))
         compose.onNodeWithText("1 / 1").assertDoesNotExist()
+    }
+
+    /** Ohne das Dialogfenster, denn mit einem Textfeld darin kommt Robolectric nie zur Ruhe. */
+    @Test @Config(qualifiers = "w360dp-h800dp-xhdpi") fun picturesCanBeDescribed() {
+        val photos = listOf("1-0123456789abcdef", "2-0123456789abcdef").map { de.lauftakt.photo.Photo(1, it) }
+        var captions by mutableStateOf(emptyMap<de.lauftakt.photo.Photo, String>())
+        compose.setContent { LauftaktTheme(false) { de.lauftakt.ui.PhotoViewer(photos, captions, 0, actions) { calls += "closed" } } }
+        fun describe(text: String) {
+            compose.onNodeWithText("Beschreiben").performClick()
+            compose.onNodeWithText("Beschreibung").assertIsFocused().performTextReplacement(text)
+            if (text.length == 200) save("bild_beschreiben")
+            compose.onNodeWithText("Speichern").performClick()
+            compose.onNodeWithText("Beschreibung").assertDoesNotExist()
+        }
+        describe("Am Kanal")
+        captions = mapOf(photos[0] to "Am Kanal")
+        compose.onNodeWithText("Am Kanal").assertIsDisplayed()
+        save("bild_beschreibung")
+        describe("Am Kanal")
+        compose.onNodeWithContentDescription("Bild 1 von 2, groß").performTouchInput { swipeLeft() }
+        compose.onNodeWithText("Am Kanal").assertDoesNotExist()
+        describe("x".repeat(200))
+        compose.onNodeWithText("Beschreiben").performClick()
+        compose.onNodeWithText("Beschreibung").assertIsFocused()
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithText("2 / 2").assertIsDisplayed()
+        assertEquals(listOf("describe 1 'Am Kanal'", "describe 2 '${"x".repeat(200)}'"), calls)
     }
 
     @Test @Config(qualifiers = "w360dp-h800dp-xhdpi") fun runCanBeRenamed() {
@@ -1050,12 +1079,40 @@ class ScreenTest {
         compose.onNodeWithText("Rekorde").performScrollTo().assertIsDisplayed()
     }
 
+    @Test @Config(qualifiers = "w360dp-h800dp-xhdpi") fun runShowsItsNewRecords() {
+        val runs = RunSamples.runs()
+        var state by mutableStateOf(idle.copy(history = runs, openRun = runs[1].id, settings = SettingsState(map = false)))
+        compose.setContent { LauftaktTheme(false) { LauftaktApp(state, actions) } }
+        compose.onNodeWithText("3 neue Rekorde").assertIsDisplayed()
+        compose.onNodeWithText("Vorher 5,00 km, inzwischen überboten").assertIsDisplayed()
+        compose.onNodeWithText("Schnellster Kilometer").assertIsDisplayed()
+        save("lauf_rekorde")
+        state = state.copy(openRun = runs[0].id)
+        compose.onNodeWithText("Neuer Rekord").assertIsDisplayed()
+        state = state.copy(openRun = runs[2].id)
+        compose.onNodeWithText("Rekord", substring = true).assertDoesNotExist()
+    }
+
+    @Test @Config(qualifiers = "w360dp-h800dp-xhdpi") fun streakIsShown() {
+        val today = java.time.LocalDate.of(2026, 12, 30)
+        var state by mutableStateOf(idle.copy(history = listOf(1L, 2, 3, 7).map { RunSamples.on(today.minusWeeks(it), 3000) }))
+        compose.setContent { LauftaktTheme(false) { de.lauftakt.ui.StatsScreen(state, actions, today = today) } }
+        compose.onNodeWithText("Wochen in Folge").assertIsDisplayed()
+        compose.onNodeWithText("Lauf noch bis Sonntag, damit die Serie weitergeht.").assertIsDisplayed()
+        compose.onNodeWithContentDescription("In 4 der letzten 12 Wochen gelaufen").assertIsDisplayed()
+        save("serie")
+        state = state.copy(history = state.history!! + RunSamples.on(today, 3000))
+        compose.onNodeWithText("Diese Woche zählt schon. Länger war deine Serie noch nie.").assertIsDisplayed()
+        compose.onNodeWithText("Längste Serie: 4 Wochen").assertIsDisplayed()
+    }
+
     @Test fun statisticsWithoutRuns() {
         show(idle.copy(history = emptyList()))
         compose.onNodeWithText("Statistik").performClick()
         save("statistik-leer")
         compose.onNodeWithText("Noch keine Läufe").assertIsDisplayed()
         compose.onNodeWithText("Rekorde").assertDoesNotExist()
+        compose.onNodeWithText("in Folge", substring = true).assertDoesNotExist()
     }
 
     @Test fun runCanBeRated() {

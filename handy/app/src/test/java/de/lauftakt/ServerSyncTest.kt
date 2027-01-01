@@ -72,6 +72,7 @@ class ServerSyncTest {
     private var theirSettings: MutableMap<String, SharedSetting>? = mutableMapOf()
     private var theirShoes: MutableMap<String, SharedSetting>? = mutableMapOf()
     private var theirPhotos: MutableMap<Photo, ByteArray>? = mutableMapOf()
+    private var theirCaptions: MutableMap<String, SharedSetting>? = mutableMapOf()
     private val theirDeletedPhotos = mutableSetOf<Photo>()
     private var reports = false
     private var updateKey: String? = null
@@ -85,7 +86,8 @@ class ServerSyncTest {
         private fun ask() { failure?.let { throw ServerException("Störung", it) } }
         override fun check() = ask()
         override fun login(code: String, verifier: String) = "geheim-$code" to user
-        override fun state(): RemoteState { ask(); assertEquals("geheim-c1", token); return RemoteState(user, remote.toMap(), deleted?.toSet(), mapKey, places, theirSettings?.toMap(), reports, updateKey, sharing = true, shoes = theirShoes?.toMap(), trash = true, firstName = firstName, profile = theirProfile, photos = theirPhotos?.keys?.toSet(), deletedPhotos = theirDeletedPhotos.toSet()) }
+        override fun state(): RemoteState { ask(); assertEquals("geheim-c1", token); return RemoteState(user, remote.toMap(), deleted?.toSet(), mapKey, places, theirSettings?.toMap(), reports, updateKey, sharing = true, shoes = theirShoes?.toMap(), trash = true, firstName = firstName, profile = theirProfile, photos = theirPhotos?.keys?.toSet(), deletedPhotos = theirDeletedPhotos.toSet(), captions = theirCaptions?.toMap()) }
+        override fun sendCaptions(captions: Map<String, SharedSetting>) { log += "beschreibungen ${captions.size}"; theirCaptions!! += captions }
         override fun photo(photo: Photo): ByteArray { log += "bild holen ${photo.id}"; return theirPhotos!![photo]!! }
         override fun sendPhoto(photo: Photo, jpeg: ByteArray) {
             log += "bild schicken ${photo.id}"
@@ -487,6 +489,35 @@ class ServerSyncTest {
         assertEquals(1, log.count { large.id in it })
         ServerSync.remove(context, 1000, null)
         assertEquals(emptySet<Photo>(), folder.all().toSet() + folder.deleted())
+    }
+
+    @Test fun captionsMeetOnBothSides() {
+        fun jpeg(content: Int) = byteArrayOf(-1, 0xd8.toByte(), content.toByte(), -1, 0xd9.toByte())
+        run(1000)
+        val folder = PhotoStore.folder(directory)
+        val mine = folder.add(1000, jpeg(1), 5)
+        folder.describe(mine, "Vom Handy", 10)
+        val theirs = Photo(1000, "7-0123456789abcdef")
+        theirPhotos!![theirs] = jpeg(2)
+        // Server vor 0.21 kennen keine Beschreibungen.
+        theirCaptions = null
+        connect()
+        assertTrue(log.none { "beschreibung" in it })
+        theirCaptions = mutableMapOf(theirs.fileName to SharedSetting("Vom Web", 20))
+        log.clear()
+        sync()
+        assertEquals(listOf("beschreibungen 1"), log)
+        PhotoStore.load(directory)
+        assertEquals(mapOf(mine to "Vom Handy", theirs to "Vom Web"), PhotoStore.captions)
+        assertEquals("Vom Handy", theirCaptions!![mine.fileName]!!.value)
+        theirCaptions!![mine.fileName] = SharedSetting("Im Web geändert", 30)
+        val changes = ServerSync.changes
+        log.clear()
+        sync()
+        sync()
+        assertEquals(emptyList<String>(), log)
+        assertEquals("Im Web geändert", folder.captions()[mine]!!.value)
+        assertEquals(changes + 1, ServerSync.changes)
     }
 
     @Test fun namesMeetOnBothSides() {

@@ -63,6 +63,7 @@ internal class StateReader(private val context: Context, private val settings: S
             ratings = RatingStore.ratings,
             names = NameStore.names,
             photos = PhotoStore.photos,
+            captions = PhotoStore.captions,
             shoes = ShoeStore.box,
             diagnostics = diagnostics(now),
             receiving = WatchService.receiving(),

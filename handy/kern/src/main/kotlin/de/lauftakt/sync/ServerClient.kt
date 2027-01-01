@@ -45,6 +45,7 @@ class RemoteState(
     /** Zum Anzeigen statt [user], leer ohne Angabe und bei Servern vor 0.12. */ val firstName: String = "",
     /** null bei Servern vor 0.13, die der App kein Profil zeigen. */ val profile: RemoteProfile? = null,
     /** Bilder zu den Läufen; null bei Servern vor 0.20, die keine annehmen. */ val photos: Set<Photo>? = null, /** Dort gelöschte. */ val deletedPhotos: Set<Photo> = emptySet(),
+    /** Beschreibungen nach Dateinamen des Bilds; null bei Servern vor 0.21. */ val captions: Map<String, SharedSetting>? = null,
 )
 
 /** Freigabe eines Laufs. Ohne [url] ist er nicht geteilt. */
@@ -103,7 +104,7 @@ open class ServerClient(private val address: String, private val token: String? 
                 answer.optJSONObject("places")?.let { o -> o.keys().asSequence().associateWith(o::getString) }.orEmpty(),
                 answer.settings("settings"),
                 answer.optBoolean("reports"), answer.text("updateKey"), answer.optBoolean("sharing"), answer.settings("shoes"), answer.optBoolean("trash"), answer.text("firstName").orEmpty(), answer.optJSONObject("profile")?.let(::profile),
-                answer.photos("photos"), answer.photos("deletedPhotos").orEmpty())
+                answer.photos("photos"), answer.photos("deletedPhotos").orEmpty(), answer.settings("captions"))
         } catch (e: JSONException) {
             throw unsuitable(WRONG_ADDRESS)
         }
@@ -222,6 +223,10 @@ open class ServerClient(private val address: String, private val token: String? 
 
     /** Einträge von ShoeBox. */
     open fun sendShoes(entries: Map<String, SharedSetting>) = put("/api/sync/shoes", entries)
+
+    /** Beschreibungen nach Dateinamen des Bilds. In Teilen, denn der Server begrenzt die Größe einer Anfrage. */
+    open fun sendCaptions(captions: Map<String, SharedSetting>) =
+        captions.entries.chunked(50).forEach { part -> put("/api/sync/captions", part.associate { it.key to it.value }) }
 
     private fun put(path: String, settings: Map<String, SharedSetting>) {
         val body = JSONObject()

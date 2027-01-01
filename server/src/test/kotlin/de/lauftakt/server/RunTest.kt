@@ -246,10 +246,19 @@ class RunTest {
             assertEquals(0, week.previousDistanceM)
             assertTrue(week.hasEarlier)
             assertEquals(0, stats("period=week&offset=-1").summary.runs)
+            suspend fun records(id: Long) = Json.decodeFromString<RunAnswer>(read("/api/runs/$id", cookie).bodyAsText()).records
+            val newest = ids().max()
+            assertEquals(listOf(NewRecordAnswer("longest_run", null, 5000, 4000, false)), records(newest))
+            for (id in ids() - newest) assertEquals("$id", emptyList<NewRecordAnswer>(), records(id))
+            val token = Shares(db).start(anna.id, newest, true)!!.token
+            assertTrue("nicht für Fremde", "\"records\":[]" in read("/api/shared/$token", null).bodyAsText())
             val total = stats("period=total&offset=-3")
             assertEquals("kurze Aufzeichnungen zählen nicht", 2, total.summary.runs)
             assertFalse(total.hasEarlier)
             assertEquals(5000, total.records.single { it.kind == "longest_run" }.value)
+            assertEquals("unabhängig vom Zeitraum", week.streak, total.streak)
+            assertEquals(1 to "Woche in Folge", week.streak.let { it.weeks to it.unit })
+            assertEquals(listOf(true, false, false, false, true), week.streak.recent.takeLast(5))
             assertTrue(total.records.any { it.kind == "best_time" && it.meters == 1000 && it.runId != null })
             for (bad in listOf("", "period=tag", "period=week&offset=1", "period=week&offset=x")) assertEquals(bad, HttpStatusCode.BadRequest, read("/api/stats?$bad", cookie).status)
         }

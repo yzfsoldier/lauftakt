@@ -121,8 +121,12 @@ class AppTest {
         assertEquals(setOf(photo), client.state().photos)
         assertTrue(jpeg.contentEquals(client.photo(photo)))
         assertEquals(ServerException.Problem.REJECTED, problem { client.sendPhoto(photo.copy(run = 5), jpeg) })
+        // Mehr, als in eine Anfrage passt; zu unbekannten Bildern nimmt der Server nichts an.
+        client.sendCaptions((1..400).associate { "photo_1_$it-0123456789abcdef.jpg" to de.lauftakt.sync.SharedSetting("ü".repeat(200), 5) } + (photo.fileName to de.lauftakt.sync.SharedSetting("Am Kanal", 5)))
+        assertEquals(mapOf(photo.fileName to de.lauftakt.sync.SharedSetting("Am Kanal", 5)), client.state().captions)
         client.deletePhoto(photo)
         client.deletePhoto(photo)
+        assertEquals(emptyMap<String, Any>(), client.state().captions)
         client.sendPhoto(photo, jpeg)
         assertEquals("gelöscht bleibt gelöscht", emptySet<Any>() to setOf(photo), client.state().let { it.photos to it.deletedPhotos })
     }

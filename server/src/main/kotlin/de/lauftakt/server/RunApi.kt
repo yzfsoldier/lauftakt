@@ -64,7 +64,8 @@ data class RunAnswer(
     val splits: List<SplitAnswer>, val rating: RatingAnswer?, val weather: WeatherAnswer?, val course: Course,
     /** Nur für den Besitzer, nicht in geteilten Läufen. */ val shoe: RunShoe?,
     /** So hieße er ohne eigenen Namen, auch nur für den Besitzer. */ val automatic: String? = null,
-    /** Kennungen der Bilder. */ val photos: List<String> = emptyList(),
+    val photos: List<PhotoAnswer> = emptyList(),
+    /** Damals neue Rekorde, auch nur für den Besitzer. */ val records: List<NewRecordAnswer> = emptyList(),
 )
 
 @Serializable
@@ -75,10 +76,14 @@ data class SummaryAnswer(
 @Serializable data class BucketAnswer(val label: String, val name: String, val summary: SummaryAnswer)
 @Serializable data class RecordAnswer(val kind: String, /** nur bei Bestzeiten */ val meters: Int?, val value: Int, val date: String, val runId: Long?)
 
+@Serializable data class NewRecordAnswer(val kind: String, /** nur bei Bestzeiten */ val meters: Int?, val value: Int, val previous: Int, /** Inzwischen überboten. */ val beaten: Boolean)
+
+@Serializable data class StreakAnswer(val weeks: Int, val unit: String, val hint: String, val record: String, /** Die letzten Wochen, diese zuletzt. */ val recent: List<Boolean>)
+
 @Serializable
 data class StatsAnswer(
     val title: String, val summary: SummaryAnswer, val weeks: Int, val previous: String, val previousDistanceM: Int?, val hasEarlier: Boolean,
-    val buckets: List<BucketAnswer>, val records: List<RecordAnswer>,
+    val buckets: List<BucketAnswer>, val records: List<RecordAnswer>, /** Hängt nicht vom Zeitraum ab. */ val streak: StreakAnswer,
 )
 
 /** Kürzere Aufzeichnungen sind meist Tests; wie MIN_DISTANCE_M in der App. */
@@ -141,7 +146,7 @@ internal fun Route.runs(store: RunStore, surroundings: Surroundings, clock: Cloc
         val user = call.session.user
         call.respond(call.onRun { userId, id ->
             store.find(userId, id)?.let { stored -> store.load(userId, id)?.first?.let { it.answer(stored, store.places(userId), ZoneId.of(user.timezone)).copy(automatic = RunName.of(it, store.places(userId), ZoneId.of(user.timezone))) } }
-                ?.copy(photos = store.photos(userId, id), shoe = store.shoes.box(userId).of(id)?.let { RunShoe(it.id, it.label) })
+                ?.copy(photos = store.photoAnswers(userId, id), records = newRecords(store.counted(userId), id, ZoneId.of(user.timezone)), shoe = store.shoes.box(userId).of(id)?.let { RunShoe(it.id, it.label) })
         })
     }
     post("/runs/{id}/name") {
@@ -154,7 +159,7 @@ internal fun Route.runs(store: RunStore, surroundings: Surroundings, clock: Cloc
         val period = Period.entries.find { it.name.lowercase() == call.request.queryParameters["period"] }
         val offset = (call.request.queryParameters["offset"] ?: "0").toIntOrNull()
         if (period == null || offset == null || offset !in -5000..0) throw ApiError(HttpStatusCode.BadRequest, tr("Diesen Zeitraum gibt es nicht.", "This period does not exist."))
-        val runs = withContext(Dispatchers.IO) { store.list(user.id) }.map { it.summary.toRecord() }.filter { it.distanceM >= MIN_DISTANCE_M }
+        val runs = withContext(Dispatchers.IO) { store.counted(user.id) }
         call.respond(statistics(runs, period, if (period == Period.TOTAL) 0 else offset, ZoneId.of(user.timezone), clock))
     }
 }
@@ -193,6 +198,15 @@ private fun course(points: List<RunPoint>) = Course(
 /** JSON kennt weder NaN noch unendlich. */
 private fun Float?.finite() = this?.takeIf(Float::isFinite)
 
+/** Läufe, die für Statistik und Rekorde zählen. */
+private fun RunStore.counted(userId: Long) = list(userId).map { it.summary.toRecord() }.filter { it.distanceM >= MIN_DISTANCE_M }
+
+private fun newRecords(runs: List<RunRecord>, id: Long, zone: ZoneId): List<NewRecordAnswer> =
+    runs.find { it.id == id }?.let { Statistics(zone).newRecords(it, runs) }.orEmpty()
+        .map { NewRecordAnswer(it.kind.key, (it.kind as? Record.BestTime)?.meters, it.value, it.previous, it.beaten) }
+
+private val Record.Kind.key get() = if (this is Record.Other) name.lowercase() else "best_time"
+
 private fun statistics(runs: List<RunRecord>, period: Period, offset: Int, zone: ZoneId, clock: Clock): StatsAnswer {
     val statistics = Statistics(zone)
     val today = clock.instant().atZone(zone).toLocalDate()
@@ -207,10 +221,11 @@ private fun statistics(runs: List<RunRecord>, period: Period, offset: Int, zone:
         statistics.records(runs).map { record ->
             val kind = record.kind
             RecordAnswer(
-                if (kind is Record.Other) kind.name.lowercase() else "best_time", (kind as? Record.BestTime)?.meters,
+                kind.key, (kind as? Record.BestTime)?.meters,
                 record.value, record.date.toString(), record.runId,
             )
         },
+        statistics.streak(runs, today).let { StreakAnswer(it.weeks, it.unit, it.hint, it.record, it.recent) },
     )
 }
 
