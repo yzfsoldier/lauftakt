@@ -8,8 +8,6 @@ public class App extends Application {
     public void onCreate() {
         super.onCreate();
         CrashLog.install(this);
-        // Vor allem anderen, denn danach gelten nur noch die neuen Namen.
-        FileMigration.run(this);
         new Settings(this).applyLanguage();
     }
 

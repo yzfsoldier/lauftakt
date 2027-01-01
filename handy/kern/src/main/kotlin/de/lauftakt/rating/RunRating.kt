@@ -31,8 +31,7 @@ data class RunRating(
         .toString()
 
     companion object {
-        /** Datensicherungen bis App 0.44 und Server 0.16 nennen sie noch bewertung_. */
-        private val FILE = Regex("(?:rating|bewertung)_(\\d+)\\.json")
+        private val FILE = Regex("rating_(\\d+)\\.json")
 
         /** Name in Datensicherungen und auf dem Handy. */
         fun fileName(runId: Long) = "rating_$runId.json"

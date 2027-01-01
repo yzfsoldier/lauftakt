@@ -65,11 +65,10 @@ class RunTest {
     /** Aufzeichnung der App zum Lauf aus [FitSamples], 3 s später begonnen und ohne Puls, Höhe und Strecke. */
     private val own = (sequenceOf(RunSamples.HEADER) + RunSamples.run(1791, FitSamples.START_MS + 3000) { 3.0 }).joinToString("\n")
 
-    /** Die Bewertung heißt darin noch wie bis App 0.44. */
     @Test fun backupIsImportedOnce() {
         val a = RunSamples.file(900, 1_000_000)
         val rating = RunRating(7, Feeling.GOOD, "Beine schwer")
-        val backup = zip("lauftakt_a.csv" to a.toByteArray(), "bewertung_1000000.json" to rating.toJson().toByteArray(), "lauftakt_b.csv" to RunSamples.sensorRun().toByteArray())
+        val backup = zip("lauftakt_a.csv" to a.toByteArray(), "rating_1000000.json" to rating.toJson().toByteArray(), "lauftakt_b.csv" to RunSamples.sensorRun().toByteArray())
         assertEquals(ImportResult(added = 2, ratings = 1), import(backup))
         assertEquals(ImportResult(known = 2), import(backup))
         assertEquals(listOf(RunSamples.START + 2000, 1_000_000L), ids())
@@ -81,10 +80,9 @@ class RunTest {
         assertEquals(rating, store.load(anna.id, 1_000_000)!!.second)
     }
 
-    @Test fun backupsWithOldAndNewNamesAreRead() {
-        for (name in listOf("rating_5.json", "bewertung_5.json")) assertEquals(name, 5L, RunRating.runId(name))
+    @Test fun ratingsAreFoundByName() {
+        assertEquals(5L, RunRating.runId(RunRating.fileName(5)))
         for (name in listOf("rating_5.csv", "rating_.json", "xrating_5.json", "weather_5.json")) assertNull(name, RunRating.runId(name))
-        assertTrue(listOf("shoes.json", "schuhe.json").all(de.lauftakt.shoes.ShoeBox::isFile) && !de.lauftakt.shoes.ShoeBox.isFile("shoes.csv"))
     }
 
     @Test fun runsBelongToTheirUser() {

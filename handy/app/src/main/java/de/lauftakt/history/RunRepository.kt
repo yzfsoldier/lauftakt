@@ -69,7 +69,7 @@ class RunRepository(private val resolver: ContentResolver, private val directory
                         while (true) {
                             val entry = zip.nextEntry ?: break
                             val rated = RunRating.runId(entry.name)
-                            if (ShoeBox.isFile(entry.name)) addShoes(zip)
+                            if (entry.name == ShoeBox.FILE) addShoes(zip)
                             else if (rated != null) addRating(zip, rated)
                             else if (!entry.isDirectory) tally.add(zip)
                         }

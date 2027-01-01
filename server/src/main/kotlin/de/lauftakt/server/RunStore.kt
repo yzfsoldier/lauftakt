@@ -364,7 +364,7 @@ class RunStore(internal val db: Database, private val directory: Path, private v
                     val entry = zip.nextEntry ?: break
                     if (entry.isDirectory) continue
                     if (++files > MAX_FILES || bytes > MAX_UNPACKED) throw InvalidInput(tr("Das ZIP enthält zu viele oder zu große Dateien.", "The ZIP contains too many files or files that are too large."))
-                    if (ShoeBox.isFile(entry.name)) {
+                    if (entry.name == ShoeBox.FILE) {
                         ShoeBox.parse(zip.readNBytes(MAX_SHOES).decodeToString())?.let { shoes.merge(userId, it) }
                         continue
                     }

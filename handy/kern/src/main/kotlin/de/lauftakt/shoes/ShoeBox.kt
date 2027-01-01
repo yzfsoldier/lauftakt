@@ -79,10 +79,6 @@ class ShoeBox(val entries: Map<String, SharedSetting> = emptyMap()) {
     companion object {
         /** Name in Datensicherungen und auf dem Handy. */
         const val FILE = "shoes.json"
-
-        /** Datensicherungen bis App 0.44 und Server 0.16 haben noch den deutschen Namen. */
-        fun isFile(name: String) = name == FILE || name == "schuhe.json"
-
         const val NONE = "-"
         private const val SHOE = "schuh/"
         private const val ACTIVE = "aktiv/"

@@ -91,10 +91,10 @@ die Dateien dort bleiben unverändert liegen.
 - **Exportieren:** ein Lauf als CSV über das ⋮-Menü auf seiner Seite, alle als ZIP über
   „Einstellungen“ → „Datensicherung“ → „Sichern“.
 - **Importieren** (ebenfalls unter „Datensicherung“): CSV-Dateien und ZIP-Backups; schon vorhandene Läufe werden übersprungen.
-- Seit App 0.45 und Server 0.17 heißen Bewertungen und Schuhe im ZIP `rating_<id>.json` und `shoes.json`. Ältere ZIPs lassen sich
-  weiter importieren, neue dagegen nur mit diesen Versionen vollständig.
-- App 0.45 benennt beim ersten Start die Dateien der App auf Englisch um (`FileMigration.kt`). Ein Sprung von 0.44 oder älter auf
-  eine Version ohne diesen Umzug ginge schief.
+- Bewertungen und Schuhe heißen im ZIP `rating_<id>.json` und `shoes.json`. Aus ZIPs von App 0.44, Server 0.16 und älter kommen seit App 0.46
+  und Server 0.18 nur noch die Läufe an, dort hießen beide `bewertung_<id>.json` und `schuhe.json`.
+- Nur App 0.45 benennt die Dateien von 0.44 und älter auf Englisch um. Wer von dort kommt, muss 0.45 einmal starten, bevor er eine
+  neuere Version installiert. Sonst ist der Verlauf leer, und ein Abgleich könnte die Läufe auch auf dem Server löschen.
 - Eine Deinstallation löscht alle Läufe in der App. Vorher und vor einem Handywechsel daher
   sichern oder mit dem eigenen Server abgleichen.
 
