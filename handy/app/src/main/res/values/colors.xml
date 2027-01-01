@@ -1,4 +1,10 @@
 <resources>
     <color name="launcher">#C8452A</color>
     <color name="window">#F7F5F2</color>
+    <!-- Wie in ui/Theme.kt; das Widget zeichnet der Startbildschirm. -->
+    <color name="widget_background">#FFFFFF</color>
+    <color name="widget_ink">#1B1D1F</color>
+    <color name="widget_soft">#565C61</color>
+    <color name="widget_accent">#B53A20</color>
+    <color name="widget_missed">#E3DFD9</color>
 </resources>

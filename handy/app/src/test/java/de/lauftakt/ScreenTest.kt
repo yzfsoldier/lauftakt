@@ -1106,6 +1106,17 @@ class ScreenTest {
         compose.onNodeWithText("Längste Serie: 4 Wochen").assertIsDisplayed()
     }
 
+    @Test fun widgetOpensTheStatisticsEachTime() {
+        var state by mutableStateOf(idle.copy(history = emptyList()))
+        compose.setContent { LauftaktTheme(false) { LauftaktApp(state, actions) } }
+        compose.onNodeWithText("Noch keine Läufe").assertDoesNotExist()
+        for (tap in 1..2) {
+            state = state.copy(openStats = tap)
+            compose.onNodeWithText("Nach deinem ersten Lauf findest du hier Statistiken und Rekorde.").assertIsDisplayed()
+            compose.onNodeWithText("Einstellungen").performClick()
+        }
+    }
+
     @Test fun statisticsWithoutRuns() {
         show(idle.copy(history = emptyList()))
         compose.onNodeWithText("Statistik").performClick()

@@ -1,3 +1,8 @@
 <resources>
-    <string name="app_name">Lauftakt</string>
+    <!-- Nur was Android selbst anzeigt; alle übrigen Texte stehen mit tr im Code. -->
+    <string name="app_name" translatable="false">Lauftakt</string>
+    <string name="widget_name">Weekly streak</string>
+    <string name="widget_description">How many weeks in a row you have been running</string>
+    <string name="widget_preview_count" translatable="false">4</string>
+    <string name="widget_preview_unit">weeks in a row</string>
 </resources>

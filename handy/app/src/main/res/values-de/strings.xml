@@ -1,0 +1,5 @@
+<resources>
+    <string name="widget_name">Wochenserie</string>
+    <string name="widget_description">So viele Wochen in Folge bist du gelaufen</string>
+    <string name="widget_preview_unit">Wochen in Folge</string>
+</resources>

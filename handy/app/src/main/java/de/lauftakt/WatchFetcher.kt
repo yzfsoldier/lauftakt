@@ -152,7 +152,10 @@ object WatchFetcher {
             result.onSuccess {
                 added += it.added
                 completed += it.completed
-                if (it.added + it.completed > 0) changes++
+                if (it.added + it.completed > 0) {
+                    changes++
+                    StreakWidget.refresh(context)
+                }
             }.onFailure { failures++ }
         }
 

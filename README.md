@@ -170,6 +170,8 @@ dazu Rekorde. Aufzeichnungen unter 200 m zählen nicht.
 
 - **Serie** (ab App 0.48 und Server 0.21): So viele Wochen in Folge gab es mindestens einen Lauf, dazu die letzten zwölf Wochen und die längste
   Serie. Es zählen Kalenderwochen von Montag bis Sonntag. Fehlt diese Woche noch ein Lauf, bleibt die Serie bis Sonntag bestehen.
+- **Widget** (ab App 0.49): Die Serie gibt es auch für den Startbildschirm: lange auf eine freie Stelle drücken → „Widgets“ → „Lauftakt“.
+  Je nach Größe zeigt es nur die Zahl, dazu die letzten Wochen oder auch den Hinweis; Antippen öffnet die Statistik (`StreakWidget.kt`).
 - **Neue Rekorde** (ab App 0.48 und Server 0.21) stehen mit Pokal auf der Seite des Laufs, der sie aufgestellt hat: Bestzeiten, längster
   Lauf, Höhenmeter und Tempotreue, jeweils mit dem Wert davor. Sie bleiben dort auch stehen, wenn ein späterer Lauf besser war. Der erste
   Lauf und die erste Zeit über eine Strecke zählen nicht, denn sie überbieten nichts. In geteilten Läufen erscheinen sie nicht.

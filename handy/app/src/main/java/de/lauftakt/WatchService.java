@@ -300,6 +300,7 @@ public class WatchService extends Service {
         player.stop();
         speaker.shutdown();
         closeCsv();
+        StreakWidget.refresh(this);
         ServerSync.request(this);
         if (wakeLock.isHeld()) {
             wakeLock.release();

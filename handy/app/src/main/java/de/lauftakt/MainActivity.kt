@@ -79,6 +79,7 @@ class MainActivity : ComponentActivity(), AppActions {
     private var seenChanges = changes()
     private var state by mutableStateOf(AppState())
     private var openRun: Long? = null
+    private var openStats = 0
     private val idle = Handler(Looper.getMainLooper())
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -86,6 +87,7 @@ class MainActivity : ComponentActivity(), AppActions {
         exportId = savedInstanceState?.getLong(EXPORT_ID) ?: 0L
         if (savedInstanceState == null) {
             openRun = ReportService.runToOpen(intent)
+            if (StreakWidget.wasTapped(intent)) openStats++
             finishLogin(intent)
         }
         settings = Settings(this)
@@ -109,7 +111,7 @@ class MainActivity : ComponentActivity(), AppActions {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         finishLogin(intent)
-        openRun = ReportService.runToOpen(intent) ?: return
+        if (StreakWidget.wasTapped(intent)) openStats++ else openRun = ReportService.runToOpen(intent) ?: return
         refresh()
     }
 
@@ -252,6 +254,7 @@ class MainActivity : ComponentActivity(), AppActions {
         if (code == settings.language()) return
         settings.setLanguage(code)
         WatchService.languageChanged()
+        StreakWidget.draw(this)
         // Baut alle Bildschirme neu auf, die Einstellungen bleiben dabei offen.
         recreate()
     }
@@ -372,7 +375,7 @@ class MainActivity : ComponentActivity(), AppActions {
             seenChanges = changes()
             loadHistory()
         }
-        state = reader.read().copy(history = history, openRun = openRun)
+        state = reader.read().copy(history = history, openRun = openRun, openStats = openStats)
     }
 
     override fun loadHistory() = changeHistory { null }
@@ -479,6 +482,7 @@ class MainActivity : ComponentActivity(), AppActions {
                 message to loaded
             }
             history = loaded
+            StreakWidget.update(this@MainActivity, loaded)
             if (upload) ServerSync.request(this@MainActivity)
             refresh()
             fetchMissing()

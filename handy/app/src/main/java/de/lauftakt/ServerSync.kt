@@ -177,10 +177,15 @@ object ServerSync {
             val result = withContext(Dispatchers.IO) {
                 syncer.sync(recording, rejected, twoWay) { part, total -> scope.launch { if (busy) status = tr("Gleiche ab: $part von $total", "Syncing: $part of $total") } }
             }
-            if (result.changedPhone) changes++
+            if (result.changedPhone) changed(app)
             lastSuccess = SystemClock.elapsedRealtime()
             tr("Zuletzt um ${LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))}: ${describe(result)}", "Last at ${LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))}: ${describe(result)}")
         }
+    }
+
+    private fun changed(app: Context) {
+        changes++
+        StreakWidget.refresh(app)
     }
 
     /** Es gibt etwas Neues. Gleicht ab, sobald Internet da ist, auch wenn die App dann nicht offen ist. */
@@ -241,7 +246,7 @@ object ServerSync {
         val syncer = try { syncer(app) } catch (e: ServerException) { return { throw ReportException(e.message.orEmpty()) } }
         return {
             try {
-                if (syncer.sync(recording, rejected, twoWay) { _, _ -> }.changedPhone) scope.launch { changes++ }
+                if (syncer.sync(recording, rejected, twoWay) { _, _ -> }.changedPhone) scope.launch { changed(app) }
                 syncer.report(id)
             } catch (e: ServerException) {
                 throw ReportException(e.message.orEmpty())
@@ -316,7 +321,7 @@ object ServerSync {
             val syncer = syncer(app)
             withContext(Dispatchers.IO) {
                 action(client(account.address, account.token())) {
-                    if (syncer.sync(recording, rejected, twoWay) { _, _ -> }.changedPhone) scope.launch { changes++ }
+                    if (syncer.sync(recording, rejected, twoWay) { _, _ -> }.changedPhone) scope.launch { changed(app) }
                 } to ""
             }
         } catch (e: ServerException) {

@@ -44,6 +44,7 @@ enum class Section(private val de: String, private val en: String, @DrawableRes 
 fun LauftaktApp(state: AppState, actions: AppActions) {
     var section by rememberSaveable { mutableStateOf(Section.RUN) }
     LaunchedEffect(state.openRun) { if (state.openRun != null) section = Section.HISTORY }
+    LaunchedEffect(state.openStats) { if (state.openStats > 0) section = Section.STATS }
     // Bei großer Systemschrift wächst die Leiste nur wenig mit, sonst wird „Einstellungen“ abgeschnitten.
     val labelSize = LocalDensity.current.fontScale.let { 11.sp * (minOf(it, 1.1f) / it) }
     Scaffold(

@@ -45,6 +45,8 @@ data class AppState(
     val shoes: ShoeBox = ShoeBox(),
     /** Lauf, der im Verlauf erscheinen soll, etwa nach dem Tippen auf eine Benachrichtigung. */
     val openRun: Long? = null,
+    /** Steigt, wenn die Statistik erscheinen soll. */
+    val openStats: Int = 0,
     val diagnostics: List<Pair<String, String>> = emptyList(),
     /** Das Datenfeld sendet gerade, auch ohne laufenden Lauf. */
     val receiving: Boolean = false,

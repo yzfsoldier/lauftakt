@@ -175,9 +175,12 @@ class Statistics(private val zone: ZoneId) {
         return records
     }
 
-    fun streak(runs: List<RunRecord>, today: LocalDate): Streak {
+    fun streak(runs: List<RunRecord>, today: LocalDate): Streak = streakOf(runs.map(::date), today)
+
+    /** Dafür reichen die Tage der Läufe. */
+    fun streakOf(days: List<LocalDate>, today: LocalDate): Streak {
         val now = monday(today)
-        val weeks = runs.mapTo(mutableSetOf()) { monday(date(it)) }
+        val weeks = days.mapTo(mutableSetOf(), ::monday)
         val last = if (now in weeks) now else now.minusWeeks(1)
         return Streak(
             generateSequence(last) { it.minusWeeks(1) }.takeWhile { it in weeks }.count(),
