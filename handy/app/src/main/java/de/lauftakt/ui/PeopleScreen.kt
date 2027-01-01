@@ -27,6 +27,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,13 +62,14 @@ class SeenRun(val run: RunRecord, val name: String, val weather: Weather?, val p
 internal fun PeopleScreen(state: AppState, actions: AppActions, modifier: Modifier = Modifier) {
     var person by rememberSaveable { mutableStateOf<Long?>(null) }
     var run by rememberSaveable { mutableStateOf<Long?>(null) }
+    val pictures = remember { PersonPictures(actions) }
     val owner = person
     val open = run
     when {
-        owner == null -> PeopleList(actions, { person = it }, modifier.statusBarsPadding())
+        owner == null -> PeopleList(actions, pictures, { person = it }, modifier.statusBarsPadding())
         open == null -> {
             BackHandler { person = null }
-            PersonScreen(owner, actions, { person = null }, { run = it }, modifier.statusBarsPadding())
+            PersonScreen(owner, actions, pictures, { person = null }, { run = it }, modifier.statusBarsPadding())
         }
         else -> {
             BackHandler { run = null }
@@ -77,7 +79,7 @@ internal fun PeopleScreen(state: AppState, actions: AppActions, modifier: Modifi
 }
 
 @Composable
-private fun PeopleList(actions: AppActions, onOpen: (Long) -> Unit, modifier: Modifier) {
+private fun PeopleList(actions: AppActions, pictures: PersonPictures, onOpen: (Long) -> Unit, modifier: Modifier) {
     var people by remember { mutableStateOf<People?>(null) }
     var text by rememberSaveable { mutableStateOf("") }
     var hits by remember { mutableStateOf<List<Person>?>(null) }
@@ -126,7 +128,7 @@ private fun PeopleList(actions: AppActions, onOpen: (Long) -> Unit, modifier: Mo
         }
         val found = people
         if (found != null && found.requests.isNotEmpty()) item(key = "requests") {
-            PersonPanel(tr("Möchten dir folgen", "Want to follow you"), found.requests, "", onOpen) {
+            PersonPanel(tr("Möchten dir folgen", "Want to follow you"), found.requests, "", pictures, onOpen) {
                 Button({ change(it, FollowChange.ACCEPT) }, enabled = !busy) { Text(tr("Annehmen", "Accept")) }
                 TextButton({ change(it, FollowChange.REMOVE) }, enabled = !busy) { Text(tr("Ablehnen", "Decline")) }
             }
@@ -138,15 +140,15 @@ private fun PeopleList(actions: AppActions, onOpen: (Long) -> Unit, modifier: Mo
                     text, { text = it }, Modifier.fillMaxWidth(), label = { Text(tr("Vorname oder Benutzername", "First name or username")) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
                 )
-                hits?.let { PersonRows(it, tr("Niemanden gefunden.", "Nobody found."), onOpen, following) }
+                hits?.let { PersonRows(it, tr("Niemanden gefunden.", "Nobody found."), pictures, onOpen, following) }
             }
         }
         if (found == null) {
             if (error.isEmpty()) item { Panel { Label(tr("Frage den Server …", "Asking the server …")) } }
         } else {
-            item(key = "following") { PersonPanel(tr("Du folgst", "You follow"), found.following, tr("Noch niemandem.", "Nobody yet."), onOpen, following) }
+            item(key = "following") { PersonPanel(tr("Du folgst", "You follow"), found.following, tr("Noch niemandem.", "Nobody yet."), pictures, onOpen, following) }
             item(key = "followers") {
-                PersonPanel(tr("Deine Follower", "Your followers"), found.followers, tr("Noch keine.", "None yet."), onOpen) {
+                PersonPanel(tr("Deine Follower", "Your followers"), found.followers, tr("Noch keine.", "None yet."), pictures, onOpen) {
                     TextButton({ change(it, FollowChange.REMOVE) }, enabled = !busy) { Text(tr("Entfernen", "Remove")) }
                 }
             }
@@ -156,22 +158,37 @@ private fun PeopleList(actions: AppActions, onOpen: (Long) -> Unit, modifier: Mo
 }
 
 @Composable
-private fun PersonPanel(title: String, people: List<Person>, empty: String, onOpen: (Long) -> Unit, buttons: @Composable (Person) -> Unit) = Panel {
+private fun PersonPanel(title: String, people: List<Person>, empty: String, pictures: PersonPictures, onOpen: (Long) -> Unit, buttons: @Composable (Person) -> Unit) = Panel {
     Text(title, style = MaterialTheme.typography.titleMedium)
-    PersonRows(people, empty, onOpen, buttons)
+    PersonRows(people, empty, pictures, onOpen, buttons)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PersonRows(people: List<Person>, empty: String, onOpen: (Long) -> Unit, buttons: @Composable (Person) -> Unit) {
+private fun PersonRows(people: List<Person>, empty: String, pictures: PersonPictures, onOpen: (Long) -> Unit, buttons: @Composable (Person) -> Unit) {
     if (people.isEmpty()) Label(empty)
     for (person in people) Column {
-        Column(Modifier.fillMaxWidth().clickable { onOpen(person.id) }.padding(vertical = 8.dp)) {
-            Text(person.name, style = MaterialTheme.typography.bodyLarge)
-            Label("@${person.username}")
+        Row(Modifier.fillMaxWidth().clickable { onOpen(person.id) }.padding(vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            PersonAvatar(person, pictures)
+            Column {
+                Text(person.name, style = MaterialTheme.typography.bodyLarge)
+                Label("@${person.username}")
+            }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { buttons(person) }
     }
+}
+
+/** Profilbilder, solange der Bereich offen ist. Sie bleiben nicht auf dem Handy liegen. */
+private class PersonPictures(private val actions: AppActions) {
+    private val loaded = mutableMapOf<Pair<Long, Long>, ImageBitmap>()
+    suspend fun load(person: Person): ImageBitmap? = (person.id to person.picture).let { key -> loaded[key] ?: actions.personPicture(person.id)?.also { loaded[key] = it } }
+}
+
+/** Der Server nennt ein Bild nur, wenn ich es sehen darf. */
+@Composable
+private fun PersonAvatar(person: Person, pictures: PersonPictures) = key(person.id) {
+    Avatar(person.name, person.picture, tr("Profilbild von ${person.name}", "Profile picture of ${person.name}"), 48.dp) { pictures.load(person) }
 }
 
 /** Folgen, anfragen oder beides beenden. */
@@ -181,7 +198,7 @@ private fun FollowButton(person: Person, enabled: Boolean, onChange: (FollowChan
     else Button({ onChange(FollowChange.FOLLOW) }, enabled = enabled) { Text(if (person.open) tr("Folgen", "Follow") else tr("Folgen anfragen", "Request to follow")) }
 
 @Composable
-private fun PersonScreen(id: Long, actions: AppActions, onBack: () -> Unit, onRun: (Long) -> Unit, modifier: Modifier) {
+private fun PersonScreen(id: Long, actions: AppActions, pictures: PersonPictures, onBack: () -> Unit, onRun: (Long) -> Unit, modifier: Modifier) {
     var found by remember { mutableStateOf<PersonRuns?>(null) }
     var error by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(true) }
@@ -201,7 +218,8 @@ private fun PersonScreen(id: Long, actions: AppActions, onBack: () -> Unit, onRu
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onBack) { Icon(painterResource(R.drawable.ic_back), tr("Zurück zu den Freunden", "Back to friends")) }
-                Column(Modifier.weight(1f)) {
+                if (person != null) PersonAvatar(person, pictures)
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
                     Text(person?.name.orEmpty(), style = MaterialTheme.typography.headlineSmall)
                     if (person != null) Label("@${person.username}" + if (person.followsMe) tr(" · folgt dir", " · follows you") else "")
                 }

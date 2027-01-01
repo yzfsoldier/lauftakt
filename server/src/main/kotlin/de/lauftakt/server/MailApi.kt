@@ -70,6 +70,13 @@ internal class Letters(private val mailer: Mailer, private val origin: String) {
         listOf(tr("Der Link gilt 24 Stunden lang. Wenn du das nicht warst, kannst du diese Mail ignorieren.", "The link works for 24 hours. If this was not you, you can ignore this email.")),
     ))
 
+    fun followRequest(to: String, user: User, from: User) = mailer.send(to, Letter(
+        tr("${from.shown} möchte dir folgen", "${from.shown} wants to follow you"), hello(user.shown),
+        tr("${from.shown} (@${from.name}) hat dir bei Lauftakt eine Freundschaftsanfrage geschickt. Annehmen oder ablehnen kannst du sie hier:", "${from.shown} (@${from.name}) has sent you a friend request on Lauftakt. You can accept or decline it here:"),
+        tr("Anfrage ansehen", "View request") to "$origin/friends",
+        listOf(tr("Diese Mails stellst du im Profil unter „Benachrichtigungen“ ab.", "You can turn off these emails in your profile under “Notifications”.")),
+    ))
+
     fun changed(to: String, name: String) = mailer.send(to, Letter(
         tr("Deine E-Mail-Adresse wurde geändert", "Your email address has been changed"), hello(name),
         tr("zu deinem Konto gehört jetzt eine andere E-Mail-Adresse. Wenn du das nicht warst, wende dich bitte gleich an den Admin.", "your account now has a different email address. If this was not you, please contact the admin right away."),

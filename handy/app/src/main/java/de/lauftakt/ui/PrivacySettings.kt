@@ -32,22 +32,21 @@ internal fun PrivacySettings(privacy: Privacy, actions: AppActions) = Panel {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
 
-    fun save(runs: Audience? = null, open: Boolean? = null) {
+    fun save(runs: Audience? = null, open: Boolean? = null, picture: Audience? = null) {
         busy = true
         error = ""
         scope.launch {
-            error = actions.savePrivacy(runs, open)
+            error = actions.savePrivacy(runs, open, picture)
             busy = false
         }
     }
 
     Text(tr("Privatsphäre", "Privacy"), style = MaterialTheme.typography.titleMedium)
     Label(tr("Wer deine Läufe sehen darf, sieht Strecke, Werte und Bilder. Bewertung, Notizen und KI-Berichte siehst immer nur du.", "Anyone who may see your runs sees the route, values and pictures. Only you ever see ratings, notes and AI reports."))
-    Column(Modifier.selectableGroup()) {
-        Text(tr("Wer kann meine Läufe sehen?", "Who can see my runs?"), style = MaterialTheme.typography.bodyLarge)
-        Choice(tr("Alle", "Everyone"), tr("Jeder mit einem Konto auf diesem Server", "Anyone with an account on this server"), privacy.runs == Audience.EVERYONE, !busy) { save(runs = Audience.EVERYONE) }
-        Choice(tr("Follower", "Followers"), tr("Nur wer dir folgt", "Only people who follow you"), privacy.runs == Audience.FOLLOWERS, !busy) { save(runs = Audience.FOLLOWERS) }
-        Choice(tr("Nur ich", "Only me"), tr("Niemand sonst, auch keine Follower", "Nobody else, not even followers"), privacy.runs == Audience.ME, !busy) { save(runs = Audience.ME) }
+    AudienceChoice(tr("Wer kann meine Läufe sehen?", "Who can see my runs?"), privacy.runs, !busy) { save(runs = it) }
+    privacy.picture?.let { picture ->
+        AudienceChoice(tr("Wer kann mein Profilbild sehen?", "Who can see my profile picture?"), picture, !busy) { save(picture = it) }
+        Label(tr("Alle anderen sehen den ersten Buchstaben deines Vornamens.", "Everyone else sees the first letter of your first name."))
     }
     Column(Modifier.selectableGroup()) {
         Text(tr("Wer darf mir folgen?", "Who can follow me?"), style = MaterialTheme.typography.bodyLarge)
@@ -60,11 +59,19 @@ internal fun PrivacySettings(privacy: Privacy, actions: AppActions) = Panel {
 }
 
 @Composable
-private fun Choice(title: String, hint: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) = Row(
+private fun AudienceChoice(title: String, chosen: Audience, enabled: Boolean, onChoose: (Audience) -> Unit) = Column(Modifier.selectableGroup()) {
+    Text(title, style = MaterialTheme.typography.bodyLarge)
+    Choice(tr("Alle", "Everyone"), tr("Jeder mit einem Konto auf diesem Server", "Anyone with an account on this server"), chosen == Audience.EVERYONE, enabled) { onChoose(Audience.EVERYONE) }
+    Choice(tr("Follower", "Followers"), tr("Nur wer dir folgt", "Only people who follow you"), chosen == Audience.FOLLOWERS, enabled) { onChoose(Audience.FOLLOWERS) }
+    Choice(tr("Nur ich", "Only me"), tr("Niemand sonst, auch keine Follower", "Nobody else, not even followers"), chosen == Audience.ME, enabled) { onChoose(Audience.ME) }
+}
+
+@Composable
+internal fun Choice(title: String, hint: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) = Row(
     Modifier.fillMaxWidth().selectable(selected, enabled, Role.RadioButton) { if (!selected) onClick() }.padding(vertical = 8.dp),
     Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
 ) {
-    RadioButton(selected, null)
+    RadioButton(selected, null, enabled = enabled)
     Column {
         Text(title, style = MaterialTheme.typography.bodyLarge)
         Label(hint)

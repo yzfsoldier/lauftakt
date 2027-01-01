@@ -1,5 +1,6 @@
 package de.lauftakt
 
+import android.app.NotificationManager
 import android.app.job.JobScheduler
 import android.net.Uri
 import android.os.Looper
@@ -17,6 +18,8 @@ import de.lauftakt.report.ReportException
 import de.lauftakt.report.ReportRunner
 import de.lauftakt.report.RunReport
 import de.lauftakt.social.Audience
+import de.lauftakt.social.Notice
+import de.lauftakt.social.Notices
 import de.lauftakt.social.Privacy
 import de.lauftakt.sync.FollowChange
 import de.lauftakt.sync.People
@@ -81,6 +84,7 @@ class ServerSyncTest {
     private val theirDeletedPhotos = mutableSetOf<Photo>()
     private var reports = false
     private var theirRequests: Int? = null
+    private var theirNotices: Notices? = null
     private var updateKey: String? = null
     private val theirReports = mutableMapOf<Long, String>()
     /** Was der Server auf Nachfrage zu einem laufenden Bericht antwortet. */
@@ -92,7 +96,8 @@ class ServerSyncTest {
         private fun ask() { failure?.let { throw ServerException("Störung", it) } }
         override fun check() = ask()
         override fun login(code: String, verifier: String) = "geheim-$code" to user
-        override fun state(): RemoteState { ask(); assertEquals("geheim-c1", token); return RemoteState(user, remote.toMap(), deleted?.toSet(), mapKey, places, theirSettings?.toMap(), reports, updateKey, sharing = true, shoes = theirShoes?.toMap(), trash = true, firstName = firstName, profile = theirProfile, photos = theirPhotos?.keys?.toSet(), deletedPhotos = theirDeletedPhotos.toSet(), captions = theirCaptions?.toMap(), requests = theirRequests) }
+        override fun state(): RemoteState { ask(); assertEquals("geheim-c1", token); return RemoteState(user, remote.toMap(), deleted?.toSet(), mapKey, places, theirSettings?.toMap(), reports, updateKey, sharing = true, shoes = theirShoes?.toMap(), trash = true, firstName = firstName, profile = theirProfile, photos = theirPhotos?.keys?.toSet(), deletedPhotos = theirDeletedPhotos.toSet(), captions = theirCaptions?.toMap(), requests = theirRequests, notices = theirNotices) }
+        override fun changeFollowNotice(notice: Notice): Notices { ask(); return theirNotices!!.copy(follow = notice).also { theirNotices = it } }
         override fun people(): People { ask(); return People(requests = List(theirRequests!!) { Person(it + 2L, "P$it", "p$it") }) }
         override fun changeFollow(id: Long, change: FollowChange) { ask(); log += "$change $id"; theirRequests = theirRequests!! - 1 }
         override fun sendCaptions(captions: Map<String, SharedSetting>) { log += "beschreibungen ${captions.size}"; theirCaptions!! += captions }
@@ -127,10 +132,10 @@ class ServerSyncTest {
         override fun share(id: Long, hideEnds: Boolean): SharedLink { ask(); assertTrue("vorher hochgeladen", id in remote); log += "teilen $id"; return SharedLink("$id", hideEnds) }
         override fun unshare(id: Long) { ask(); log += "beenden $id" }
         override fun rename(firstName: String, lastName: String): RemoteProfile { ask(); return theirProfile!!.copy(firstName = firstName.trim(), lastName = lastName).also { theirProfile = it } }
-        override fun changePrivacy(runs: Audience?, open: Boolean?): RemoteProfile {
+        override fun changePrivacy(runs: Audience?, open: Boolean?, picture: Audience?): RemoteProfile {
             ask()
             val old = theirProfile!!.privacy!!
-            return theirProfile!!.copy(privacy = Privacy(runs ?: old.runs, open ?: old.open)).also { theirProfile = it }
+            return theirProfile!!.copy(privacy = Privacy(runs ?: old.runs, open ?: old.open, picture ?: old.picture)).also { theirProfile = it }
         }
         override fun changeTimezone(timezone: String): RemoteProfile { ask(); return theirProfile!!.copy(timezone = timezone).also { theirProfile = it } }
         override fun picture(): ByteArray { ask(); log += "bild"; return theirPicture }
@@ -615,6 +620,67 @@ class ServerSyncTest {
         assertNull(state.requests)
     }
 
+    @Test fun friendRequestsAreAnnouncedOnce() {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val jobs = context.getSystemService(JobScheduler::class.java)
+        fun shown() = manager.activeNotifications.map { it.tag to it.notification.extras.getString("android.text") }.sortedBy { it.first }
+        fun check() {
+            var done = false
+            ServerSync.checkRequests(context) { done = true }
+            val until = System.currentTimeMillis() + 10_000
+            while (!done && System.currentTimeMillis() < until) {
+                shadowOf(Looper.getMainLooper()).idle()
+                Thread.sleep(5)
+            }
+            assertTrue(done)
+        }
+        connect()
+        sync()
+        assertNull("Server vor 0.26", state.notices)
+        assertNull(jobs.getPendingJob(2))
+        theirRequests = 1
+        theirNotices = Notices()
+        sync()
+        assertEquals(listOf("2" to "P0 (@p0) möchte dir folgen."), shown())
+        assertTrue(jobs.getPendingJob(2)!!.let { it.isPeriodic && it.isPersisted })
+        manager.cancelAll()
+        check()
+        assertEquals("nicht noch einmal", 0, shown().size)
+        theirRequests = 2
+        check()
+        assertEquals(listOf("3"), shown().map { it.first })
+        assertEquals(2, state.requests)
+        runBlocking { ServerSync.people(context) }
+        assertEquals("im Bereich gesehen", 0, shown().size)
+        theirRequests = 3
+        check()
+        theirRequests = 2
+        check()
+        assertEquals("zurückgezogen", 0, shown().size)
+        assertEquals("", runBlocking { ServerSync.changeFollowNotice(context, Notice.OFF) })
+        assertEquals(Notice.OFF, state.notices!!.follow)
+        assertNull(jobs.getPendingJob(2))
+        theirRequests = 4
+        sync()
+        runBlocking { ServerSync.changeFollowNotice(context, Notice.APP) }
+        check()
+        assertEquals("nach dem Einschalten nichts Altes", 0, shown().size)
+        runBlocking { ServerSync.changeFollowNotice(context, Notice.EMAIL) }
+        assertNull("nur Mail", jobs.getPendingJob(2))
+        runBlocking { ServerSync.changeFollowNotice(context, Notice.BOTH) }
+        assertTrue(jobs.getPendingJob(2) != null)
+        theirRequests = 5
+        failure = ServerException.Problem.UNREACHABLE
+        check()
+        failure = null
+        check()
+        assertEquals(1, shown().size)
+        failure = ServerException.Problem.LOGGED_OUT
+        check()
+        assertEquals("abgemeldet", 0, shown().size)
+        assertNull(jobs.getPendingJob(2))
+    }
+
     @Test fun profileIsEditedOnTheServer() {
         connect()
         sync()
@@ -628,12 +694,16 @@ class ServerSyncTest {
         assertEquals("", runBlocking { ServerSync.changeTimezone(context, "Asia/Tokyo") })
         assertEquals("Asia/Tokyo", state.profile!!.timezone)
         assertNull("Server vor 0.25", state.profile!!.privacy)
+        theirProfile = theirProfile!!.copy(privacy = Privacy(picture = null))
+        sync()
+        assertEquals("Server 0.25", Privacy(picture = null), state.profile!!.privacy)
         theirProfile = theirProfile!!.copy(privacy = Privacy())
         sync()
         assertEquals(Privacy(), state.profile!!.privacy)
         assertEquals("", runBlocking { ServerSync.changePrivacy(context, Audience.FOLLOWERS, null) })
         assertEquals("", runBlocking { ServerSync.changePrivacy(context, null, true) })
-        assertEquals(Privacy(Audience.FOLLOWERS, open = true), state.profile!!.privacy)
+        assertEquals("", runBlocking { ServerSync.changePrivacy(context, null, null, Audience.EVERYONE) })
+        assertEquals(Privacy(Audience.FOLLOWERS, open = true, picture = Audience.EVERYONE), state.profile!!.privacy)
         failure = ServerException.Problem.UNREACHABLE
         assertEquals("Störung", runBlocking { ServerSync.rename(context, "X", "") })
         assertEquals("Änni", state.user)

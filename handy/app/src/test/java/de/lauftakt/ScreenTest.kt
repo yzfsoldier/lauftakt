@@ -54,6 +54,9 @@ import de.lauftakt.rating.RunRating
 import de.lauftakt.report.ReportRunner
 import de.lauftakt.report.RunReport
 import de.lauftakt.social.Audience
+import de.lauftakt.social.MailBlock
+import de.lauftakt.social.Notice
+import de.lauftakt.social.Notices
 import de.lauftakt.social.Privacy
 import de.lauftakt.sync.FollowChange
 import de.lauftakt.sync.People
@@ -147,10 +150,13 @@ class ScreenTest {
         override suspend fun unshareRun(id: Long): ShareResult { calls += "unshare"; link = SharedLink(hours = 48); return ShareResult(link) }
         override suspend fun saveName(firstName: String, lastName: String): String { calls += "name $firstName $lastName"; return shareError }
         override suspend fun saveTimezone(timezone: String): String { calls += "zone $timezone"; return shareError }
-        override suspend fun savePrivacy(runs: Audience?, open: Boolean?): String { calls += "privacy $runs $open"; return shareError }
+        override suspend fun savePrivacy(runs: Audience?, open: Boolean?, picture: Audience?): String { calls += "privacy $runs $open" + if (picture != null) " $picture" else ""; return shareError }
+        override suspend fun personPicture(person: Long): ImageBitmap? { calls += "picture $person"; return Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { eraseColor(0xff3377aa.toInt()) }.asImageBitmap() }
         override suspend fun savePicture(picture: android.net.Uri) = ""
         override suspend fun removePicture(): String { calls += "remove picture"; return "" }
         override suspend fun profilePicture(version: Long): ImageBitmap? = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { eraseColor(0xff3377aa.toInt()) }.asImageBitmap()
+        override suspend fun saveFollowNotice(notice: Notice): String { calls += "notice $notice"; return shareError }
+        override fun openNotificationSettings() { calls += "allow" }
         override suspend fun people() = Answer(people.takeIf { shareError.isEmpty() }, shareError)
         override suspend fun findPeople(text: String) = Answer(listOf(CARLA).filter { text in it.username })
         override suspend fun person(id: Long) = Answer(PersonRuns(BERT, seenRuns))
@@ -786,6 +792,9 @@ class ScreenTest {
         compose.onNodeWithText("Freunde").performClick()
         compose.onNodeWithText("Möchten dir folgen").assertIsDisplayed()
         compose.onNodeWithText("Noch keine.").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Profilbild von Bert").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Profilbild von Carla").assertDoesNotExist()
+        assertEquals(listOf("picture 2"), calls.filter { "picture" in it })
         save("leute")
         compose.onNodeWithText("Annehmen").performClick()
         compose.onNodeWithText("Ablehnen").performClick()
@@ -838,7 +847,10 @@ class ScreenTest {
         // Server vor 0.25
         compose.onNodeWithText("Privatsphäre").assertDoesNotExist()
         fun show(privacy: Privacy) { state = state.copy(server = state.server.copy(profile = RemoteProfile("anna", privacy = privacy))) }
-        show(Privacy())
+        // Server 0.25
+        show(Privacy(picture = null))
+        compose.onNodeWithText("Nur du siehst es.", substring = true).assertExists()
+        compose.onNodeWithText("Wer kann mein Profilbild sehen?").assertDoesNotExist()
         compose.onNodeWithText("Nur ich").assertIsSelected().performClick()
         compose.onNodeWithText("Privates Konto").assertIsSelected()
         compose.onNodeWithText("Follower").performClick()
@@ -848,11 +860,40 @@ class ScreenTest {
         compose.onNodeWithText(shareError).assertIsDisplayed()
         compose.onNodeWithText("Nur ich").assertIsSelected()
         compose.onNodeWithText("Dein Konto ist offen", substring = true).assertDoesNotExist()
-        show(Privacy(Audience.FOLLOWERS, open = true))
-        compose.onNodeWithText("Follower").assertIsSelected()
+        show(Privacy(Audience.FOLLOWERS, open = true, picture = Audience.ME))
+        compose.onAllNodesWithText("Follower")[0].assertIsSelected()
+        compose.onAllNodesWithText("Nur ich")[1].assertIsSelected()
+        compose.onNodeWithText("Nur du siehst es.", substring = true).assertDoesNotExist()
+        compose.onAllNodesWithText("Alle")[1].performClick()
         compose.onNodeWithText("Dein Konto ist offen", substring = true).assertIsDisplayed()
         save("privatsphaere")
-        assertEquals(listOf("privacy FOLLOWERS null", "privacy null true", "privacy EVERYONE null"), calls.filter { "privacy" in it })
+        assertEquals(listOf("privacy FOLLOWERS null", "privacy null true", "privacy EVERYONE null", "privacy null null EVERYONE"), calls.filter { "privacy" in it })
+    }
+
+    @Test @Config(qualifiers = "w360dp-h1900dp-xhdpi") fun noticesAreChosenInTheProfile() {
+        var state by mutableStateOf(idle.copy(server = ServerState("lauf.example.de", "anna", confirmed = true, twoWay = true, requests = 1, profile = RemoteProfile("anna"))))
+        compose.setContent { LauftaktTheme(false) { LauftaktApp(state, actions) } }
+        compose.onNodeWithText("Einstellungen").performClick()
+        compose.onNodeWithText("Öffnen").performClick()
+        // Server vor 0.26
+        compose.onNodeWithText("Benachrichtigungen").assertDoesNotExist()
+        fun show(notices: Notices, silenced: Boolean = false) { state = state.copy(server = state.server.copy(notices = notices), settings = state.settings.copy(silenced = silenced)) }
+        show(Notices(blocked = MailBlock.ADDRESS), silenced = true)
+        compose.onNodeWithText("App-Benachrichtigung").assertIsSelected()
+        compose.onNodeWithText("E-Mail").assertIsNotEnabled()
+        compose.onNodeWithText("App und E-Mail").assertIsNotEnabled()
+        assertEquals(2, compose.onAllNodesWithText("Hinterlege dafür", substring = true).fetchSemanticsNodes().size)
+        compose.onNodeWithText("In Android erlauben").performClick()
+        save("benachrichtigungen")
+        show(Notices(address = "anna@example.de"))
+        compose.onNodeWithText("In Android erlauben").assertDoesNotExist()
+        compose.onNodeWithText("An anna@example.de").assertExists()
+        compose.onNodeWithText("E-Mail").performClick()
+        compose.onNodeWithText("App und E-Mail").performClick()
+        compose.onNodeWithText("Aus").performClick()
+        assertEquals(listOf("allow", "notice EMAIL", "notice BOTH", "notice OFF"), calls.filter { "notice" in it || it == "allow" })
+        state = state.copy(openFriends = 1)
+        compose.onNodeWithText("Freunde finden").assertIsDisplayed()
     }
 
     @Test @Config(qualifiers = "w360dp-h2200dp-xhdpi") fun timezoneOfTheAccountCanBeChanged() {
@@ -1372,7 +1413,7 @@ class ScreenTest {
     }
 
     private companion object {
-        val BERT = Person(2, "Bert", "bert", following = true, followsMe = true, visible = true)
+        val BERT = Person(2, "Bert", "bert", following = true, followsMe = true, visible = true, picture = 7)
         val CARLA = Person(3, "Carla", "carla", asksMe = true)
     }
 }

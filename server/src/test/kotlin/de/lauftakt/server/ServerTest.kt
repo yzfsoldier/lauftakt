@@ -78,7 +78,7 @@ class ServerTest {
         assertEquals(HttpStatusCode.Forbidden, send("/api/setup", setup("falsch")).status)
         assertFalse(accounts.hasUsers())
         val done = send("/api/setup", setup())
-        assertEquals("""{"name":"jörg","admin":true,"timezone":"Europe/Berlin","firstName":"","lastName":"","picture":0,"privacy":{"runs":"me","open":false}}""", done.bodyAsText())
+        assertEquals("""{"name":"jörg","admin":true,"timezone":"Europe/Berlin","firstName":"","lastName":"","picture":0,"privacy":{"runs":"me","open":false,"picture":"me"}}""", done.bodyAsText())
         assertEquals(HttpStatusCode.OK, read("/api/me", cookie(done)).status)
         assertEquals(HttpStatusCode.Conflict, send("/api/setup", setup(name = "zweiter")).status)
         assertNull(accounts.createFirstAdmin("zweiter", PASSWORD, "UTC"))
@@ -206,15 +206,17 @@ class ServerTest {
         val admin = cookie(send("/api/setup", setup()))
         accounts.createUser("anna", PASSWORD, "Europe/Berlin", Role.USER)
         val anna = cookie(send("/api/login", login("anna")))
-        fun privacy(runs: String, open: Boolean) = """"privacy":{"runs":"$runs","open":$open}"""
+        fun privacy(runs: String, open: Boolean, picture: String = "me") = """"privacy":{"runs":"$runs","open":$open,"picture":"$picture"}"""
         assertTrue(privacy("me", false) in read("/api/me", anna).bodyAsText())
         assertEquals(HttpStatusCode.Unauthorized, send("/api/me/privacy", """{"open":true}""").status)
         assertTrue(privacy("followers", false) in send("/api/me/privacy", """{"runs":"followers"}""", anna).bodyAsText())
         assertTrue(privacy("followers", true) in send("/api/me/privacy", """{"open":true}""", anna).bodyAsText())
         assertTrue(privacy("followers", true) in send("/api/me/privacy", "{}", anna).bodyAsText())
         assertEquals(HttpStatusCode.UnprocessableEntity, send("/api/me/privacy", """{"runs":"world","open":false}""", anna).status)
+        assertEquals(HttpStatusCode.UnprocessableEntity, send("/api/me/privacy", """{"runs":"me","picture":"world"}""", anna).status)
         assertTrue("nichts davon übernommen", privacy("followers", true) in read("/api/me", anna).bodyAsText())
-        assertTrue("auch nach erneutem Anmelden", privacy("followers", true) in send("/api/login", login("anna")).bodyAsText())
+        assertTrue(privacy("followers", true, "everyone") in send("/api/me/privacy", """{"picture":"everyone"}""", anna).bodyAsText())
+        assertTrue("auch nach erneutem Anmelden", privacy("followers", true, "everyone") in send("/api/login", login("anna")).bodyAsText())
         assertTrue("andere Konten bleiben, wie sie sind", privacy("me", false) in read("/api/me", admin).bodyAsText())
     }
 

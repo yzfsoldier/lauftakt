@@ -50,6 +50,7 @@ fun LauftaktApp(state: AppState, actions: AppActions) {
     LaunchedEffect(state.openRun) { if (state.openRun != null) section = Section.HISTORY }
     // Nach dem Abmelden gibt es den Bereich nicht mehr.
     LaunchedEffect(requests == null) { if (requests == null && section == Section.PEOPLE) section = Section.RUN }
+    LaunchedEffect(state.openFriends) { if (state.openFriends > 0 && requests != null) section = Section.PEOPLE }
     LaunchedEffect(state.openStats) { if (state.openStats > 0) section = Section.STATS }
     // Bei großer Systemschrift wächst die Leiste nur wenig mit, sonst wird „Einstellungen“ abgeschnitten.
     // Mit fünf Einträgen ist für das Wort noch weniger Platz.

@@ -57,8 +57,8 @@ Notizen, filtern nach Jahr und Länge. Herunterziehen gleicht mit dem Server ab.
 
 ## Profil und Schuhe
 
-Das Profil steht oben in den „Einstellungen“: Name, Bild, Privatsphäre, Ziel, Schrittfrequenz, Zeitzone und Schuhe. Name, Bild,
-Privatsphäre und Zeitzone liegen auf dem Server.
+Das Profil steht oben in den „Einstellungen“: Name, Bild, Privatsphäre, Benachrichtigungen, Ziel,
+Schrittfrequenz, Zeitzone und Schuhe. Name, Bild, Privatsphäre, Benachrichtigungen und Zeitzone liegen auf dem Server.
 
 Der aktive Schuh zählt jeden Lauf, der nach dem Aktivieren beginnt. Kilometer von früher trägt man beim Anlegen ein. Auf der Seite eines
 Laufs lässt sich ein anderer Schuh wählen.
@@ -70,13 +70,27 @@ Im Profil stellt man ein, wer die eigenen Läufe sehen darf und wer einem folgen
 | Einstellung | Auswahl |
 |---|---|
 | Wer kann meine Läufe sehen? | **Alle:** jeder mit einem Konto auf diesem Server. **Follower:** nur wer einem folgt. **Nur ich:** niemand sonst. |
+| Wer kann mein Profilbild sehen? | Dieselbe Auswahl, unabhängig von den Läufen. Alle anderen sehen den ersten Buchstaben des Vornamens. |
 | Wer darf mir folgen? | **Offenes Konto:** jeder sofort. **Privates Konto:** nur nach Zustimmung. |
 
-Jedes Konto beginnt mit „Nur ich“ und „Privates Konto“. Geteilte Links funktionieren unabhängig davon.
+Jedes Konto beginnt überall mit „Nur ich“ und mit „Privates Konto“. Geteilte Links funktionieren unabhängig davon.
 
 Wer deine Läufe sehen darf, sieht Strecke samt Start und Ziel, Messwerte, Wetter, Name und Bilder des Laufs. Bewertung, Notizen,
-KI-Bericht, Schuh und Rekorde siehst nur du. Vorname und Benutzername kann jeder mit einem Konto auf dem Server finden, den Nachnamen,
-das Profilbild und die E-Mail-Adresse nicht.
+KI-Bericht, Schuh und Rekorde siehst nur du. Vorname und Benutzername kann jeder mit einem Konto auf dem Server finden, den Nachnamen
+und die E-Mail-Adresse nicht.
+
+## Benachrichtigungen
+
+Im Profil wählt man, wie man von Freundschaftsanfragen erfährt:
+
+| Auswahl | Was passiert |
+|---|---|
+| Aus | Anfragen stehen nur im Bereich „Freunde“. |
+| App-Benachrichtigung | Die App fragt den Server etwa jede halbe Stunde und bei jedem Abgleich. Android kann das hinauszögern, etwa im Energiesparmodus. So ist es voreingestellt. |
+| E-Mail | Der Server schickt gleich eine Mail. Dafür braucht er einen [Mailserver](server.md) und das Konto eine bestätigte E-Mail-Adresse. |
+| App und E-Mail | Beides zugleich. |
+
+Wer eine Anfrage zurückzieht und neu stellt, löst innerhalb eines Tages nur eine Mail aus.
 
 ## Freunde
 

@@ -68,7 +68,7 @@ internal fun ProfilePanel(profile: RemoteProfile?, actions: AppActions, onOpen: 
     }
 }
 
-/** Dasselbe wie im Web unter „Profil“: Bild, Name, Privatsphäre, Training, Schuhe und Zeitzone. Nur das Zieltempo steht in der App bei „Lauf“. */
+/** Dasselbe wie im Web unter „Profil“: Bild, Name, Privatsphäre, Benachrichtigungen, Training, Schuhe und Zeitzone. Nur das Zieltempo steht in der App bei „Lauf“. */
 @Composable
 internal fun ProfileScreen(state: AppState, actions: AppActions, onBack: () -> Unit, modifier: Modifier = Modifier) =
     Column(modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -79,6 +79,7 @@ internal fun ProfileScreen(state: AppState, actions: AppActions, onBack: () -> U
         val profile = state.server.profile
         if (profile != null) Identity(profile, actions)
         profile?.privacy?.let { PrivacySettings(it, actions) }
+        state.server.notices?.let { NoticeSettings(it, state.settings.silenced, actions) }
         TrainingSettings(state.settings, actions)
         ShoeSettings(state, actions)
         if (profile != null && profile.timezone.isNotEmpty()) TimezoneSettings(profile.timezone, actions)
@@ -115,7 +116,10 @@ private fun Identity(profile: RemoteProfile, actions: AppActions) {
     Panel {
         Text(tr("Profilbild", "Profile picture"), style = MaterialTheme.typography.titleMedium)
         Avatar(profile, actions, 120.dp, Modifier.align(Alignment.CenterHorizontally))
-        Label(tr("Wird quadratisch aus der Mitte zugeschnitten. Nur du siehst es.", "Is cropped to a square from the centre. Only you can see it."))
+        Label(
+            tr("Wird quadratisch aus der Mitte zugeschnitten. ", "Is cropped to a square from the centre. ") +
+                if (profile.privacy?.picture == null) tr("Nur du siehst es.", "Only you can see it.") else tr("Wer es sehen kann, stellst du unter „Privatsphäre“ ein.", "You choose who can see it under “Privacy”."),
+        )
         if (pictureError.isNotEmpty()) Text(pictureError, color = MaterialTheme.colorScheme.error)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilledTonalButton({ picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }, enabled = !busy) {
@@ -159,16 +163,20 @@ private fun NameField(value: String, label: String, onChange: (String) -> Unit) 
     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, autoCorrectEnabled = false),
 )
 
-/** Rundes Profilbild, ohne Bild der Anfangsbuchstabe. */
 @Composable
-private fun Avatar(profile: RemoteProfile, actions: AppActions, size: Dp, modifier: Modifier = Modifier) {
+private fun Avatar(profile: RemoteProfile, actions: AppActions, size: Dp, modifier: Modifier = Modifier) =
+    Avatar(profile.shown, profile.picture, tr("Dein Profilbild", "Your profile picture"), size, modifier) { actions.profilePicture(profile.picture) }
+
+/** Rundes Profilbild, ohne Bild der Anfangsbuchstabe. [version] ist 0 ohne Bild, [load] holt es. */
+@Composable
+internal fun Avatar(name: String, version: Long, description: String, size: Dp, modifier: Modifier = Modifier, load: suspend () -> ImageBitmap?) {
     var image by remember { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(profile.picture) { image = if (profile.picture == 0L) null else actions.profilePicture(profile.picture) }
+    LaunchedEffect(version) { image = if (version == 0L) null else load() }
     val shown = image
-    if (shown != null) Image(shown, tr("Dein Profilbild", "Your profile picture"), modifier.size(size).clip(CircleShape), contentScale = ContentScale.Crop)
+    if (shown != null) Image(shown, description, modifier.size(size).clip(CircleShape), contentScale = ContentScale.Crop)
     else Surface(modifier.size(size).clearAndSetSemantics {}, CircleShape, MaterialTheme.colorScheme.primaryContainer) {
         Box(contentAlignment = Alignment.Center) {
-            Text(profile.shown.take(1).uppercase(), style = if (size > 80.dp) MaterialTheme.typography.displayMedium else MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+            Text(name.take(1).uppercase(), style = if (size > 80.dp) MaterialTheme.typography.displayMedium else MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
         }
     }
 }

@@ -31,11 +31,11 @@ internal val PICTURE_PATHS = listOf("/api/me/picture", "/api/sync/profile/pictur
 /** Profil für die App; [picture] wie in [User]. */
 @Serializable data class ProfileAnswer(val name: String, val firstName: String, val lastName: String, val picture: Long, /** Für die Anzeige im Web (ab 0.14). */ val timezone: String, /** Ab 0.25. */ val privacy: PrivacyAnswer)
 
-/** [runs] ist ein Schlüssel aus [Audience]. */
-@Serializable data class PrivacyAnswer(val runs: String, val open: Boolean)
-@Serializable data class PrivacyRequest(val runs: String? = null, val open: Boolean? = null)
+/** [runs] und [picture] sind Schlüssel aus [Audience]. */
+@Serializable data class PrivacyAnswer(val runs: String, val open: Boolean, /** Ab 0.26. */ val picture: String)
+@Serializable data class PrivacyRequest(val runs: String? = null, val open: Boolean? = null, val picture: String? = null)
 
-internal fun Privacy.answer() = PrivacyAnswer(runs.key, open)
+internal fun Privacy.answer() = PrivacyAnswer(runs.key, open, (picture ?: Audience.ME).key)
 
 internal fun User.profile() = ProfileAnswer(name, real.first, real.last, picture, timezone, privacy.answer())
 
@@ -115,8 +115,8 @@ internal inline fun <reified T : Any> Route.profile(path: String, accounts: Acco
     }
     post("$path/privacy") {
         val request = call.receive<PrivacyRequest>()
-        val runs = request.runs?.let { Audience.of(it) ?: throw InvalidInput(tr("Diese Einstellung gibt es nicht.", "There is no such setting.")) }
-        call.respond(answer(withContext(Dispatchers.IO) { accounts.changePrivacy(call.session.user, runs, request.open) }))
+        val (runs, picture) = listOf(request.runs, request.picture).map { key -> key?.let { Audience.of(it) ?: throw InvalidInput(tr("Diese Einstellung gibt es nicht.", "There is no such setting.")) } }
+        call.respond(answer(withContext(Dispatchers.IO) { accounts.changePrivacy(call.session.user, runs, request.open, picture) }))
     }
     get("$path/picture") {
         val image = withContext(Dispatchers.IO) { pictures.find(call.session.user.id) } ?: throw ApiError(HttpStatusCode.NotFound, tr("Es gibt kein Profilbild.", "There is no profile picture."))

@@ -27,6 +27,7 @@ import de.lauftakt.rating.RatingStore
 import de.lauftakt.report.ReportException
 import de.lauftakt.report.ReportRunner
 import de.lauftakt.report.RunReport
+import de.lauftakt.social.Notice
 import de.lauftakt.sync.FollowChange
 import de.lauftakt.sync.People
 import de.lauftakt.sync.Person
@@ -78,7 +79,7 @@ object ServerSync {
     internal fun state(context: Context): ServerState {
         val account = account(context)
         return ServerState(
-            account.address.removePrefix("https://"), account.shownName.takeIf { account.connected }, account.confirmed, account.twoWay, busy, status, preview, backup(context).exists(), account.sharing, account.trash && account.twoWay, account.profile, account.requests,
+            account.address.removePrefix("https://"), account.shownName.takeIf { account.connected }, account.confirmed, account.twoWay, busy, status, preview, backup(context).exists(), account.sharing, account.trash && account.twoWay, account.profile, account.requests, account.notices,
         )
     }
 
@@ -122,6 +123,7 @@ object ServerSync {
     /** Beim Öffnen der App. */
     internal fun opened(context: Context) {
         val account = account(context)
+        planNotices(context)
         if (busy || !account.connected) return
         if (!account.confirmed) {
             if (preview == null) check(context)
@@ -188,6 +190,8 @@ object ServerSync {
                 syncer.sync(recording, rejected, twoWay) { part, total -> scope.launch { if (busy) status = tr("Gleiche ab: $part von $total", "Syncing: $part of $total") } }
             }
             if (result.changedPhone) changed(app)
+            planNotices(app)
+            if ((account(app).requests ?: 0) > 0 || account(app).knownRequests.isNotEmpty()) requestsOf(app)
             lastSuccess = SystemClock.elapsedRealtime()
             tr("Zuletzt um ${LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))}: ${describe(result)}", "Last at ${LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))}: ${describe(result)}")
         }
@@ -302,7 +306,7 @@ object ServerSync {
 
     internal suspend fun changeTimezone(context: Context, timezone: String): String = changeProfile(context) { it.changeTimezone(timezone) }
 
-    internal suspend fun changePrivacy(context: Context, runs: Audience?, open: Boolean?): String = changeProfile(context) { it.changePrivacy(runs, open) }
+    internal suspend fun changePrivacy(context: Context, runs: Audience?, open: Boolean?, picture: Audience? = null): String = changeProfile(context) { it.changePrivacy(runs, open, picture) }
 
     internal suspend fun savePicture(context: Context, picture: Uri): String {
         val image = withContext(Dispatchers.IO) { ProfilePicture.prepare(context, picture) }
@@ -323,7 +327,39 @@ object ServerSync {
         withContext(Dispatchers.IO) { ProfilePicture.load(context, version) }
             ?: ask(context) { client, _ -> client.picture() }.first?.let { withContext(Dispatchers.IO) { ProfilePicture.store(context, version, it) } }
 
-    internal suspend fun people(context: Context): Answer<People> = answer(context) { it.people() }.also { it.value?.let { found -> account(context).requests = found.requests.size } }
+    internal suspend fun people(context: Context): Answer<People> = requestsOf(context, shown = true)
+
+    /** Fragt nach Anfragen und meldet neue. [shown]: Der Nutzer sieht sie gerade selbst. */
+    private suspend fun requestsOf(context: Context, shown: Boolean = false): Answer<People> = answer(context) { it.people() }.also { answer ->
+        val requests = answer.value?.requests ?: return@also
+        val account = account(context)
+        account.requests = requests.size
+        val known = account.knownRequests
+        val now = requests.associateBy { "${it.id}" }
+        for (person in if (shown) known + now.keys else known - now.keys) FriendNotices.cancel(context, person)
+        if (!shown && account.notices?.follow?.app == true) for ((id, person) in now) if (id !in known) FriendNotices.show(context, person)
+        // Auch ohne Meldung merken, sonst käme beim Einschalten alles Alte auf einmal.
+        account.knownRequests = now.keys
+    }
+
+    /** Aus [FriendNoticeJob]. */
+    internal fun checkRequests(context: Context, done: () -> Unit) {
+        val app = context.applicationContext
+        if (account(app).notices?.follow?.app != true) return done()
+        scope.launch {
+            try { requestsOf(app) } catch (e: Exception) { Log.w("Lauftakt", "Anfragen nicht abgerufen", e) }
+            done()
+        }
+    }
+
+    private fun planNotices(context: Context) = FriendNoticeJob.plan(context, account(context).notices?.follow?.app == true)
+
+    internal suspend fun changeFollowNotice(context: Context, notice: Notice): String {
+        val changed = answer(context) { it.changeFollowNotice(notice) }
+        changed.value?.let { account(context).notices = it }
+        planNotices(context)
+        return changed.error
+    }
 
     internal suspend fun findPeople(context: Context, text: String): Answer<List<Person>> = answer(context) { it.findPeople(text) }
 
@@ -341,6 +377,9 @@ object ServerSync {
     /** Bleibt nicht auf dem Handy liegen. */
     internal suspend fun seenPhoto(context: Context, person: Long, photo: Photo, side: Int): Bitmap? =
         answer(context) { it.seenPhoto(person, photo) }.value?.let { withContext(Dispatchers.Default) { PhotoStore.bitmap(it, side) } }
+
+    internal suspend fun personPicture(context: Context, person: Long): Bitmap? =
+        answer(context) { it.personPicture(person) }.value?.let { withContext(Dispatchers.Default) { PhotoStore.bitmap(it, 512) } }
 
     private suspend fun <T : Any> answer(context: Context, action: (ServerClient) -> T): Answer<T> = ask(context) { client, _ -> action(client) }.let { (value, error) -> Answer(value, error) }
 
@@ -376,7 +415,9 @@ object ServerSync {
     }
 
     private fun forget(context: Context) {
+        for (person in account(context).knownRequests) FriendNotices.cancel(context, person)
         account(context).disconnect()
+        planNotices(context)
         ProfilePicture.clear(context)
         if (!hasUpdateKey(context)) Updater.reset()
         preview = null
@@ -424,6 +465,7 @@ object ServerSync {
                 account.sharing = it.sharing
                 account.trash = it.trash
                 account.requests = it.requests
+                account.notices = it.notices
                 account.setProfile(it.profile, it.firstName)
                 if (it.updateKey != null) Settings(app).forgetOldUpdateKey()
             },

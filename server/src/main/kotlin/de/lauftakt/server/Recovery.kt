@@ -14,7 +14,7 @@ class Recovery(private val db: Database, private val clock: Clock = Clock.system
     fun forgot(nameOrEmail: String): Triple<User, String, String>? = db.transaction {
         val key = Accounts.normalize(nameOrEmail)
         val (user, email) = query(
-            """SELECT id, name, role, timezone, email, first_name, last_name, picture_at, run_audience, open_account FROM users
+            """SELECT id, name, role, timezone, email, first_name, last_name, picture_at, run_audience, open_account, picture_audience FROM users
                WHERE (name = ? OR email = ?) AND email IS NOT NULL AND password_hash IS NOT NULL AND locked = 0""", key, key,
         ) { Accounts.user(it) to it.getString(5) }.singleOrNull() ?: return@transaction null
         Triple(user, email, insert(user, "password", email, PASSWORD_LIFETIME))
@@ -41,7 +41,8 @@ class Recovery(private val db: Database, private val clock: Clock = Clock.system
     }
 
     fun removeEmail(user: User) = db.transaction {
-        update("UPDATE users SET email = NULL WHERE id = ?", user.id)
+        // Mails gehen nun nicht mehr, dann soll die App Bescheid geben.
+        update("UPDATE users SET email = NULL, follow_notice = CASE WHEN follow_notice IN ('email', 'both') THEN 'app' ELSE follow_notice END WHERE id = ?", user.id)
         update("DELETE FROM mail_tokens WHERE user_id = ?", user.id)
     }
 
@@ -68,7 +69,7 @@ class Recovery(private val db: Database, private val clock: Clock = Clock.system
     }
 
     private fun Connection.find(token: String, purpose: String): Pair<User, String>? = query(
-        """SELECT u.id, u.name, u.role, u.timezone, t.email, u.first_name, u.last_name, u.picture_at, u.run_audience, u.open_account FROM mail_tokens t JOIN users u ON u.id = t.user_id
+        """SELECT u.id, u.name, u.role, u.timezone, t.email, u.first_name, u.last_name, u.picture_at, u.run_audience, u.open_account, u.picture_audience FROM mail_tokens t JOIN users u ON u.id = t.user_id
            WHERE t.token_hash = ? AND t.purpose = ? AND t.expires_at > ? AND u.locked = 0""", Accounts.digest(token), purpose, clock.millis(),
     ) { Accounts.user(it) to it.getString(5) }.singleOrNull()
 

@@ -111,7 +111,7 @@ class AdminTest {
         val password = Json.decodeFromString<NewPasswordAnswer>(send("/api/admin/users", """{"name":"Bert"}""", chef).bodyAsText()).password
         assertEquals(HttpStatusCode.UnprocessableEntity, send("/api/admin/users", """{"name":"bert"}""", chef).status)
         val answer = send("/api/login", login("bert", password))
-        assertEquals("""{"name":"bert","admin":false,"timezone":"Europe/Berlin","firstName":"","lastName":"","picture":0,"privacy":{"runs":"me","open":false}}""", answer.bodyAsText())
+        assertEquals("""{"name":"bert","admin":false,"timezone":"Europe/Berlin","firstName":"","lastName":"","picture":0,"privacy":{"runs":"me","open":false,"picture":"me"}}""", answer.bodyAsText())
         val bert = cookies(answer).single()
         val id = overview(chef).users.single { it.name == "bert" }.also { assertEquals(1, it.devices); assertNotNull(it.lastSeen); assertFalse(it.self) }.id
 
@@ -174,7 +174,7 @@ class AdminTest {
         assertEquals(HttpStatusCode.NotFound, send("/api/invite", """{"token":"erfunden"}""").status)
         assertEquals("vergebener Name verbraucht sie nicht", HttpStatusCode.UnprocessableEntity, send("/api/invite/accept", accept(token, "chef")).status)
         val done = send("/api/invite/accept", accept(token))
-        assertEquals("""{"name":"carla","admin":false,"timezone":"UTC","firstName":"","lastName":"","picture":0,"privacy":{"runs":"me","open":false}}""", done.bodyAsText())
+        assertEquals("""{"name":"carla","admin":false,"timezone":"UTC","firstName":"","lastName":"","picture":0,"privacy":{"runs":"me","open":false,"picture":"me"}}""", done.bodyAsText())
         assertEquals(HttpStatusCode.OK, read("/api/me", cookies(done).single()).status)
         assertEquals(HttpStatusCode.NotFound, send("/api/invite/accept", accept(token, "dora")).status)
 
@@ -192,7 +192,7 @@ class AdminTest {
         assertTrue(read("/api/status").bodyAsText().contains("\"oidc\":\"Single Sign-on\""))
         val (page, session) = enter()
         assertEquals("/", page)
-        assertEquals("""{"name":"alex","admin":false,"timezone":"Europe/Berlin","firstName":"","lastName":"","picture":0,"privacy":{"runs":"me","open":false}}""", read("/api/me", session).bodyAsText())
+        assertEquals("""{"name":"alex","admin":false,"timezone":"Europe/Berlin","firstName":"","lastName":"","picture":0,"privacy":{"runs":"me","open":false,"picture":"me"}}""", read("/api/me", session).bodyAsText())
         assertEquals(OwnLoginAnswer(hasPassword = false, linked = true), Json.decodeFromString<OwnLoginAnswer>(read("/api/me/login", session).bodyAsText()))
         provider.name = "umbenannt"
         assertEquals(read("/api/me", session).bodyAsText(), read("/api/me", enter().second).bodyAsText())

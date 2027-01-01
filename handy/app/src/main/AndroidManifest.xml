@@ -11,6 +11,8 @@
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Damit die App auch nach einem Neustart des Handys nach Freundschaftsanfragen fragt. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Für das Wetter und für KI-Berichte über den selbst eingetragenen Server. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Für Updates ohne Store: laden im WLAN, installieren möglichst ohne Rückfrage. -->
@@ -61,6 +63,11 @@
 
         <service
             android:name=".SyncJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <service
+            android:name=".FriendNoticeJob"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
 

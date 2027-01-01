@@ -90,6 +90,8 @@ fun Application.lauftakt(
     val shares = Shares(runs.db, clock)
     val pictures = Pictures(runs.db, clock)
     val people = People(runs.db, clock)
+    val notices = NoticeStore(runs.db, config.mail != null)
+    val followMails = letters?.let { FollowMails(notices, it, this, clock) }
     surroundings.start()
     monitor.subscribe(ApplicationStopped) {
         surroundings.close()
@@ -137,14 +139,15 @@ fun Application.lauftakt(
             sharedPhoto(shares, runs)
             protected("App") {
                 install(LoginRequired) { this.accounts = accounts }
-                sync(config, accounts, people, runs, surroundings, reports)
+                sync(config, accounts, people, notices, runs, surroundings, reports)
                 syncServices(runs, reports)
                 syncShoes(runs)
                 syncPhotos(runs)
                 shareRun("/sync/runs/{id}", config, shares)
                 trash("/sync/trash", runs)
                 profile("/sync/profile", accounts, pictures) { it.profile() }
-                people("/sync/people", people, runs)
+                people("/sync/people", people, runs, pictures, followMails)
+                notices("/sync/profile", notices)
                 seenRecording(people, runs)
             }
             protected("Browser") {
@@ -153,14 +156,15 @@ fun Application.lauftakt(
                     this.cookies = cookies
                 }
                 appCode(codes)
-                account(accounts, administration, runs, cookies, clock)
+                account(accounts, administration, notices, runs, cookies, clock)
                 if (oidc != null) oidcLink(config, config.oidc, oidc, accounts, administration, flowCookie, clock)
                 if (letters != null) ownEmail(accounts, recovery, letters, clock)
                 administration(config, administration, runs, letters)
                 runs(runs, surroundings, clock)
                 trash("/trash", runs)
                 profile("/me", accounts, pictures) { it.answer() }
-                people("/people", people, runs)
+                people("/people", people, runs, pictures, followMails)
+                notices("/me", notices)
                 seenRun(people, runs)
                 services(runs, reports, clock)
                 shoes(runs)
@@ -245,10 +249,13 @@ private fun Route.open(config: Config, accounts: Accounts, administration: Admin
 }
 
 /** Eigenes Konto. Jeder Zugriff ist an den angemeldeten Nutzer gebunden. */
-private fun Route.account(accounts: Accounts, administration: Administration, runs: RunStore, cookies: SafeCookie, clock: Clock) {
+private fun Route.account(accounts: Accounts, administration: Administration, notices: NoticeStore, runs: RunStore, cookies: SafeCookie, clock: Clock) {
     val passwordAttempts = Throttle(10, clock)
 
-    get("/me") { call.respond(call.session.user.answer()) }
+    get("/me") {
+        withContext(Dispatchers.IO) { notices.rememberLanguage(call.session.user.id) }
+        call.respond(call.session.user.answer())
+    }
     get("/me/login") {
         val user = call.session.user
         call.respond(withContext(Dispatchers.IO) { OwnLoginAnswer(accounts.hasPassword(user), administration.isLinked(user), accounts.email(user)) })

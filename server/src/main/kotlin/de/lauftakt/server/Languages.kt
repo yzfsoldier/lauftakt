@@ -29,8 +29,9 @@ internal fun Application.languages() = intercept(ApplicationCallPipeline.Setup) 
 }
 
 /** Führt [action] später in der Sprache aus, die jetzt gilt. */
-internal fun <T> inThisLanguage(action: () -> T): () -> T {
-    val language = Lang.current
+internal fun <T> inThisLanguage(action: () -> T): () -> T = inLanguage(Lang.current, action)
+
+internal fun <T> inLanguage(language: Language, action: () -> T): () -> T {
     return {
         val before = Lang.thread.get()
         Lang.thread.set(language)

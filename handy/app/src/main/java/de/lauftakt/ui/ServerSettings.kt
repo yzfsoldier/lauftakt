@@ -20,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import de.lauftakt.social.Notices
 
 /** Was der erste Abgleich ändern würde, jeweils als Zahl der Läufe. */
 data class SyncPreview(
@@ -36,6 +37,7 @@ data class ServerState(
     /** Der Server zeigt der App seinen Papierkorb. */ val trash: Boolean = false,
     /** null, solange der Server der App kein Profil zeigt. */ val profile: RemoteProfile? = null,
     /** Offene Anfragen zum Folgen; null: Es gibt den Bereich „Freunde“ nicht. */ val requests: Int? = null,
+    /** null, solange der Server keine kennt. */ val notices: Notices? = null,
 )
 
 @Composable

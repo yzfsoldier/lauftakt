@@ -13,6 +13,7 @@ import de.lauftakt.rating.RunRating
 import de.lauftakt.report.ReportRunner
 import de.lauftakt.report.RunReport
 import de.lauftakt.social.Audience
+import de.lauftakt.social.Notice
 import de.lauftakt.sync.FollowChange
 import de.lauftakt.sync.People
 import de.lauftakt.sync.Person
@@ -52,6 +53,8 @@ data class AppState(
     val openRun: Long? = null,
     /** Steigt, wenn die Statistik erscheinen soll. */
     val openStats: Int = 0,
+    /** Steigt, wenn der Bereich „Freunde“ erscheinen soll. */
+    val openFriends: Int = 0,
     val diagnostics: List<Pair<String, String>> = emptyList(),
     /** Das Datenfeld sendet gerade, auch ohne laufenden Lauf. */
     val receiving: Boolean = false,
@@ -98,6 +101,8 @@ data class SettingsState(
     val speech: Boolean = true,
     val autoStart: Boolean = false,
     val batteryRestricted: Boolean = false,
+    /** Android zeigt von dieser App keine Benachrichtigungen. */
+    val silenced: Boolean = false,
     val goal: String = "",
     /** Der eigene Lauftakt-Server erstellt KI-Berichte. Nur dann gibt es neue. */
     val serverReports: Boolean = false,
@@ -168,7 +173,9 @@ interface AppActions {
     suspend fun saveName(firstName: String, lastName: String): String
     suspend fun saveTimezone(timezone: String): String
     /** Ändert nur, was nicht null ist. */
-    suspend fun savePrivacy(runs: Audience? = null, open: Boolean? = null): String
+    suspend fun savePrivacy(runs: Audience? = null, open: Boolean? = null, picture: Audience? = null): String
+    suspend fun saveFollowNotice(notice: Notice): String
+    fun openNotificationSettings()
     suspend fun savePicture(picture: Uri): String
     suspend fun removePicture(): String
     /** Null, wenn das Bild gerade nicht zu bekommen ist. */
@@ -176,6 +183,8 @@ interface AppActions {
     suspend fun people(): Answer<People>
     suspend fun findPeople(text: String): Answer<List<Person>>
     suspend fun person(id: Long): Answer<PersonRuns>
+    /** Null, wenn das Bild gerade nicht zu bekommen ist. */
+    suspend fun personPicture(person: Long): ImageBitmap?
     /** Leer, wenn es geklappt hat, sonst der Grund. */
     suspend fun changeFollow(id: Long, change: FollowChange): String
     suspend fun seenRun(person: Long, run: Long): Answer<SeenRun>

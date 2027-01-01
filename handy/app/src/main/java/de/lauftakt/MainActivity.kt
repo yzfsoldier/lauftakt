@@ -39,6 +39,7 @@ import de.lauftakt.rating.RunRating
 import de.lauftakt.report.ReportRunner
 import de.lauftakt.report.ReportService
 import de.lauftakt.social.Audience
+import de.lauftakt.social.Notice
 import de.lauftakt.sync.FollowChange
 import de.lauftakt.ui.AppActions
 import de.lauftakt.ui.AppState
@@ -82,6 +83,7 @@ class MainActivity : ComponentActivity(), AppActions {
     private var state by mutableStateOf(AppState())
     private var openRun: Long? = null
     private var openStats = 0
+    private var openFriends = 0
     private val idle = Handler(Looper.getMainLooper())
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -90,6 +92,7 @@ class MainActivity : ComponentActivity(), AppActions {
         if (savedInstanceState == null) {
             openRun = ReportService.runToOpen(intent)
             if (StreakWidget.wasTapped(intent)) openStats++
+            if (FriendNotices.wasTapped(intent)) openFriends++
             finishLogin(intent)
         }
         settings = Settings(this)
@@ -113,7 +116,11 @@ class MainActivity : ComponentActivity(), AppActions {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         finishLogin(intent)
-        if (StreakWidget.wasTapped(intent)) openStats++ else openRun = ReportService.runToOpen(intent) ?: return
+        when {
+            StreakWidget.wasTapped(intent) -> openStats++
+            FriendNotices.wasTapped(intent) -> openFriends++
+            else -> openRun = ReportService.runToOpen(intent) ?: return
+        }
         refresh()
     }
 
@@ -301,13 +308,17 @@ class MainActivity : ComponentActivity(), AppActions {
     override suspend fun unshareRun(id: Long) = ServerSync.unshare(this, id)
     override suspend fun saveName(firstName: String, lastName: String) = ServerSync.rename(this, firstName, lastName)
     override suspend fun saveTimezone(timezone: String) = ServerSync.changeTimezone(this, timezone)
-    override suspend fun savePrivacy(runs: Audience?, open: Boolean?) = ServerSync.changePrivacy(this, runs, open)
+    override suspend fun savePrivacy(runs: Audience?, open: Boolean?, picture: Audience?) = ServerSync.changePrivacy(this, runs, open, picture)
     override suspend fun savePicture(picture: Uri) = ServerSync.savePicture(this, picture)
     override suspend fun removePicture() = ServerSync.removePicture(this)
     override suspend fun profilePicture(version: Long): ImageBitmap? = ServerSync.picture(this, version)?.asImageBitmap()
+    override suspend fun saveFollowNotice(notice: Notice) = ServerSync.changeFollowNotice(this, notice)
+    override fun openNotificationSettings() =
+        startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName))
     override suspend fun people() = ServerSync.people(this)
     override suspend fun findPeople(text: String) = ServerSync.findPeople(this, text)
     override suspend fun person(id: Long) = ServerSync.person(this, id)
+    override suspend fun personPicture(person: Long): ImageBitmap? = ServerSync.personPicture(this, person)?.asImageBitmap()
     override suspend fun changeFollow(id: Long, change: FollowChange) = ServerSync.changeFollow(this, id, change)
     override suspend fun seenRun(person: Long, run: Long) = ServerSync.seenRun(this, person, run)
     override suspend fun seenPhoto(person: Long, photo: Photo, side: Int): ImageBitmap? = ServerSync.seenPhoto(this, person, photo, side)?.asImageBitmap()
@@ -384,7 +395,7 @@ class MainActivity : ComponentActivity(), AppActions {
             seenChanges = changes()
             loadHistory()
         }
-        state = reader.read().copy(history = history, openRun = openRun, openStats = openStats)
+        state = reader.read().copy(history = history, openRun = openRun, openStats = openStats, openFriends = openFriends)
     }
 
     override fun loadHistory() = changeHistory { null }

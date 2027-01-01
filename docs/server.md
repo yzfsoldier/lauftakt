@@ -61,7 +61,7 @@ Sprachmodell, muss er so lange warten, bei nginx mit `proxy_read_timeout 600s;`.
 
 ### E-Mail
 
-Mit einem SMTP-Zugang gibt es „Passwort vergessen“ und Einladungen per Mail. Nutzer hinterlegen ihre Adresse unter „Konto“ und bestätigen sie.
+Mit einem SMTP-Zugang gibt es „Passwort vergessen“, Einladungen und auf Wunsch Benachrichtigungen per Mail. Nutzer hinterlegen ihre Adresse unter „Konto“ und bestätigen sie.
 Klappt der Versand nicht, steht der Grund im Log.
 
 | Variable | Wert |

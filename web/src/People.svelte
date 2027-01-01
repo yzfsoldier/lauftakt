@@ -2,6 +2,7 @@
   import { tr } from './lang'
   import { onMount, type Snippet } from 'svelte'
   import { api, type People, type Person } from './api'
+  import Avatar from './Avatar.svelte'
   import FollowButton from './FollowButton.svelte'
   import { follow } from './router.svelte'
   import type { Load } from './session'
@@ -42,7 +43,7 @@
   <ul>
     {#each items as person (person.id)}
       <li>
-        <a href="/friends/{person.id}" onclick={follow}><b>{person.name}</b> <span class="soft">@{person.username}</span></a>
+        <a href="/friends/{person.id}" onclick={follow}><Avatar {person} /><span><b>{person.name}</b> <span class="soft">@{person.username}</span></span></a>
         <div>{@render buttons(person)}</div>
       </li>
     {/each}
@@ -86,7 +87,8 @@
   label { max-width: 400px; }
   li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; }
   li + li { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
-  li a { display: grid; align-content: center; min-height: 44px; color: inherit; text-decoration: none; overflow-wrap: anywhere; }
+  li a { display: flex; align-items: center; gap: 12px; min-width: 0; color: inherit; text-decoration: none; overflow-wrap: anywhere; }
+  li a > span { display: grid; min-width: 0; }
   li a:hover b { text-decoration: underline; }
   li div { display: flex; flex-wrap: wrap; gap: 8px; }
 </style>

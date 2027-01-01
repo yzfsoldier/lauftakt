@@ -5,6 +5,9 @@ import de.lauftakt.RunSamples
 import de.lauftakt.rating.Feeling
 import de.lauftakt.rating.RunRating
 import de.lauftakt.social.Audience
+import de.lauftakt.social.MailBlock
+import de.lauftakt.social.Notice
+import de.lauftakt.social.Notices
 import de.lauftakt.social.Privacy
 import de.lauftakt.sync.FollowChange
 import de.lauftakt.sync.RemoteRun
@@ -12,6 +15,8 @@ import de.lauftakt.sync.ServerClient
 import de.lauftakt.sync.ServerException
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -38,6 +43,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.Base64
+import javax.imageio.ImageIO
 
 /** Der Zugriff der App ([ServerClient]) gegen einen echten Server über das Netz. */
 class AppTest {
@@ -120,6 +126,10 @@ class AppTest {
         assertNull(theirs.person(anna.id).runs)
         assertEquals(ServerException.Problem.REJECTED, problem { theirs.seenRun(anna.id, 1_000_000) })
         assertEquals(1, client.state().requests)
+        assertEquals(Notices(blocked = MailBlock.SERVER), client.state().notices)
+        assertEquals(Notice.OFF, client.changeFollowNotice(Notice.OFF).follow)
+        assertEquals(Notice.OFF, client.state().notices!!.follow)
+        assertEquals(ServerException.Problem.REJECTED, problem { client.changeFollowNotice(Notice.EMAIL) })
         client.changeFollow(bert.id, FollowChange.ACCEPT)
         assertEquals("bert", client.people().followers.single().username)
         val row = theirs.person(anna.id).runs!!.single()
@@ -127,6 +137,13 @@ class AppTest {
         val seen = theirs.seenRun(anna.id, row.id)
         assertEquals("Runde & mehr", seen.name)
         assertEquals(de.lauftakt.history.RunParser.parse(csv.lineSequence()), de.lauftakt.history.RunParser.parse(seen.csv.lineSequence()))
+        assertEquals(0L, theirs.person(anna.id).person.picture)
+        assertEquals(ServerException.Problem.REJECTED, problem { theirs.personPicture(anna.id) })
+        val picture = ByteArrayOutputStream().also { ImageIO.write(BufferedImage(600, 600, BufferedImage.TYPE_INT_RGB), "jpeg", it) }.toByteArray()
+        val version = client.savePicture(picture).picture
+        client.changePrivacy(null, null, Audience.FOLLOWERS)
+        assertEquals(version, theirs.people().following.single().picture)
+        assertArrayEquals(client.picture(), theirs.personPicture(anna.id))
         assertEquals("die eigenen bleiben leer", 0, theirs.state().runs.size)
         client.changeFollow(bert.id, FollowChange.REMOVE)
         assertNull(theirs.person(anna.id).runs)
@@ -336,7 +353,8 @@ class AppTest {
         assertEquals(de.lauftakt.sync.RemoteProfile("anna", timezone = "Europe/Berlin", privacy = Privacy()), client.state().profile)
         assertEquals(Privacy(Audience.EVERYONE), client.changePrivacy(Audience.EVERYONE, null).privacy)
         assertEquals(Privacy(Audience.EVERYONE, open = true), client.changePrivacy(null, true).privacy)
-        assertTrue("\"privacy\":{\"runs\":\"everyone\",\"open\":true}" in browser(session, "/api/me").body())
+        assertEquals(Privacy(Audience.EVERYONE, open = true, picture = Audience.FOLLOWERS), client.changePrivacy(null, null, Audience.FOLLOWERS).privacy)
+        assertTrue("\"privacy\":{\"runs\":\"everyone\",\"open\":true,\"picture\":\"followers\"}" in browser(session, "/api/me").body())
         assertEquals("Asia/Tokyo", client.changeTimezone("Asia/Tokyo").timezone)
         assertTrue("\"timezone\":\"Asia/Tokyo\"" in browser(session, "/api/me").body())
         assertEquals(ServerException.Problem.REJECTED, problem { client.changeTimezone("Mond/Krater") })

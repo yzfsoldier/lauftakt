@@ -99,6 +99,38 @@ class PeopleTest {
         assertEquals(emptyList<RunRow>(), Json.decodeFromString<PersonRunsAnswer>(ask(bert, "/people/${anna.id}").bodyAsText()).runs)
     }
 
+    @Test fun pictureHasItsOwnAudience() = server {
+        suspend fun sees(user: User): Boolean {
+            val answers = listOf(false, true).map { ask(user, "/people/${anna.id}/picture", app = it).status }
+            assertEquals(1, answers.distinct().size)
+            val seen = answers.first() == HttpStatusCode.OK
+            for (found in listOf(people.find(user.id, anna.id)!!, people.search(user.id, "anna").single())) assertEquals(seen, found.picture != 0L)
+            return seen
+        }
+        accounts.changePrivacy(anna, Audience.EVERYONE, true, Audience.EVERYONE)
+        assertFalse("ohne Bild", sees(bert))
+        val pictures = Pictures(db)
+        anna = pictures.save(anna, ByteArrayOutputStream().also { ImageIO.write(BufferedImage(600, 400, BufferedImage.TYPE_INT_RGB), "jpeg", it) }.toByteArray())
+        assertTrue(sees(bert) && sees(carla))
+        people.follow(bert.id, anna.id)
+        accounts.changePrivacy(anna, null, null, Audience.FOLLOWERS)
+        assertTrue(sees(bert))
+        assertFalse("auch Admins nicht", sees(carla))
+        accounts.changePrivacy(anna, Audience.ME, null)
+        assertTrue("unabhängig von den Läufen", sees(bert))
+        accounts.changePrivacy(anna, Audience.EVERYONE, null, Audience.ME)
+        assertFalse(sees(bert))
+        assertTrue(people.find(bert.id, anna.id)!!.visible)
+        assertEquals(HttpStatusCode.OK, ask(anna, "/me/picture").status)
+        assertEquals(HttpStatusCode.Unauthorized, ask(null, "/people/${anna.id}/picture").status)
+        accounts.changePrivacy(anna, null, false, Audience.FOLLOWERS)
+        people.unfollow(bert.id, anna.id)
+        people.follow(bert.id, anna.id)
+        assertFalse("eine Anfrage reicht nicht", sees(bert))
+        administration.setLocked(carla, anna.id, true)
+        assertEquals(HttpStatusCode.NotFound, ask(bert, "/people/${anna.id}/picture").status)
+    }
+
     @Test fun privatePartsStayPrivate() = server {
         accounts.changePrivacy(anna, Audience.EVERYONE, true)
         val texts = listOf("/people", "/people/search?text=än", "/people/${anna.id}", "/people/${anna.id}/runs/$run").flatMap { path -> listOf(ask(bert, path), ask(bert, path, app = true)).map { it.bodyAsText() } }

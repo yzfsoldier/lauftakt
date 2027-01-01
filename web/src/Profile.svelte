@@ -2,6 +2,7 @@
   import { tr } from './lang'
   import { api, type User } from './api'
   import Avatar from './Avatar.svelte'
+  import Notices from './Notices.svelte'
   import { prepare } from './picture'
   import Privacy from './Privacy.svelte'
   import RealName from './RealName.svelte'
@@ -36,7 +37,7 @@
   <section class="panel">
     <h2>{tr('Profilbild', 'Profile picture')}</h2>
     <Avatar {user} large />
-    <p class="soft">{tr('Wird quadratisch aus der Mitte zugeschnitten. Nur du siehst es.', 'Is cropped to a square from the centre. Only you can see it.')}</p>
+    <p class="soft">{tr('Wird quadratisch aus der Mitte zugeschnitten. Wer es sehen kann, stellst du unter „Privatsphäre“ ein.', 'Is cropped to a square from the centre. You choose who can see it under “Privacy”.')}</p>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     <div>
       <input bind:this={input} type="file" accept="image/*" onchange={choose} aria-label={tr('Profilbild auswählen', 'Choose profile picture')} hidden />
@@ -46,6 +47,7 @@
   </section>
   <RealName {user} {load} {onchange} />
   <Privacy {user} {load} {onchange} />
+  <Notices {load} />
   <Training {load} />
   <ShoeList {load} />
   <Timezone {user} {load} {onchange} />

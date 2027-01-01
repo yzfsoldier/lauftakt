@@ -251,6 +251,13 @@ class Database(directory: Path) : Closeable {
                 ) STRICT, WITHOUT ROWID""",
                 "CREATE INDEX follows_by_followed ON follows(followed_id)",
             ),
+            listOf(
+                // Wer das Profilbild sehen darf. Bisher war es immer nur der Nutzer selbst.
+                "ALTER TABLE users ADD COLUMN picture_audience TEXT NOT NULL DEFAULT 'me' CHECK (picture_audience IN ('everyone', 'followers', 'me'))",
+                // Wie das Konto von Anfragen zum Folgen erfährt, und in welcher Sprache Mails dazu sein sollen (leer: LAUFTAKT_LANGUAGE).
+                "ALTER TABLE users ADD COLUMN follow_notice TEXT NOT NULL DEFAULT 'app' CHECK (follow_notice IN ('off', 'app', 'email', 'both'))",
+                "ALTER TABLE users ADD COLUMN language TEXT",
+            ),
         )
     }
 }

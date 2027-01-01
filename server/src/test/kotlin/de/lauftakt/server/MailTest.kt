@@ -3,6 +3,7 @@ package de.lauftakt.server
 import com.icegreen.greenmail.util.GreenMail
 import com.icegreen.greenmail.util.ServerSetup
 import io.ktor.client.HttpClient
+import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -96,6 +97,63 @@ class MailTest {
 
     private fun setEmail(user: User, email: String) = recovery.confirmEmail(recovery.changeEmail(user, email))
 
+    @Test fun friendRequestsArriveByMail() = server {
+        suspend fun choose(user: User, follow: String) = send("/api/me/notices", """{"follow":"$follow"}""", cookie(user))
+        suspend fun ask(from: User) = post("/api/people/${anna.id}/follow") { header(HttpHeaders.Origin, URL); header(HttpHeaders.Cookie, cookie(from)); header(HttpHeaders.AcceptLanguage, "de") }
+        suspend fun withdraw(from: User) = delete("/api/people/${anna.id}/follow") { header(HttpHeaders.Origin, URL); header(HttpHeaders.Cookie, cookie(from)) }
+        assertEquals("ohne Adresse", HttpStatusCode.UnprocessableEntity, choose(anna, "email").status)
+        setEmail(anna, "anna@example.de")
+        val sender = accounts.rename(accounts.createUser("bert", PASSWORD, "UTC", Role.USER), RealName("Bert <b>", "Geheim"))
+        ask(sender)
+        withdraw(sender)
+        assertEquals("""{"follow":"email","address":"anna@example.de","blocked":null}""", choose(anna, "email").bodyAsText())
+        // Die Empfängerin nutzt Lauftakt auf Englisch, die Anfrage kommt von einem deutschen Browser.
+        get("/api/me") { header(HttpHeaders.Cookie, cookie(anna)); header(HttpHeaders.AcceptLanguage, "en") }
+        ask(sender)
+        val mail = mail(1)
+        assertEquals("anna@example.de", mail.to())
+        assertEquals("Bert <b> wants to follow you", mail.subject)
+        assertTrue("Bert <b> (@bert)" in mail.text() && "$URL/friends" in mail.text())
+        assertTrue("Bert &lt;b&gt;" in mail.html() && "<b>" !in mail.html())
+        assertFalse("Geheim" in mail.text())
+        // Wiederholen und neu anfragen schickt keine zweite, ein anderes Konto schon.
+        ask(sender)
+        withdraw(sender)
+        ask(sender)
+        ask(admin)
+        assertTrue("chef" in mail(2).text())
+        for (follow in listOf("off", "app")) {
+            choose(anna, follow)
+            withdraw(admin)
+            clock.now = clock.now.plusSeconds(2 * 86_400)
+            ask(admin)
+        }
+        choose(anna, "both")
+        withdraw(admin)
+        clock.now = clock.now.plusSeconds(2 * 86_400)
+        ask(admin)
+        mail(3)
+        recovery.removeEmail(anna)
+        assertEquals("""{"follow":"app","address":null,"blocked":"address"}""", get("/api/me/notices") { header(HttpHeaders.Cookie, cookie(anna)) }.bodyAsText())
+        // Offenen Konten folgt man ohne Anfrage.
+        setEmail(anna, "anna@example.de")
+        choose(anna, "email")
+        accounts.changePrivacy(anna, null, true)
+        ask(accounts.createUser("carla", PASSWORD, "UTC", Role.USER))
+        Thread.sleep(300)
+        assertEquals(3, postbox.receivedMessages.size)
+        assertEquals(HttpStatusCode.UnprocessableEntity, choose(anna, "sms").status)
+        assertEquals(HttpStatusCode.Unauthorized, send("/api/me/notices", """{"follow":"off"}""").status)
+    }
+
+    @Test fun noticesWithoutMailServer() = server(mail = null) {
+        setEmail(anna, "anna@example.de")
+        assertEquals(HttpStatusCode.UnprocessableEntity, send("/api/me/notices", """{"follow":"both"}""", cookie(anna)).status)
+        assertEquals(HttpStatusCode.UnprocessableEntity, send("/api/me/notices", """{"follow":"email"}""", cookie(anna)).status)
+        assertEquals("""{"follow":"off","address":"anna@example.de","blocked":"server"}""", send("/api/me/notices", """{"follow":"off"}""", cookie(anna)).bodyAsText())
+        assertEquals(HttpStatusCode.OK, post("/api/people/${anna.id}/follow") { header(HttpHeaders.Origin, URL); header(HttpHeaders.Cookie, cookie(admin)) }.status)
+    }
+
     @Test fun forgottenPasswordIsResetByMail() = server {
         setEmail(anna, "anna@example.de")
         val old = cookie(anna)
@@ -114,7 +172,7 @@ class MailTest {
         assertEquals("nur der neueste Link gilt", HttpStatusCode.NotFound, send("/api/password/reset", reset(postbox.receivedMessages[0].token("reset-password"))).status)
         assertEquals(HttpStatusCode.UnprocessableEntity, send("/api/password/reset", reset(token, "kurz")).status)
         val done = send("/api/password/reset", reset(token))
-        assertEquals("""{"name":"anna","admin":false,"timezone":"UTC","firstName":"","lastName":"","picture":0,"privacy":{"runs":"me","open":false}}""", done.bodyAsText())
+        assertEquals("""{"name":"anna","admin":false,"timezone":"UTC","firstName":"","lastName":"","picture":0,"privacy":{"runs":"me","open":false,"picture":"me"}}""", done.bodyAsText())
         assertTrue(done.headers[HttpHeaders.SetCookie]!!.startsWith("__Host-lauftakt="))
         assertEquals(HttpStatusCode.Unauthorized, get("/api/me") { header(HttpHeaders.Cookie, old) }.status)
         assertEquals(HttpStatusCode.OK, send("/api/login", login("anna", "ganz neues wort")).status)

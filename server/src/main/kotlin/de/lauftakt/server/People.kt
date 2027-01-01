@@ -19,11 +19,12 @@ import java.sql.Connection
 import java.time.Clock
 import java.time.ZoneId
 
-/** Ein anderes Konto aus Sicht des angemeldeten Nutzers. Nachname, Bild und E-Mail-Adresse bleiben privat. */
+/** Ein anderes Konto aus Sicht des angemeldeten Nutzers. Nachname und E-Mail-Adresse bleiben privat. */
 @Serializable data class PersonAnswer(
     val id: Long, /** Vorname, sonst der Benutzername. */ val name: String, val username: String, /** Folgen geht ohne Zustimmung. */ val open: Boolean,
     /** Ich folge. */ val following: Boolean, /** Ich habe angefragt. */ val requested: Boolean,
     /** Folgt mir. */ val followsMe: Boolean, /** Möchte mir folgen. */ val asksMe: Boolean, /** Ich darf die Läufe sehen. */ val visible: Boolean,
+    /** Stand des Profilbilds; 0 ohne oder wenn ich es nicht sehen darf. */ val picture: Long,
 )
 /** [following] enthält auch eigene, noch offene Anfragen. */
 @Serializable data class PeopleAnswer(val requests: List<PersonAnswer>, val following: List<PersonAnswer>, val followers: List<PersonAnswer>)
@@ -33,7 +34,7 @@ import java.time.ZoneId
 /** Für die App: Sie wertet die Aufzeichnung selbst aus, wie bei eigenen Läufen. */
 @Serializable data class SeenRecordingAnswer(val name: String, /** JSON wie in der App. */ val weather: String?, val photos: List<PhotoAnswer>, val csv: String)
 
-/** Wer wem folgt. Was jemand sehen darf, entscheidet nur [find] mit [PersonAnswer.visible]. */
+/** Wer wem folgt. Was jemand sehen darf, entscheidet nur [find] mit [PersonAnswer.visible] und [PersonAnswer.picture]. */
 class People(private val db: Database, private val clock: Clock = Clock.systemUTC()) {
     private class Found(val person: PersonAnswer, val zone: String)
 
@@ -78,19 +79,19 @@ class People(private val db: Database, private val clock: Clock = Clock.systemUT
     }
 
     private fun Connection.select(me: Long, id: Long? = null): List<Found> = query(
-        """SELECT u.id, u.name, u.first_name, u.open_account, u.run_audience, IFNULL(mine.accepted, -1), IFNULL(theirs.accepted, -1), u.timezone FROM users u
+        """SELECT u.id, u.name, u.first_name, u.open_account, u.run_audience, IFNULL(mine.accepted, -1), IFNULL(theirs.accepted, -1), u.timezone, u.picture_audience, IFNULL(u.picture_at, 0) FROM users u
            LEFT JOIN follows mine ON mine.follower_id = ? AND mine.followed_id = u.id
            LEFT JOIN follows theirs ON theirs.follower_id = u.id AND theirs.followed_id = ?
            WHERE u.locked = 0 AND u.id <> ? AND u.id = IFNULL(?, u.id) ORDER BY u.name""", me, me, me, id,
     ) {
         val following = it.getInt(6) == 1
-        val visible = when (Audience.of(it.getString(5))) {
+        fun allows(column: Int) = when (Audience.of(it.getString(column))) {
             Audience.EVERYONE -> true
             Audience.FOLLOWERS -> following
             Audience.ME, null -> false
         }
         Found(
-            PersonAnswer(it.getLong(1), it.getString(3).ifEmpty { it.getString(2) }, it.getString(2), it.getInt(4) != 0, following, it.getInt(6) == 0, it.getInt(7) == 1, it.getInt(7) == 0, visible),
+            PersonAnswer(it.getLong(1), it.getString(3).ifEmpty { it.getString(2) }, it.getString(2), it.getInt(4) != 0, following, it.getInt(6) == 0, it.getInt(7) == 1, it.getInt(7) == 0, allows(5), if (allows(9)) it.getLong(10) else 0),
             it.getString(8),
         )
     }
@@ -117,7 +118,7 @@ private suspend fun <T : Any> ApplicationCall.onSeenRun(people: People, action: 
 }
 
 /** Für Browser und App gleich; der Zweig über [path] prüft die Anmeldung. */
-internal fun Route.people(path: String, people: People, store: RunStore) {
+internal fun Route.people(path: String, people: People, store: RunStore, pictures: Pictures, /** Null, wenn der Server keine verschickt. */ mails: FollowMails?) {
     get(path) { call.respond(withContext(Dispatchers.IO) { people.all(call.session.user.id) }) }
     get("$path/search") {
         val text = call.request.queryParameters["text"].orEmpty()
@@ -134,7 +135,20 @@ internal fun Route.people(path: String, people: People, store: RunStore) {
             },
         )
     }
-    post("$path/{person}/follow") { call.respond(call.onPerson(people::follow)) }
+    get("$path/{person}/picture") {
+        val person = call.onPerson(people::find)
+        val image = if (person.picture == 0L) null else withContext(Dispatchers.IO) { pictures.find(person.id) }
+        call.respondBytes(image ?: throw ApiError(HttpStatusCode.NotFound, tr("Es gibt kein Profilbild.", "There is no profile picture.")), ContentType.Image.JPEG)
+    }
+    post("$path/{person}/follow") {
+        var isNew = false
+        val person = call.onPerson { me, id ->
+            val before = people.find(me, id)
+            people.follow(me, id).also { isNew = it?.requested == true && before?.requested == false }
+        }
+        if (isNew) mails?.requested(call.session.user, person.id)
+        call.respond(person)
+    }
     delete("$path/{person}/follow") { call.respond(call.onPerson(people::unfollow)) }
     post("$path/{person}/follower") { call.respond(call.onPerson(people::accept)) }
     delete("$path/{person}/follower") { call.respond(call.onPerson(people::remove)) }

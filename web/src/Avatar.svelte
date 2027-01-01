@@ -1,15 +1,18 @@
 <script lang="ts">
   import { tr } from './lang'
-  import { shown, type User } from './api'
+  import { shown, type Person, type User } from './api'
 
-  let { user, large = false }: { user: User; large?: boolean } = $props()
+  // Das eigene Bild oder das eines anderen Kontos.
+  let { user, person, large = false }: { user?: User; person?: Person; large?: boolean } = $props()
+  const picture = $derived(person?.picture ?? user?.picture)
+  const name = $derived(person ? person.name : user ? shown(user) : '')
 </script>
 
 <!-- Rundes Profilbild, ohne Bild der Anfangsbuchstabe. -->
-{#if user.picture}
-  <img class={{ large }} src="/api/me/picture?v={user.picture}" alt={tr('Dein Profilbild', 'Your profile picture')} />
+{#if picture}
+  <img class={{ large }} src="/api/{person ? `people/${person.id}` : 'me'}/picture?v={picture}" alt={person ? tr(`Profilbild von ${name}`, `Profile picture of ${name}`) : tr('Dein Profilbild', 'Your profile picture')} />
 {:else}
-  <span class={{ large }} aria-hidden="true">{[...shown(user)][0]?.toUpperCase()}</span>
+  <span class={{ large }} aria-hidden="true">{[...name][0]?.toUpperCase()}</span>
 {/if}
 
 <style>

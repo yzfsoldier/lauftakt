@@ -1,5 +1,6 @@
 package de.lauftakt
 
+import android.app.NotificationManager
 import android.content.Context
 import android.os.PowerManager
 import android.os.SystemClock
@@ -37,6 +38,7 @@ internal class StateReader(private val context: Context, private val settings: S
                 autoStart = settings.autoStart(),
                 batteryRestricted = !context.getSystemService(PowerManager::class.java)
                     .isIgnoringBatteryOptimizations(context.packageName),
+                silenced = !context.getSystemService(NotificationManager::class.java).areNotificationsEnabled(),
                 goal = settings.goal(),
                 serverReports = ServerSync.reports(context),
                 watchFetch = settings.watchFetch(),

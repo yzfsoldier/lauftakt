@@ -2,6 +2,7 @@
   import { tr } from './lang'
   import { onMount } from 'svelte'
   import { api, type PersonRuns } from './api'
+  import Avatar from './Avatar.svelte'
   import FollowButton from './FollowButton.svelte'
   import { follow } from './router.svelte'
   import RunList from './RunList.svelte'
@@ -32,7 +33,8 @@
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if found}
     <div class="head">
-      <div>
+      <Avatar person={found.person} />
+      <div class="name">
         <h1>{found.person.name}</h1>
         <p class="soft">@{found.person.username}{found.person.followsMe ? tr(' · folgt dir', ' · follows you') : ''}</p>
       </div>
@@ -51,6 +53,7 @@
 
 <style>
   .back { justify-self: start; }
-  .head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 16px; }
+  .head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
+  .name { flex: 1; min-width: 160px; }
   h1 { overflow-wrap: anywhere; }
 </style>
