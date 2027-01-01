@@ -41,6 +41,7 @@ import java.time.ZoneId
 data class RunRow(
     val id: Long, val name: String, val distanceM: Int, val durationMs: Long, val pace: Int, val symbol: String?, val hasRoute: Boolean,
     val weather: WeatherBadge?, /** Für die Suche. */ val note: String? = null, val likes: Int = 0,
+    /** Für die Karte in der Liste, siehe RouteLine. Nur im Verlauf und bei Freunden, leer ohne Strecke. */ val route: String = "",
 )
 
 /** Leer heißt automatisch. [changedAt] nur von der App. */
@@ -125,7 +126,7 @@ internal fun Route.runs(store: RunStore, likes: LikeStore, surroundings: Surroun
         call.respond(withContext(Dispatchers.IO) {
             val places = store.places(user.id)
             val liked = likes.names(user.id)
-            store.list(user.id).map { run -> run.row(places, zone).let { it.copy(likes = liked[it.id]?.size ?: 0) } }
+            store.list(user.id).map { run -> run.row(places, zone).let { it.copy(likes = liked[it.id]?.size ?: 0, route = run.summary.route) } }
         })
     }
     post("/runs/import") {

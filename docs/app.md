@@ -37,6 +37,8 @@ Beide Wege brauchen die Erlaubnis „Geräte in der Nähe“. Garmin dokumentier
 
 ## Verlauf
 
+Jeder Lauf mit GPS zeigt schon in der Liste eine kleine Karte mit seiner Route, auch auf den Seiten von Freunden.
+
 Der Verlauf zeigt Aufzeichnungen ab 200 m; kürzere stehen ganz unten hinter „Anzeigen“. Suchen kann man nach Name, Ort, Datum, Wetter und
 Notizen, filtern nach Jahr und Länge. Herunterziehen gleicht mit dem Server ab.
 

@@ -31,6 +31,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -45,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import de.lauftakt.shoes.ShoeBox
 import de.lauftakt.shoes.Shoe
 import de.lauftakt.history.GarminRun
+import de.lauftakt.history.RouteLine
 import de.lauftakt.history.RunParser
 import de.lauftakt.history.RunRecord
 import de.lauftakt.map.MapSource
@@ -195,7 +197,7 @@ class ScreenTest {
     private var link = SharedLink(hours = 48)
     private var shareError = ""
     private var people = People(requests = listOf(CARLA), following = listOf(BERT))
-    private var seenRuns: List<SeenRow>? = listOf(SeenRow(1_798_638_120_000, "Berts Runde", 5210, 1_700_000, 326, likes = 2))
+    private var seenRuns: List<SeenRow>? = listOf(SeenRow(1_798_638_120_000, "Berts Runde", 5210, 1_700_000, 326, likes = 2, route = RouteLine.encode(RouteLine.of(RunParser.parse(RunSamples.sensorRun().lineSequence())!!))))
     private var seenLikes: Likes? = Likes(2, false)
     private var trashed = listOf(TrashedRun(1_798_638_120_000, "Nachmittagslauf", 5210, 1_801_230_000_000), TrashedRun(1_798_400_000_000, "Morgenlauf", 10_030, 1_800_990_000_000))
     private val idle = AppState(
@@ -373,6 +375,11 @@ class ScreenTest {
         tileImage = { loaded += it; ImageBitmap(256, 256) }
         show(idle.copy(history = listOf(run)))
         compose.onNodeWithText("Verlauf").performClick()
+        compose.onNodeWithContentDescription("Karte der Strecke", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("© OpenStreetMap-Mitwirkende", substring = true).assertExists()
+        assertTrue("${loaded.size} Kacheln in der Liste", loaded.size in 1..12)
+        assertEquals(loaded.distinct(), loaded)
+        loaded.clear()
         compose.onNodeWithText("1,80 km").performClick()
         compose.waitForIdle()
         assertTrue("${loaded.size} Kacheln", loaded.size in 1..25)
@@ -387,6 +394,7 @@ class ScreenTest {
         tileImage = { throw AssertionError("Kachel trotz abgeschalteter Karte") }
         show(idle.copy(history = listOf(run), settings = SettingsState(map = false)), dark = false)
         compose.onNodeWithText("Verlauf").performClick()
+        compose.onNodeWithContentDescription("Umriss der Strecke", useUnmergedTree = true).assertExists()
         compose.onNodeWithText("1,80 km").performClick()
         compose.onNodeWithContentDescription("Umriss der Strecke").assertExists()
         compose.onNodeWithText("Ziel 5:30").assertExists()
@@ -826,6 +834,24 @@ class ScreenTest {
         compose.onNodeWithText("Gefällt mir").assertDoesNotExist()
         save("likes_lauf")
     }
+
+    private fun lists(dark: Boolean, name: String, settings: SettingsState = SettingsState()) {
+        tileImage = { gridTile() }
+        val run = RunParser.parse(RunSamples.sensorRun().lineSequence())!!
+        show(idle.copy(settings = settings, server = ServerState("lauf.example.de", "anna", confirmed = true, twoWay = true, requests = 0), history = listOf(run, run.copy(startedAtMs = run.startedAtMs - 86_400_000, points = run.points.map { it.copy(latitude = null) }))), dark)
+        compose.onNodeWithText("Verlauf").performClick()
+        compose.onAllNodesWithContentDescription("Karte der Strecke", useUnmergedTree = true).assertCountEquals(1)
+        save("liste_$name")
+        compose.onNodeWithText("Freunde").performClick()
+        compose.onNodeWithText("Bert").performClick()
+        compose.onNodeWithContentDescription("Karte der Strecke", useUnmergedTree = true).assertExists()
+        save("liste_freund_$name")
+        compose.onNodeWithText("Berts Runde").performClick()
+        compose.onNodeWithText("Gefällt mir").assertExists()
+    }
+
+    @Test @Config(qualifiers = "w360dp-h800dp-xhdpi") fun listsShowTheRouteOnAMap() = lists(dark = false, "hell")
+    @Test @Config(qualifiers = "w360dp-h800dp-xhdpi") fun listsShowTheRouteOnADarkMap() = lists(dark = true, "dunkel", SettingsState(darkMap = true))
 
     @Test @Config(qualifiers = "w360dp-h3000dp-xhdpi") fun runsOfOthersAreReadOnly() {
         val own = RunParser.parse(RunSamples.sensorRun().lineSequence())!!

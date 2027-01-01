@@ -15,7 +15,8 @@ data class Person(
 data class People(val requests: List<Person> = emptyList(), val following: List<Person> = emptyList(), val followers: List<Person> = emptyList())
 
 /** Zeile in der Liste fremder Läufe. */
-data class SeenRow(val id: Long, val name: String, val distanceM: Int, val durationMs: Long, val paceSeconds: Int, val likes: Int = 0)
+data class SeenRow(val id: Long, val name: String, val distanceM: Int, val durationMs: Long, val paceSeconds: Int, val likes: Int = 0,
+    /** Siehe RouteLine; leer ohne Strecke und bei Servern vor 0.29. */ val route: String = "")
 
 /** [runs] ist null, wenn ich sie nicht sehen darf. */
 data class PersonRuns(val person: Person, val runs: List<SeenRow>?)

@@ -3,6 +3,7 @@ package de.lauftakt.server
 import de.lauftakt.tr
 import de.lauftakt.history.FitFile
 import de.lauftakt.history.GarminRun
+import de.lauftakt.history.RouteLine
 import de.lauftakt.history.RunParser
 import de.lauftakt.history.RunRecord
 import de.lauftakt.place.PlaceClient
@@ -48,6 +49,7 @@ data class RunSummary(
     val startedAtMs: Long, val distanceM: Int, val durationMs: Long, val pausedMs: Long, val heartRate: Int?, val ascentM: Int?,
     val onTarget: Float?, val bestTimes: Map<Int, Int>, val hasRoute: Boolean,
     /** Gegend des Starts, siehe PlaceClient. */ val cell: String? = null, /** Bei Tageslicht gelaufen. */ val day: Boolean = true,
+    /** Strecke für die Karten in Listen, siehe RouteLine; leer ohne. */ val route: String = "",
 ) {
     /** Ohne Verlauf und Kilometer; das genügt der Statistik und dem Erkennen desselben Laufs. */
     fun toRecord() = RunRecord(
@@ -59,12 +61,12 @@ data class RunSummary(
 
     companion object {
         /** Erhöhen, wenn sich Felder oder Auswertung ändern; [RunStore.refresh] rechnet dann beim Start alles neu. */
-        const val VERSION = 3
+        const val VERSION = 4
 
         fun of(run: RunRecord) = RunSummary(
             run.startedAtMs, run.distanceM, run.durationMs, run.pausedMs, run.heartRate, run.ascentM, run.onTarget, run.bestTimes,
             run.points.count { it.latitude != null && it.longitude != null } > 1,
-            PlaceClient.cell(run), Daylight.during(run),
+            PlaceClient.cell(run), Daylight.during(run), RouteLine.encode(RouteLine.of(run)),
         )
     }
 }

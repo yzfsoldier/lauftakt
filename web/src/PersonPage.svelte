@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tr } from './lang'
   import { onMount } from 'svelte'
-  import { api, type PersonRuns } from './api'
+  import { api, type MapSource, type PersonRuns } from './api'
   import Avatar from './Avatar.svelte'
   import FollowButton from './FollowButton.svelte'
   import { follow } from './router.svelte'
@@ -10,11 +10,15 @@
 
   let { id, load }: { id: string; load: Load } = $props()
   let found = $state.raw<PersonRuns>()
+  let source = $state.raw<MapSource | null>()
   let error = $state('')
   let busy = $state(false)
   const fail = (text: string) => (error = text)
   const fetchPerson = async () => void (found = await api<PersonRuns>('GET', `/people/${id}`))
-  onMount(() => void load(fetchPerson, fail))
+  onMount(() => void load(async () => {
+    const map = api<{ source: MapSource | null }>('GET', '/map')
+    await Promise.all([fetchPerson(), map.then((m) => (source = m.source))])
+  }, fail))
 
   async function toggle() {
     busy = true
@@ -42,7 +46,7 @@
     </div>
     {#if found.person.bio}<p class="bio">{found.person.bio}</p>{/if}
     {#if found.runs?.length}
-      <RunList runs={found.runs} timezone={found.timezone} href={(run) => `/friends/${id}/runs/${run.id}`} />
+      <RunList runs={found.runs} timezone={found.timezone} {source} href={(run) => `/friends/${id}/runs/${run.id}`} />
       {#if found.runs.some((r) => r.name.includes(' in '))}
         <p class="soft">{tr('Ortsnamen: ©', 'Place names: ©')} <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">{tr('OpenStreetMap-Mitwirkende', 'OpenStreetMap contributors')}</a></p>
       {/if}

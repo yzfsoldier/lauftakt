@@ -29,6 +29,7 @@ export interface SharedRun { run: Run; timezone: string; map: MapSource | null }
 export interface RunRow {
   id: number; name: string; distanceM: number; durationMs: number; pace: number; symbol: string | null; hasRoute: boolean
   weather: WeatherBadge | null; note: string | null; likes: number
+  /** Strecke für die Karte in der Liste, leer ohne. Siehe route.ts. */ route: string
 }
 
 /** [sky] ist das Symbol, null bei unbekanntem Wetter. */

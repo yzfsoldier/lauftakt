@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tr } from './lang'
   import { onMount } from 'svelte'
-  import { api, type ImportResult, type RunRow } from './api'
+  import { api, type ImportResult, type MapSource, type RunRow } from './api'
   import { filter, LENGTHS, resetFilter, select, year } from './filter.svelte'
   import { km, month } from './format'
   import { follow } from './router.svelte'
@@ -12,6 +12,7 @@
   /** Kürzere Aufzeichnungen sind meist Tests, wie in der App. */
   const MIN_DISTANCE_M = 200
   let runs = $state.raw<RunRow[]>()
+  let source = $state.raw<MapSource | null>()
   let error = $state('')
   let showShort = $state(false)
   let progress = $state('')
@@ -31,7 +32,10 @@
   const fetchRuns = async () => {
     runs = await api<RunRow[]>('GET', '/runs')
   }
-  onMount(() => void load(fetchRuns, (text) => (error = text)))
+  onMount(() => void load(async () => {
+    const map = api<{ source: MapSource | null }>('GET', '/map')
+    await Promise.all([fetchRuns(), map.then((m) => (source = m.source))])
+  }, (text) => (error = text)))
 
   async function importFiles(files: File[]) {
     if (!files.length || progress) return
@@ -116,7 +120,7 @@
   {#each months as [name, list] (name)}
     <section>
       <h2><span>{name}</span> <span class="soft">{count(list.length)} · {km(sum(list))} km</span></h2>
-      <RunList runs={list} {timezone} href={(run) => `/runs/${run.id}`} />
+      <RunList runs={list} {timezone} {source} href={(run) => `/runs/${run.id}`} />
     </section>
   {/each}
   {#if short}

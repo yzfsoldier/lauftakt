@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import de.lauftakt.R
+import de.lauftakt.history.RouteLine
 import de.lauftakt.history.RunRecord
 import de.lauftakt.photo.Photo
 import de.lauftakt.social.Likes
@@ -70,7 +71,7 @@ internal fun PeopleScreen(state: AppState, actions: AppActions, modifier: Modifi
         owner == null -> PeopleList(actions, pictures, { person = it }, modifier.statusBarsPadding())
         open == null -> {
             BackHandler { person = null }
-            PersonScreen(owner, actions, pictures, { person = null }, { run = it }, modifier.statusBarsPadding())
+            PersonScreen(owner, state.settings, actions, pictures, { person = null }, { run = it }, modifier.statusBarsPadding())
         }
         else -> {
             BackHandler { run = null }
@@ -199,7 +200,7 @@ private fun FollowButton(person: Person, enabled: Boolean, onChange: (FollowChan
     else Button({ onChange(FollowChange.FOLLOW) }, enabled = enabled) { Text(if (person.open) tr("Folgen", "Follow") else tr("Folgen anfragen", "Request to follow")) }
 
 @Composable
-private fun PersonScreen(id: Long, actions: AppActions, pictures: PersonPictures, onBack: () -> Unit, onRun: (Long) -> Unit, modifier: Modifier) {
+private fun PersonScreen(id: Long, settings: SettingsState, actions: AppActions, pictures: PersonPictures, onBack: () -> Unit, onRun: (Long) -> Unit, modifier: Modifier) {
     var found by remember { mutableStateOf<PersonRuns?>(null) }
     var error by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(true) }
@@ -213,6 +214,7 @@ private fun PersonScreen(id: Long, actions: AppActions, pictures: PersonPictures
         busy = false
     }
     LaunchedEffect(id) { load() }
+    val map = previewMap(settings, actions)
 
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         val person = found?.person
@@ -261,7 +263,7 @@ private fun PersonScreen(id: Long, actions: AppActions, pictures: PersonPictures
                 )
             }
         }
-        items(runs.orEmpty(), key = { it.id }) { RunCard(it.name, listOfNotNull(formatDate(it.id), likeCount(it.likes)).joinToString(" · "), it.distanceM, it.durationMs, it.paceSeconds) { onRun(it.id) } }
+        items(runs.orEmpty(), key = { it.id }) { RunCard(it.name, listOfNotNull(formatDate(it.id), likeCount(it.likes)).joinToString(" · "), it.distanceM, it.durationMs, it.paceSeconds, remember(it.route) { RouteLine.decode(it.route) }, map) { onRun(it.id) } }
     }
 }
 

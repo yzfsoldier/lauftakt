@@ -133,7 +133,7 @@ internal fun Route.people(path: String, people: People, likes: LikeStore, store:
                 val liked = if (person.visible) likes.names(person.id) else emptyMap()
                 val places = if (person.visible) store.places(person.id) else emptyMap()
                 // Bewertung und Notiz gehen nur den Besitzer etwas an.
-                PersonRunsAnswer(person, if (person.visible) store.list(person.id).map { run -> run.row(places, zone).let { it.copy(symbol = null, note = null, likes = liked[it.id]?.size ?: 0) } }.filter { it.distanceM >= MIN_DISTANCE_M } else null, zone.id)
+                PersonRunsAnswer(person, if (person.visible) store.list(person.id).map { run -> run.row(places, zone).let { it.copy(symbol = null, note = null, likes = liked[it.id]?.size ?: 0, route = run.summary.route) } }.filter { it.distanceM >= MIN_DISTANCE_M } else null, zone.id)
             },
         )
     }

@@ -198,7 +198,7 @@ open class ServerClient(private val address: String, private val token: String? 
 
     open fun person(id: Long): PersonRuns = read("/api/sync/people/$id") { o ->
         val rows = o.optJSONArray("runs")
-        PersonRuns(person(o.getJSONObject("person")), rows?.let { (0 until it.length()).map(it::getJSONObject) }?.map { SeenRow(it.getLong("id"), it.getString("name"), it.getInt("distanceM"), it.getLong("durationMs"), it.getInt("pace"), it.optInt("likes")) })
+        PersonRuns(person(o.getJSONObject("person")), rows?.let { (0 until it.length()).map(it::getJSONObject) }?.map { SeenRow(it.getLong("id"), it.getString("name"), it.getInt("distanceM"), it.getLong("durationMs"), it.getInt("pace"), it.optInt("likes"), it.optString("route")) })
     }
 
     open fun changeFollow(id: Long, change: FollowChange) {

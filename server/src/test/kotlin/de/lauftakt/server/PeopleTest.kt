@@ -2,6 +2,8 @@ package de.lauftakt.server
 
 import de.lauftakt.FitSamples
 import de.lauftakt.RunSamples
+import de.lauftakt.history.RouteLine
+import de.lauftakt.history.RunParser
 import de.lauftakt.social.Audience
 import io.ktor.client.HttpClient
 import io.ktor.client.request.header
@@ -203,6 +205,20 @@ class PeopleTest {
         assertEquals("gesperrte zählen nicht", "", own())
         db.transaction { update("DELETE FROM users WHERE id = ?", carla.id) }
         assertEquals(0, db.transaction { query("SELECT COUNT(*) FROM likes") { it.getInt(1) } }.single())
+    }
+
+    @Test fun listsCarryTheRouteOnlyForThoseWhoMaySeeIt() = server {
+        val csv = RunSamples.sensorRun()
+        store.import(anna.id, folder.newFile().toPath().also { Files.write(it, csv.toByteArray()) })
+        val record = RunParser.parse(csv.lineSequence())!!
+        suspend fun own() = Json.decodeFromString<List<RunRow>>(ask(anna, "/runs").bodyAsText()).single { it.id == record.id }
+        suspend fun seen(app: Boolean) = Json.decodeFromString<PersonRunsAnswer>(ask(bert, "/people/${anna.id}", app = app).bodyAsText()).runs
+        val route = RouteLine.encode(RouteLine.of(record))
+        assertEquals(route, own().route)
+        assertTrue(route.length in 10..1000)
+        for (app in listOf(false, true)) assertNull(seen(app))
+        accounts.changePrivacy(anna, Audience.EVERYONE, true)
+        for (app in listOf(false, true)) assertEquals(route, seen(app)!!.single { it.id == record.id }.route)
     }
 
     @Test fun likesFollowWhenTheAppReplacesTheWatchRun() {

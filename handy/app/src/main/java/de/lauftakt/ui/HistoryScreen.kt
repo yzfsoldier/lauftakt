@@ -70,6 +70,7 @@ import de.lauftakt.R
 import de.lauftakt.history.RunFilter
 import de.lauftakt.history.RunRecord
 import androidx.compose.ui.graphics.ImageBitmap
+import de.lauftakt.history.RouteLine
 import de.lauftakt.map.MapSource
 import de.lauftakt.map.MapTile
 import de.lauftakt.place.RunName
@@ -120,8 +121,8 @@ fun HistoryScreen(state: AppState, actions: AppActions, modifier: Modifier = Mod
         val onTrash = { trash = true }.takeIf { state.server.trash }
         // Vor der Zustimmung zum Abgleich gibt es nichts zu tun.
         if (state.server.confirmed) PullToSync(state.server, actions::syncRuns, modifier.statusBarsPadding()) { status ->
-            RunList(state, status, showShort, { showShort = !showShort }, filter, { filter = it }, { selected = it }, onTrash, Modifier)
-        } else RunList(state, "", showShort, { showShort = !showShort }, filter, { filter = it }, { selected = it }, onTrash, modifier.statusBarsPadding())
+            RunList(state, actions, status, showShort, { showShort = !showShort }, filter, { filter = it }, { selected = it }, onTrash, Modifier)
+        } else RunList(state, actions, "", showShort, { showShort = !showShort }, filter, { filter = it }, { selected = it }, onTrash, modifier.statusBarsPadding())
     }
 }
 
@@ -151,7 +152,7 @@ private fun PullToSync(server: ServerState, onSync: () -> Unit, modifier: Modifi
 
 @Composable
 private fun RunList(
-    state: AppState, /** Ergebnis des Abgleichs, leer ohne. */ status: String, showShort: Boolean, onToggleShort: () -> Unit,
+    state: AppState, actions: AppActions, /** Ergebnis des Abgleichs, leer ohne. */ status: String, showShort: Boolean, onToggleShort: () -> Unit,
     filter: RunFilter, onFilter: (RunFilter) -> Unit, onOpen: (Long) -> Unit, /** null: Es gibt gerade keinen. */ onTrash: (() -> Unit)?, modifier: Modifier,
 ) {
     val history = state.history
@@ -163,6 +164,7 @@ private fun RunList(
         if (!filter.active) all
         else all.filter { filter.matches(it, state.name(it), state.weather[it.id]?.description, state.ratings[it.id]?.note, zone) }
     }
+    val map = previewMap(state.settings, actions)
     LazyColumn(
         modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -190,7 +192,7 @@ private fun RunList(
                 }
             }
         }
-        items(runs, key = { it.id }) { RunRow(it, state.name(it), state.weather[it.id], state.ratings[it.id], state.server.likes[it.id].orEmpty().size) { onOpen(it.id) } }
+        items(runs, key = { it.id }) { RunRow(it, state.name(it), state.weather[it.id], state.ratings[it.id], state.server.likes[it.id].orEmpty().size, map) { onOpen(it.id) } }
         if (short > 0) {
             item {
                 Row(
@@ -211,31 +213,34 @@ private fun RunList(
 }
 
 @Composable
-private fun RunRow(run: RunRecord, name: String, weather: Weather?, rating: RunRating?, likes: Int, onClick: () -> Unit) =
-    RunCard(name, listOfNotNull(formatDate(run.startedAtMs), rating?.feeling?.symbol, likeCount(likes)).joinToString(" · "), run.distanceM, run.durationMs, run.paceSeconds, { if (weather != null) WeatherBadge(run, weather, 28.dp) }, onClick)
+private fun RunRow(run: RunRecord, name: String, weather: Weather?, rating: RunRating?, likes: Int, map: PreviewMap, onClick: () -> Unit) =
+    RunCard(name, listOfNotNull(formatDate(run.startedAtMs), rating?.feeling?.symbol, likeCount(likes)).joinToString(" · "), run.distanceM, run.durationMs, run.paceSeconds, remember(run) { RouteLine.of(run) }, map, { if (weather != null) WeatherBadge(run, weather, 28.dp) }, onClick)
 
 /** Zeile für einen eigenen oder fremden Lauf. */
 @Composable
-internal fun RunCard(name: String, info: String, distanceM: Int, durationMs: Long, paceSeconds: Int, badge: @Composable () -> Unit = {}, onClick: () -> Unit) {
+internal fun RunCard(name: String, info: String, distanceM: Int, durationMs: Long, paceSeconds: Int, /** Leer ohne Strecke. */ route: List<Pair<Double, Double>>, map: PreviewMap, badge: @Composable () -> Unit = {}, onClick: () -> Unit) {
     val shape = RoundedCornerShape(20.dp)
     Surface(
         Modifier.fillMaxWidth().clip(shape).clickable(onClick = onClick), shape,
         MaterialTheme.colorScheme.surfaceContainer,
     ) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(name, style = MaterialTheme.typography.titleMedium)
-                    Label(info)
+        Column {
+            if (route.isNotEmpty()) RoutePreview(route, map, Modifier.fillMaxWidth().height(150.dp))
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(name, style = MaterialTheme.typography.titleMedium)
+                        Label(info)
+                    }
+                    badge()
                 }
-                badge()
-            }
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom,
-            ) {
-                Text("${formatKm(distanceM)} km", style = numberStyle(28))
-                Label("${formatDuration(durationMs)}   ${formatPace(paceSeconds)} min/km")
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom,
+                ) {
+                    Text("${formatKm(distanceM)} km", style = numberStyle(28))
+                    Label("${formatDuration(durationMs)}   ${formatPace(paceSeconds)} min/km")
+                }
             }
         }
     }

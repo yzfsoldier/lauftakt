@@ -23,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
@@ -50,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import de.lauftakt.history.RunPoint
 import de.lauftakt.map.MapSource
 import de.lauftakt.map.MapTile
+import de.lauftakt.map.PlacedTile
 import de.lauftakt.map.RouteProjection
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -90,12 +92,12 @@ fun RouteMap(
 ) = Route(points, windFrom, source, loadTile, modifier, top, bottom, onIncomplete, animate, onPlayed)
 
 @Composable
-fun MapAttribution(source: MapSource, modifier: Modifier = Modifier) {
+fun MapAttribution(source: MapSource, modifier: Modifier = Modifier, /** Sonst bleibt das Tippen für das, worauf die Karte liegt. */ link: Boolean = true) {
     val links = LocalUriHandler.current
     Text(
         source.attribution,
         modifier.background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.85f))
-            .clickable { links.openUri(source.attributionUrl) }
+            .then(if (link) Modifier.clickable { links.openUri(source.attributionUrl) } else Modifier)
             .padding(horizontal = 6.dp, vertical = 2.dp),
         color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelSmall,
     )
@@ -172,20 +174,60 @@ private fun Route(
             Modifier.fillMaxSize().clipToBounds().background(if (map) MaterialTheme.colorScheme.surfaceContainerHigh else surface)
                 .semantics { contentDescription = if (map) tr("Karte der Strecke", "Map of the route") else tr("Umriss der Strecke", "Outline of the route") },
         ) {
-            tiles.forEach { (tile, left, above) ->
-                images[tile]?.let { image ->
-                    // Beide Kanten runden, damit zwischen den Kacheln keine Fugen entstehen.
-                    val from = IntOffset(left.roundToInt(), above.roundToInt())
-                    val to = IntOffset((left + projection.tileSize).roundToInt(), (above + projection.tileSize).roundToInt())
-                    drawImage(
-                        image, dstOffset = from, dstSize = IntSize(to.x - from.x, to.y - from.y),
-                        colorFilter = if (source == MapSource.OPENSTREETMAP && dark) DarkMap else null, filterQuality = FilterQuality.Medium,
-                    )
-                }
-            }
+            drawTiles(tiles, images, projection.tileSize, source == MapSource.OPENSTREETMAP && dark)
             drawRoute(route, lines, surface, ink, map, progress.value)
             if (windFrom != null) drawWind(windFrom, wind, if (map) surface else null, top.toPx())
         }
+    }
+}
+
+private fun DrawScope.drawTiles(tiles: List<PlacedTile>, images: Map<MapTile, ImageBitmap>, size: Float, invert: Boolean) = tiles.forEach { (tile, left, above) ->
+    images[tile]?.let { image ->
+        // Beide Kanten runden, damit zwischen den Kacheln keine Fugen entstehen.
+        val from = IntOffset(left.roundToInt(), above.roundToInt())
+        val to = IntOffset((left + size).roundToInt(), (above + size).roundToInt())
+        drawImage(image, dstOffset = from, dstSize = IntSize(to.x - from.x, to.y - from.y), colorFilter = if (invert) DarkMap else null, filterQuality = FilterQuality.Medium)
+    }
+}
+
+/** Was die Karten in Listen brauchen; ohne [source] erscheint nur der Umriss und nichts geht ins Internet. */
+class PreviewMap(val source: MapSource?, /** Die Karte ist dunkel. */ val dark: Boolean, val loadTile: suspend (MapSource, MapTile) -> ImageBitmap?)
+
+@Composable
+fun previewMap(settings: SettingsState, actions: AppActions): PreviewMap {
+    val darkApp = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val dark = darkApp && (settings.darkMap || !settings.map)
+    return remember(settings.map, settings.carto, dark, actions) { PreviewMap(if (settings.map) MapSource.of(settings.carto, dark) else null, dark, actions::mapTile) }
+}
+
+/** Kleine Karte für Listen. [places] sind Breite und Länge, siehe RouteLine. */
+@Composable
+fun RoutePreview(places: List<Pair<Double, Double>>, map: PreviewMap, modifier: Modifier = Modifier) = LauftaktTheme(map.dark) {
+    BoxWithConstraints(modifier) {
+        val density = LocalDensity.current
+        val projection = remember(places, constraints, density) {
+            with(density) { RouteProjection(places, constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat(), 22.dp.toPx(), this.density) }
+        }
+        val source = map.source
+        val tiles = remember(projection, source) { if (source != null) projection.tiles() else emptyList() }
+        val images = remember(projection, source) { mutableStateMapOf<MapTile, ImageBitmap>() }
+        val path = remember(places, projection) {
+            Path().apply { places.forEachIndexed { i, (lat, lon) -> if (i == 0) moveTo(projection.x(lon), projection.y(lat)) else lineTo(projection.x(lon), projection.y(lat)) } }
+        }
+        // Endet, sobald die Zeile aus dem Bild gescrollt ist.
+        LaunchedEffect(tiles, source) {
+            if (source != null) tiles.forEach { (tile) -> launch { map.loadTile(source, tile)?.let { images[tile] = it } } }
+        }
+        val edge = MaterialTheme.colorScheme.surfaceContainer
+        val line = MaterialTheme.colorScheme.primary
+        Canvas(
+            Modifier.fillMaxSize().clipToBounds().background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .semantics { contentDescription = if (source != null) tr("Karte der Strecke", "Map of the route") else tr("Umriss der Strecke", "Outline of the route") },
+        ) {
+            drawTiles(tiles, images, projection.tileSize, source == MapSource.OPENSTREETMAP && map.dark)
+            for ((color, width) in listOf(edge to 7, line to 4)) drawPath(path, color, style = Stroke(width.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
+        if (source != null) MapAttribution(source, Modifier.align(Alignment.BottomEnd), link = false)
     }
 }
 

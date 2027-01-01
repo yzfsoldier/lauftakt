@@ -147,7 +147,7 @@ class RunTest {
         db.transaction { update("UPDATE runs SET summary = '{}', summary_version = 0") }
         store.refresh()
         assertEquals(before, store.list(anna.id).single().summary)
-        assertTrue(before.hasRoute)
+        assertTrue(before.hasRoute && before.route.isNotEmpty())
     }
 
     @Test fun existingDatabaseIsUpgradedWithCopy() {
