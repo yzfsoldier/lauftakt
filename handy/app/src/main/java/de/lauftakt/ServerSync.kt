@@ -221,7 +221,7 @@ object ServerSync {
         }
     }
 
-    internal fun backup(context: Context) = File(context.filesDir, "sicherung/vor-abgleich.zip")
+    internal fun backup(context: Context) = File(context.filesDir, "backup/before-sync.zip")
 
     /** Leer für OpenStreetMap. */
     internal fun mapKey(context: Context): String = account(context).mapKey
@@ -413,8 +413,7 @@ object ServerSync {
 
     /** Immer dieselbe, damit Löschen und Abgleich nicht aneinander vorbei schreiben. */
     private fun memory(context: Context): SyncMemory = synchronized(this) {
-        // Der Name stammt aus App 0.34, die nur hochgeladen hat.
-        val file = File(context.filesDir, "hochgeladen.json")
+        val file = File(context.filesDir, "synced.json")
         memory?.takeIf { it.file == file } ?: SyncMemory(file).also { memory = it }
     }
 

@@ -32,7 +32,7 @@ object ShoeStore {
         if (new.entries != old.entries) {
             directory.mkdirs()
             // Erst vollständig schreiben, damit ein Abbruch die alten Angaben nicht zerstört.
-            val temp = File(directory, "schuhe.tmp")
+            val temp = File(directory, "shoes.tmp")
             temp.writeText(new.toJson())
             if (!temp.renameTo(file(directory))) throw IOException(tr("Schuhe nicht gespeichert", "Shoes not saved"))
         }

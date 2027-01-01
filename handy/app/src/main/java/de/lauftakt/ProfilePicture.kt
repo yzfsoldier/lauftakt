@@ -56,6 +56,6 @@ internal object ProfilePicture {
         folder(context).deleteRecursively()
     }
 
-    private fun folder(context: Context) = File(context.filesDir, "profil")
+    private fun folder(context: Context) = File(context.filesDir, "profile")
     private fun file(context: Context, version: Long) = File(folder(context), "$version.jpg")
 }

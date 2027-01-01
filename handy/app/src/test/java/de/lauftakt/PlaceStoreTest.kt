@@ -42,7 +42,7 @@ class PlaceStoreTest {
         PlaceStore.prune(folder.root, listOf(indoor))
         PlaceStore.load(folder.root)
         assertTrue(PlaceStore.places.isEmpty())
-        File(folder.root, "orte.json").writeText("kaputt")
+        File(folder.root, "places.json").writeText("kaputt")
         PlaceStore.load(folder.root)
         assertTrue(PlaceStore.places.isEmpty())
     }

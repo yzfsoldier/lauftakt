@@ -79,7 +79,7 @@ class ReportRunnerTest {
     }
 
     @Test fun interruptedReportIsExplainedAfterRestart() {
-        folder.newFile("bericht.offen").writeText("${run.id}")
+        folder.newFile("report.pending").writeText("${run.id}")
         ReportRunner.load(folder.root)
         assertEquals(run.id, ReportRunner.job!!.runId)
         assertTrue(ReportRunner.job!!.error!!.contains("beendet"))
@@ -100,7 +100,7 @@ class ReportRunnerTest {
 
     /** Adresse und Schlüssel gehören seit App 0.36 nur noch auf den Server. */
     @Test fun oldKeysAreRemoved() {
-        val prefs = app.getSharedPreferences("einstellungen", 0)
+        val prefs = app.getSharedPreferences("settings", 0)
         prefs.edit().putString("bericht_server", "https://a.example/v1").putString("bericht_schluessel", "eins").putString("ziel", "Durchhalten").commit()
         assertEquals("Durchhalten", Settings(app).goal())
         assertEquals(setOf("ziel"), prefs.all.keys)

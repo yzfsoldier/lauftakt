@@ -68,8 +68,8 @@ class RunRepository(private val resolver: ContentResolver, private val directory
                     else ZipInputStream(input).let { zip ->
                         while (true) {
                             val entry = zip.nextEntry ?: break
-                            val rated = RatingStore.runId(entry.name)
-                            if (entry.name == ShoeBox.FILE) addShoes(zip)
+                            val rated = RunRating.runId(entry.name)
+                            if (ShoeBox.isFile(entry.name)) addShoes(zip)
                             else if (rated != null) addRating(zip, rated)
                             else if (!entry.isDirectory) tally.add(zip)
                         }
@@ -255,7 +255,7 @@ class RunRepository(private val resolver: ContentResolver, private val directory
      */
     private fun adoptDownloads() {
         directory.mkdirs()
-        val list = File(directory, "uebernommen.txt")
+        val list = File(directory, "adopted.txt")
         val done = if (list.exists()) list.readLines().toSet() else emptySet()
         for ((uri, name) in downloads()) {
             if (name in done) continue
@@ -332,7 +332,7 @@ class RunRepository(private val resolver: ContentResolver, private val directory
         private val NAME = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss")
 
         @JvmStatic
-        fun directory(context: Context) = File(context.filesDir, "laeufe")
+        fun directory(context: Context) = File(context.filesDir, "runs")
 
         /** Nur Tests setzen das zurück, weil dort jeder ein eigenes Verzeichnis hat. */
         @Volatile internal var shared: RunRepository? = null

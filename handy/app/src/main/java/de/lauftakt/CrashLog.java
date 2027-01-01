@@ -13,7 +13,7 @@ final class CrashLog {
     private CrashLog() {}
 
     private static File file(Context context) {
-        return new File(context.getFilesDir(), "absturz.txt");
+        return new File(context.getFilesDir(), "crash.txt");
     }
 
     static void install(Context context) {

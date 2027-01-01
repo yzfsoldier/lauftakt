@@ -32,7 +32,7 @@ object ReportRunner {
     @Synchronized
     fun load(directory: File) {
         reports = directory.listFiles().orEmpty().mapNotNull { file ->
-            val id = file.name.removeSurrounding("bericht_", ".json").toLongOrNull() ?: return@mapNotNull null
+            val id = file.name.removeSurrounding("report_", ".json").toLongOrNull() ?: return@mapNotNull null
             try {
                 RunReport.fromJson(file.readText())?.let { id to it }
             } catch (e: IOException) {
@@ -127,14 +127,14 @@ object ReportRunner {
     fun read(directory: File, runId: Long): String? = file(directory, runId).takeIf(File::exists)?.let { RunReport.fromJson(it.readText()) }?.toJson()
 
     private fun write(directory: File, runId: Long, report: RunReport, at: Long) {
-        val temp = File(directory, "bericht.tmp")
+        val temp = File(directory, "report.tmp")
         temp.writeText(report.toJson())
         if (!temp.renameTo(file(directory, runId))) throw IOException(tr("Bericht nicht gespeichert", "Report not saved"))
         file(directory, runId).setLastModified(at)
         reports = reports + (runId to report)
     }
 
-    private fun marker(directory: File) = File(directory, "bericht.offen")
+    private fun marker(directory: File) = File(directory, "report.pending")
 
-    private fun file(directory: File, runId: Long) = File(directory, "bericht_$runId.json")
+    private fun file(directory: File, runId: Long) = File(directory, "report_$runId.json")
 }

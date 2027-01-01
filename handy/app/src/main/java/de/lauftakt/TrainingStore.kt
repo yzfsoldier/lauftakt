@@ -7,7 +7,7 @@ import de.lauftakt.sync.Training
 
 /** Die Einstellungen aus [Settings], die der Abgleich auf allen Geräten gleich hält. */
 internal class TrainingStore(context: Context) : SettingsStore {
-    private val prefs = context.getSharedPreferences("einstellungen", Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences(Settings.FILE, Context.MODE_PRIVATE)
 
     override fun read(): Map<String, SharedSetting> = KEYS.filterValues(prefs::contains).mapValues { (name, key) ->
         val value = if (name == Training.GOAL) prefs.getString(key, "").orEmpty() else "${prefs.getInt(key, 0)}"

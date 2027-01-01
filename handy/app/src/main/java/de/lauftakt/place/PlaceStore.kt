@@ -76,5 +76,5 @@ object PlaceStore {
         return emptyMap()
     }
 
-    private fun file(directory: File) = File(directory, "orte.json")
+    private fun file(directory: File) = File(directory, "places.json")
 }

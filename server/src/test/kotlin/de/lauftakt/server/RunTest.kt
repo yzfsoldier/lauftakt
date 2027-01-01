@@ -65,6 +65,7 @@ class RunTest {
     /** Aufzeichnung der App zum Lauf aus [FitSamples], 3 s später begonnen und ohne Puls, Höhe und Strecke. */
     private val own = (sequenceOf(RunSamples.HEADER) + RunSamples.run(1791, FitSamples.START_MS + 3000) { 3.0 }).joinToString("\n")
 
+    /** Die Bewertung heißt darin noch wie bis App 0.44. */
     @Test fun backupIsImportedOnce() {
         val a = RunSamples.file(900, 1_000_000)
         val rating = RunRating(7, Feeling.GOOD, "Beine schwer")
@@ -76,8 +77,14 @@ class RunTest {
         assertEquals(RunParser.parse(a.lineSequence()), record)
         assertEquals(rating, stored)
         // Was hier steht, gewinnt gegen ältere Angaben aus einer Sicherung.
-        assertEquals(0, import(zip("bewertung_1000000.json" to RunRating(1).toJson().toByteArray())).ratings)
+        assertEquals(0, import(zip("rating_1000000.json" to RunRating(1).toJson().toByteArray())).ratings)
         assertEquals(rating, store.load(anna.id, 1_000_000)!!.second)
+    }
+
+    @Test fun backupsWithOldAndNewNamesAreRead() {
+        for (name in listOf("rating_5.json", "bewertung_5.json")) assertEquals(name, 5L, RunRating.runId(name))
+        for (name in listOf("rating_5.csv", "rating_.json", "xrating_5.json", "weather_5.json")) assertNull(name, RunRating.runId(name))
+        assertTrue(listOf("shoes.json", "schuhe.json").all(de.lauftakt.shoes.ShoeBox::isFile) && !de.lauftakt.shoes.ShoeBox.isFile("shoes.csv"))
     }
 
     @Test fun runsBelongToTheirUser() {
@@ -104,7 +111,7 @@ class RunTest {
         assertEquals(ImportResult(added = 1), import(FitSamples.fit(form = true)))
         assertEquals(ImportResult(known = 1), import(FitSamples.fit(form = true)))
         assertEquals(listOf(FitSamples.START_MS), ids())
-        import(zip("bewertung_${FitSamples.START_MS}.json" to RunRating(5).toJson().toByteArray()))
+        import(zip("rating_${FitSamples.START_MS}.json" to RunRating(5).toJson().toByteArray()))
         assertEquals(ImportResult(completed = 1), import(own.toByteArray()))
         val id = FitSamples.START_MS + 3000
         assertEquals(listOf(id), ids())
@@ -175,7 +182,7 @@ class RunTest {
         assertEquals(rating, store.find(bert.id, 1_000_000)!!.rating)
         Files.delete(data.resolve("runs/${anna.id}/1000000.csv.gz"))
         val names = java.util.zip.ZipInputStream(export(anna).inputStream()).use { zip -> generateSequence { zip.nextEntry?.name }.toList() }
-        assertTrue("FEHLENDE_LAEUFE.txt" in names)
+        assertTrue("MISSING_RUNS.txt" in names)
     }
 
     @Test fun exportsBelongToTheUser() {

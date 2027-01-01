@@ -35,7 +35,7 @@ class RatingStoreTest {
         assertNull(RunRating.fromJson("kaputt"))
         assertNull(RunRating.fromJson("{}"))
         assertEquals(RunRating(note = "x"), RunRating.fromJson("""{"anstrengung":11,"gefuehl":6,"notiz":"x"}"""))
-        assertNull(RatingStore.runId("lauftakt_a.csv"))
-        assertEquals(5L, RatingStore.runId(RatingStore.file(folder.root, 5).name))
+        assertNull(RunRating.runId("lauftakt_a.csv"))
+        assertEquals(5L, RunRating.runId(RatingStore.file(folder.root, 5).name))
     }
 }

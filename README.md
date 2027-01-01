@@ -84,20 +84,24 @@ Ab 0.31 liegt hinter Puls, Tempo und Laufwerten das Höhenprofil; Antippen zeigt
 Ab 0.38 lässt er sich wie im Web durchsuchen und nach Jahr und Länge filtern. Die Regeln stehen in `history/RunFilter.kt` und fürs
 Web in `web/src/filter.svelte.ts`; Änderungen gehören in beide.
 
-Ab 0.10 liegen die Läufe nur noch im privaten Speicher der App (`files/laeufe`, eine CSV je
+Ab 0.10 liegen die Läufe nur noch im privaten Speicher der App (`files/runs`, eine CSV je
 Lauf). Aufzeichnungen älterer Versionen unter `Download/Lauftakt` werden einmal übernommen,
 die Dateien dort bleiben unverändert liegen.
 
 - **Exportieren:** ein Lauf als CSV über das ⋮-Menü auf seiner Seite, alle als ZIP über
   „Einstellungen“ → „Datensicherung“ → „Sichern“.
 - **Importieren** (ebenfalls unter „Datensicherung“): CSV-Dateien und ZIP-Backups; schon vorhandene Läufe werden übersprungen.
+- Seit App 0.45 und Server 0.17 heißen Bewertungen und Schuhe im ZIP `rating_<id>.json` und `shoes.json`. Ältere ZIPs lassen sich
+  weiter importieren, neue dagegen nur mit diesen Versionen vollständig.
+- App 0.45 benennt beim ersten Start die Dateien der App auf Englisch um (`FileMigration.kt`). Ein Sprung von 0.44 oder älter auf
+  eine Version ohne diesen Umzug ginge schief.
 - Eine Deinstallation löscht alle Läufe in der App. Vorher und vor einem Handywechsel daher
   sichern oder mit dem eigenen Server abgleichen.
 
 ## Bewertung und Notizen (ab 0.18)
 
 Auf der Seite eines Laufs: Anstrengung (1–10), Gefühl (fünf Stufen) und Notizen, alles
-freiwillig. Die Angaben liegen neben dem Lauf (`bewertung_<id>.json`), sind Teil der
+freiwillig. Die Angaben liegen neben dem Lauf (`rating_<id>.json`), sind Teil der
 Datensicherung und gehen an KI-Berichte. Der CSV-Export eines einzelnen Laufs enthält sie nicht.
 
 ## Karte (ab 0.19)
@@ -181,7 +185,7 @@ Zu Läufen mit GPS holt die App beim Öffnen des Verlaufs das Wetter zur Mitte d
   Wetter neu, für ältere Läufe aus dem Archiv.
 - Ab 0.29 erscheint es als Symbol im Verlauf und auf der Seite des Laufs. Ob Sonne oder Mond, folgt aus dem
   Sonnenstand (`weather/Daylight.kt`).
-- Gespeichert wird es neben dem Lauf (`wetter_<id>.json`) und an KI-Berichte weitergegeben.
+- Gespeichert wird es neben dem Lauf (`weather_<id>.json`) und an KI-Berichte weitergegeben.
 
 ## Namen der Läufe (ab 0.28)
 
@@ -190,7 +194,7 @@ Tageszeit (Morgen ab 5, Vormittag ab 10, Mittag ab 12, Nachmittag ab 14, Abend a
 
 - Den Ort liefert [Nominatim](https://nominatim.org) von OpenStreetMap (ODbL). Gesendet wird nur der auf
   0,01 Grad (etwa 1 km) gerundete Start; direkt an einer Ortsgrenze kann der Nachbarort erscheinen.
-- Je Gegend genügt eine Anfrage, das Ergebnis steht in `orte.json`. Die
+- Je Gegend genügt eine Anfrage, das Ergebnis steht in `places.json`. Die
   [Nutzungsregeln](https://operations.osmfoundation.org/policies/nominatim/) erlauben höchstens eine Anfrage
   pro Sekunde und nur wenige Nutzer. Abschaltbar unter „Einstellungen“ → „Namen der Läufe“.
 
@@ -208,7 +212,7 @@ Server; in ihr stellt man nur noch das eigene Ziel ein (im Profil). Vorhandene B
   geschlossen werden. Eine Benachrichtigung meldet das Ergebnis und öffnet den Lauf.
 - Gesendet werden Ziel, Kennzahlen und Verlauf je 100 m sowie die Kennzahlen des vorherigen
   Laufs ab 1 km, aber keine GPS-Positionen.
-- Berichte liegen neben den Läufen (`bericht_<id>.json`) und sind nicht Teil der Sicherung.
+- Berichte liegen neben den Läufen (`report_<id>.json`) und sind nicht Teil der Sicherung.
 - `report/ReportRequest.kt` enthält Anweisung und Daten, erprobt mit Qwen4-35B-A3B und Denkmodus.
 
 ## Sprache (ab 0.41 und Server 0.10)
@@ -493,7 +497,7 @@ holt die App gespeicherte Läufe selbst per Bluetooth, ohne Garmin Connect und o
 Geholt werden Läufe ab dem ersten Einschalten und solche, zu denen schon eine Aufzeichnung vorliegt.
 Diese wird ergänzt: Bodenkontaktzeit, vertikale Bewegung, Schrittlänge, fehlende Messwerte und Zeilen,
 die durch Verbindungsabbrüche fehlen. Vorhandene Werte bleiben, wie sie sind. Andere Sportarten werden
-übersprungen. `von_der_uhr.txt` merkt sich Geholtes, gelöschte Läufe kommen also nicht zurück.
+übersprungen. `from_watch.txt` merkt sich Geholtes, gelöschte Läufe kommen also nicht zurück.
 
 - `watch/` enthält das Protokoll, `WatchFetcher.kt` Auswahl und Import, `WatchService` den Zeitplan.
 - Garmin dokumentiert das Protokoll nicht offiziell; es kann sich mit jedem Update der Uhr ändern.

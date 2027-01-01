@@ -201,11 +201,11 @@ class RunStore(internal val db: Database, private val directory: Path, private v
                     log.warn("Lauf {} von Nutzer {} fehlt beim Export", id, userId)
                     missing += name
                 }
-                run.rating?.let { add("bewertung_$id.json", it.toJson().toByteArray()) }
+                run.rating?.let { add(RunRating.fileName(id), it.toJson().toByteArray()) }
             }
             shoes.box(userId).takeIf { it.entries.isNotEmpty() }?.let { add(ShoeBox.FILE, it.toJson().toByteArray()) }
             // Eine unvollständige Sicherung soll auffallen.
-            if (missing.isNotEmpty()) add("FEHLENDE_LAEUFE.txt", missing.joinToString("\n", tr("Diese Aufzeichnungen fehlen auf dem Server:\n", "These recordings are missing on the server:\n")).toByteArray())
+            if (missing.isNotEmpty()) add("MISSING_RUNS.txt", missing.joinToString("\n", tr("Diese Aufzeichnungen fehlen auf dem Server:\n", "These recordings are missing on the server:\n")).toByteArray())
         }
     }
 
@@ -364,11 +364,11 @@ class RunStore(internal val db: Database, private val directory: Path, private v
                     val entry = zip.nextEntry ?: break
                     if (entry.isDirectory) continue
                     if (++files > MAX_FILES || bytes > MAX_UNPACKED) throw InvalidInput(tr("Das ZIP enthält zu viele oder zu große Dateien.", "The ZIP contains too many files or files that are too large."))
-                    if (entry.name == ShoeBox.FILE) {
+                    if (ShoeBox.isFile(entry.name)) {
                         ShoeBox.parse(zip.readNBytes(MAX_SHOES).decodeToString())?.let { shoes.merge(userId, it) }
                         continue
                     }
-                    val rated = RATING_FILE.matchEntire(entry.name.substringAfterLast('/'))?.groupValues?.get(1)?.toLongOrNull()
+                    val rated = RunRating.runId(entry.name.substringAfterLast('/'))
                     if (rated == null) bytes += add(zip)
                     else RunRating.fromJson(zip.readNBytes(MAX_RATING).decodeToString())?.let { ratings[rated] = it }
                 }
@@ -588,7 +588,6 @@ class RunStore(internal val db: Database, private val directory: Path, private v
         fun exportName(id: Long, zone: ZoneId) = "lauftakt_${Instant.ofEpochMilli(id).atZone(zone).format(EXPORT_NAME)}.csv"
 
         private val CSV_FILE = Regex("""(\d+)\.csv\.gz""")
-        private val RATING_FILE = Regex("bewertung_(\\d+)\\.json")
         private val log = LoggerFactory.getLogger(RunStore::class.java)
     }
 }

@@ -44,7 +44,7 @@ class WeatherStoreTest {
     }
 
     @Test fun olderWeatherIsRenewedForDirection() {
-        folder.newFile("wetter_${run.id}.json").writeText(weather.copy(windDirection = null).toJson())
+        folder.newFile("weather_${run.id}.json").writeText(weather.copy(windDirection = null).toJson())
         WeatherStore.load(folder.root)
         assertNull(WeatherStore.weather.getValue(run.id).windOrigin)
         WeatherStore.update(folder.root, listOf(run), WeatherClient { answer() })

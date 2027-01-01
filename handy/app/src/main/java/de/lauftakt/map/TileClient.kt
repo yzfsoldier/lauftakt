@@ -60,7 +60,7 @@ object TileClient {
     private fun installCache(directory: File) {
         if (HttpResponseCache.getInstalled() != null) return
         try {
-            HttpResponseCache.install(File(directory, "karte"), CACHE_BYTES)
+            HttpResponseCache.install(File(directory, "map"), CACHE_BYTES)
         } catch (e: IOException) {
             Log.w("Lauftakt", "Kein Zwischenspeicher für die Karte", e)
         }

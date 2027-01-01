@@ -18,7 +18,7 @@ object WeatherStore {
     @Synchronized
     fun load(directory: File) {
         weather = directory.listFiles().orEmpty().mapNotNull { file ->
-            val id = file.name.removeSurrounding("wetter_", ".json").toLongOrNull() ?: return@mapNotNull null
+            val id = file.name.removeSurrounding("weather_", ".json").toLongOrNull() ?: return@mapNotNull null
             try {
                 Weather.fromJson(file.readText())?.let { id to it }
             } catch (e: IOException) {
@@ -65,5 +65,5 @@ object WeatherStore {
         weather = weather + (runId to found)
     }
 
-    private fun file(directory: File, runId: Long) = File(directory, "wetter_$runId.json")
+    private fun file(directory: File, runId: Long) = File(directory, "weather_$runId.json")
 }

@@ -14,10 +14,12 @@ final class Settings {
     /** Hängt am Namen einer Einstellung und nennt den Zeitpunkt der letzten Änderung, siehe TrainingStore. */
     static final String CHANGED = "_geaendert";
 
+    static final String FILE = "settings";
+
     private final SharedPreferences prefs;
 
     Settings(Context context) {
-        prefs = context.getSharedPreferences("einstellungen", Context.MODE_PRIVATE);
+        prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE);
         // Bis App 0.35 trug man Karte und Sprachmodell hier ein, jetzt gehören sie zum Server.
         for (String old : new String[] {"karte_schluessel", "bericht_server", "bericht_schluessel"}) {
             if (prefs.contains(old)) {

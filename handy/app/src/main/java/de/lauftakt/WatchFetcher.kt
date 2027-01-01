@@ -192,7 +192,7 @@ object WatchFetcher {
             })
         }.sortedBy { it.seconds }
 
-    private fun list(directory: File) = File(directory, "von_der_uhr.txt")
+    private fun list(directory: File) = File(directory, "from_watch.txt")
     private fun done(directory: File) = list(directory).let { if (it.exists()) it.readLines().toSet() else emptySet() }
     private fun remember(directory: File, file: WatchFile) = list(directory).appendText("${file.key}\n")
 

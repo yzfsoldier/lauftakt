@@ -43,7 +43,7 @@ class RunRepositoryTest {
 
     @get:Rule val folder = TemporaryFolder()
     private val resolver get() = RuntimeEnvironment.getApplication().contentResolver
-    private val directory get() = File(folder.root, "laeufe")
+    private val directory get() = File(folder.root, "runs")
 
     @Before fun setUp() {
         files.clear()

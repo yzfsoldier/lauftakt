@@ -295,7 +295,7 @@ class ServerSyncTest {
     }
 
     @Test fun mapKeyLastsAsLongAsTheConnection() {
-        val old = context.getSharedPreferences("einstellungen", 0)
+        val old = context.getSharedPreferences("settings", 0)
         old.edit().putString("karte_schluessel", "eingetippt").commit()
         Settings(context)
         assertFalse(old.contains("karte_schluessel"))
@@ -514,7 +514,7 @@ class ServerSyncTest {
         assertEquals(0L, state.profile!!.picture)
         act { ServerSync.logout(context) }
         assertNull(state.profile)
-        assertFalse(java.io.File(context.filesDir, "profil").exists())
+        assertFalse(java.io.File(context.filesDir, "profile").exists())
     }
 
     @Test fun firstNameIsShownButDoesNotIdentifyTheAccount() {
@@ -559,7 +559,7 @@ class ServerSyncTest {
     }
 
     @Test fun updateKeyComesFromTheServer() {
-        val old = context.getSharedPreferences("einstellungen", 0)
+        val old = context.getSharedPreferences("settings", 0)
         old.edit().putString("update_schluessel", "eingetippt").commit()
         connect()
         assertEquals("gilt weiter, solange der Server keinen hat", "eingetippt", ServerSync.updateKey(context))
