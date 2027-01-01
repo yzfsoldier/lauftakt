@@ -14,6 +14,7 @@ import de.lauftakt.history.RunRepository
 import de.lauftakt.map.TileClient
 import de.lauftakt.sync.ServerClient
 import de.lauftakt.sync.ServerException
+import de.lauftakt.sync.SharedLink
 import de.lauftakt.sync.ServerException.Problem
 import de.lauftakt.rating.RatingStore
 import de.lauftakt.report.ReportException
@@ -24,6 +25,7 @@ import de.lauftakt.sync.SyncMemory
 import de.lauftakt.sync.Syncer
 import de.lauftakt.weather.WeatherStore
 import de.lauftakt.ui.ServerState
+import de.lauftakt.ui.ShareResult
 import de.lauftakt.update.Updater
 import de.lauftakt.ui.SyncPreview
 import kotlinx.coroutines.CoroutineScope
@@ -61,7 +63,7 @@ object ServerSync {
     internal fun state(context: Context): ServerState {
         val account = account(context)
         return ServerState(
-            account.address.removePrefix("https://"), account.user.takeIf { account.connected }, account.confirmed, account.twoWay, busy, status, preview, backup(context).exists(),
+            account.address.removePrefix("https://"), account.user.takeIf { account.connected }, account.confirmed, account.twoWay, busy, status, preview, backup(context).exists(), account.sharing,
         )
     }
 
@@ -240,6 +242,33 @@ object ServerSync {
         }
     }
 
+    internal suspend fun sharedLink(context: Context, id: Long): ShareResult = sharing(context) { it.sharedLink(id) }
+
+    /** Gleicht vorher ab, damit der Lauf und seine letzten Ergänzungen auf dem Server sind. */
+    internal suspend fun share(context: Context, id: Long, hideEnds: Boolean): ShareResult = sharing(context, sync = true) { it.share(id, hideEnds) }
+
+    internal suspend fun unshare(context: Context, id: Long): ShareResult = sharing(context) {
+        it.unshare(id)
+        SharedLink()
+    }
+
+    private suspend fun sharing(context: Context, sync: Boolean = false, action: (ServerClient) -> SharedLink): ShareResult {
+        val app = context.applicationContext
+        val account = account(app)
+        val recording = recording()
+        val twoWay = account.twoWay
+        return try {
+            val syncer = syncer(app)
+            withContext(Dispatchers.IO) {
+                if (sync && syncer.sync(recording, rejected, twoWay) { _, _ -> }.changedPhone) scope.launch { changes++ }
+                ShareResult(action(client(account.address, account.token())))
+            }
+        } catch (e: ServerException) {
+            if (e.problem == Problem.LOGGED_OUT) forget(app)
+            ShareResult(null, e.message.orEmpty())
+        }
+    }
+
     /** Womit die App auf GitHub nach Updates sucht; leer, wenn sie keinen Schlüssel hat. */
     internal fun updateKey(context: Context): String = account(context).updateKey.ifEmpty { Settings(context).oldUpdateKey() }
 
@@ -297,6 +326,7 @@ object ServerSync {
                 setMapKey(app, it.mapKey.orEmpty())
                 account.reports = it.reports
                 account.updateKey = it.updateKey.orEmpty()
+                account.sharing = it.sharing
                 if (it.updateKey != null) Settings(app).forgetOldUpdateKey()
             },
             loggedOut = { scope.launch { forget(app) } },

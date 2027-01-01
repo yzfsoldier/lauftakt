@@ -84,6 +84,7 @@ fun Application.lauftakt(
     val letters = config.mail?.let { Letters(Mailer(it, config.origin), config.origin) }
     val oidc = config.oidc?.let { OidcClient(it, config.origin, clock) }
     val codes = AppCodes(clock)
+    val shares = Shares(runs.db, clock)
     surroundings.start()
     monitor.subscribe(ApplicationStopped) {
         surroundings.close()
@@ -110,7 +111,7 @@ fun Application.lauftakt(
             call.respond(HttpStatusCode.InternalServerError, ErrorAnswer("Auf dem Server ist ein Fehler aufgetreten."))
         }
     }
-    install(SafeHeaders) { mapHost = config.map?.host }
+    install(SafeHeaders) { mapHosts = listOfNotNull(config.map?.host, config.sharedMap?.host).distinct() }
     install(SameOrigin) { origin = config.origin }
 
     routing {
@@ -124,10 +125,12 @@ fun Application.lauftakt(
             recovery(config, accounts, administration, recovery, letters, cookies, clock)
             if (oidc != null) oidcLogin(config.oidc, oidc, accounts, administration, cookies, flowCookie, clock)
             appToken(codes, accounts, clock)
+            shared(config, shares, runs)
             protected("App") {
                 install(LoginRequired) { this.accounts = accounts }
                 sync(config, accounts, runs, surroundings, reports)
                 syncServices(runs, reports)
+                shareRun("/sync/runs/{id}", config, shares)
             }
             protected("Browser") {
                 install(LoginRequired) {
@@ -141,6 +144,8 @@ fun Application.lauftakt(
                 administration(config, administration, runs, letters)
                 runs(runs, surroundings, clock)
                 services(runs, reports, clock)
+                shareRun("/runs/{id}", config, shares)
+                ownShares(config, shares, runs)
                 // null heißt: Karte ausgeschaltet
                 get("/map") { call.respond(MapAnswer(config.map)) }
             }
@@ -344,15 +349,18 @@ private val SameOrigin = createApplicationPlugin("SameOrigin", ::OriginConfig) {
 }
 
 private class HeaderConfig {
-    var mapHost: String? = null
+    /** Eigene Karte und die für geteilte Läufe. */
+    var mapHosts: List<String> = emptyList()
 }
 
 private val SafeHeaders = createApplicationPlugin("SafeHeaders", ::HeaderConfig) {
-    val images = listOfNotNull("'self'", "data:", pluginConfig.mapHost).joinToString(" ")
+    val images = (listOf("'self'", "data:") + pluginConfig.mapHosts).joinToString(" ")
     onCall { call ->
         call.response.header("Content-Security-Policy", "default-src 'self'; img-src $images; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
         call.response.header("X-Content-Type-Options", "nosniff")
         call.response.header("Referrer-Policy", "same-origin")
+        // Wer einen Lauf teilt, will ihn nicht in Suchmaschinen finden.
+        if (listOf(SHARED_PAGE, SHARED_API).any { call.request.path().startsWith("$it/") }) call.response.header("X-Robots-Tag", "noindex, nofollow")
         if (call.request.path().startsWith("/api")) call.response.header(HttpHeaders.CacheControl, "no-store")
     }
 }

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { api, type MapSource, type Run } from './api'
+  import { api, type MapSource, type Run, type SharedRun } from './api'
   import { ALTITUDE_STEPS, known, paceScale } from './chart'
   import { dateTime, decimal, duration, km, pace } from './format'
   import Metric from './Metric.svelte'
@@ -9,12 +9,17 @@
   import RouteMap from './RouteMap.svelte'
   import { follow, go } from './router.svelte'
   import RunChart from './RunChart.svelte'
+  import SharePanel from './SharePanel.svelte'
   import type { Load } from './session'
   import WeatherPanel from './WeatherPanel.svelte'
 
-  let { id, timezone, load }: { id: string; timezone: string; load: Load } = $props()
-  let run = $state.raw<Run>()
-  let source = $state.raw<MapSource | null>(null)
+  let { id, timezone, load, shared }: {
+    id: string; timezone: string; load: Load; /** Schon geladen und ohne alles, was nur der Besitzer sehen und tun darf. */ shared?: SharedRun
+  } = $props()
+  // svelte-ignore state_referenced_locally
+  let run = $state.raw<Run | undefined>(shared?.run)
+  // svelte-ignore state_referenced_locally
+  let source = $state.raw<MapSource | null>(shared?.map ?? null)
   let error = $state('')
   let picked = $state<number | null>(null)
   let form = $state('contact')
@@ -38,11 +43,11 @@
     if (run) run = { ...run, rating }
   }
 
-  onMount(() => void load(async () => {
+  onMount(() => void (shared || load(async () => {
     const [found, map] = await Promise.all([api<Run>('GET', `/runs/${id}`), api<{ source: MapSource | null }>('GET', '/map')])
     source = map.source
     run = found
-  }, (text) => (error = text)))
+  }, (text) => (error = text))))
 
   const located = $derived(!!run && run.course.latitude.filter((v, i) => v !== null && run!.course.longitude[i] !== null).length > 1)
   const scale = $derived(run && located ? paceScale(run.course) : null)
@@ -74,7 +79,7 @@
 </script>
 
 <main>
-  <a class="back" href="/" onclick={follow}>← Verlauf</a>
+  {#if !shared}<a class="back" href="/" onclick={follow}>← Verlauf</a>{/if}
   {#if error}
     <p class="error" role="alert">{error}</p>
   {:else if !run}
@@ -151,8 +156,10 @@
         {/if}
       </div>
       <div class="stack">
-        <RatingPanel {id} rating={run.rating} {load} onsaved={reload} />
-        <ReportPanel {id} {load} />
+        {#if !shared}
+          <RatingPanel {id} rating={run.rating} {load} onsaved={reload} />
+          <ReportPanel {id} {load} />
+        {/if}
         {#if run.weather}<WeatherPanel weather={run.weather} />{/if}
         {#if run.onTarget !== null && run.tooFast !== null && run.targetPace !== null}
           <section class="panel">
@@ -176,6 +183,8 @@
         </section>
       </div>
     </div>
+    {#if !shared}
+    <SharePanel {id} {located} {load} />
     <section class="panel remove">
       {#if asking}
         <p>Der Lauf verschwindet auch auf dem Handy. Im Papierkorb lässt er sich 30 Tage lang wiederherstellen.</p>
@@ -191,6 +200,9 @@
         </div>
       {/if}
     </section>
+    {:else if run.name.includes(' in ')}
+      <p class="soft">Ortsname: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap-Mitwirkende</a></p>
+    {/if}
   {/if}
 </main>
 

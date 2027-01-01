@@ -44,6 +44,8 @@ import de.lauftakt.ui.Phase
 import de.lauftakt.ui.RunState
 import de.lauftakt.ui.ServerState
 import de.lauftakt.ui.SettingsState
+import de.lauftakt.ui.ShareResult
+import de.lauftakt.sync.SharedLink
 import de.lauftakt.weather.Sky
 import de.lauftakt.ui.StatsScreen
 import de.lauftakt.ui.UpdateState
@@ -106,6 +108,15 @@ class ScreenTest {
             sources += source
             return tileImage(tile)
         }
+        override suspend fun sharedLink(id: Long) = ShareResult(link)
+        override suspend fun shareRun(id: Long, hideEnds: Boolean): ShareResult {
+            calls += "share $hideEnds"
+            if (shareError.isNotEmpty()) return ShareResult(null, shareError)
+            link = SharedLink("https://lauf.example.de/geteilt/abc", hideEnds)
+            return ShareResult(link)
+        }
+        override suspend fun unshareRun(id: Long): ShareResult { calls += "unshare"; link = SharedLink(); return ShareResult(link) }
+        override fun sendLink(url: String) { calls += "send $url" }
         override fun saveRating(id: Long, rating: RunRating) { calls += "rate $rating" }
         override fun openRun(id: Long) { calls += "open $id" }
         override fun runOpened() { calls += "opened" }
@@ -114,6 +125,8 @@ class ScreenTest {
     /** Ersetzt den Abruf aus dem Internet. */
     private val sources = mutableSetOf<MapSource>()
     private var tileImage: (MapTile) -> ImageBitmap? = { null }
+    private var link = SharedLink()
+    private var shareError = ""
     private val idle = AppState(
         Phase.STANDBY, "Bereit, wartet auf Lauf mit Forerunner 570 (verbunden)", 330,
         settings = SettingsState(autoStart = true, batteryRestricted = true), version = "Test",
@@ -635,6 +648,36 @@ class ScreenTest {
         compose.onNodeWithText("Jahr ▾").performClick()
         compose.onNodeWithText("2026").performClick()
         count("5 Läufe von 5, zusammen")
+    }
+
+    @Test @Config(qualifiers = "w360dp-h800dp-xhdpi") fun runCanBeShared() {
+        val run = RunParser.parse(RunSamples.sensorRun().lineSequence())!!
+        var state by mutableStateOf(idle.copy(history = listOf(run), settings = SettingsState(map = false)))
+        compose.setContent { LauftaktTheme(false) { LauftaktApp(state, actions) } }
+        compose.onNodeWithText("Verlauf").performClick()
+        state = state.copy(openRun = run.id)
+        compose.onNodeWithContentDescription("Weitere Optionen").performClick()
+        compose.onNodeWithText("Link teilen").assertDoesNotExist()
+        state = state.copy(server = ServerState("lauf.example.de", "anna", confirmed = true, twoWay = true, sharing = true))
+        compose.onNodeWithText("Link teilen").performClick()
+        shareError = "Der Server ist gerade nicht erreichbar."
+        compose.onNodeWithText("Link erstellen").performClick()
+        compose.onNodeWithText(shareError).assertIsDisplayed()
+        shareError = ""
+        compose.onNodeWithText("Start und Ziel verbergen").performClick()
+        compose.onNodeWithText("Link erstellen").performClick()
+        compose.waitForIdle()
+        org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.decorView.let { view ->
+            val picture = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            compose.runOnUiThread { view.draw(Canvas(picture)) }
+            File("build/screens").apply { mkdirs() }.resolve("teilen.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        compose.onNodeWithText("Link senden").performClick()
+        compose.onNodeWithText("Start und Ziel verbergen").performClick()
+        compose.onNodeWithText("Nicht mehr teilen").performClick()
+        compose.onNodeWithText("Link erstellen").assertIsDisplayed()
+        val sent = "send https://lauf.example.de/geteilt/abc"
+        assertEquals(listOf("share true", "share false", sent, sent, "share true", "unshare"), calls.filter { "sh" in it || "send" in it })
     }
 
     @Test fun pullingTheHistoryDownSyncs() {

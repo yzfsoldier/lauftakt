@@ -345,6 +345,23 @@ stattdessen `OIDC_NEUE_KONTEN`.
 - Die Anmeldung mit Passwort lässt sich in der Verwaltung ausschalten. Fällt Authentik aus, schaltet sie dieser Befehl im
   Container wieder ein: `lauftakt passwort-anmeldung an`
 
+**Läufe teilen** (ab Server 0.8 und App 0.39): Im Web unten auf der Seite eines Laufs, in der App über das ⋮-Menü → „Link teilen“. Wer
+den Link hat, sieht den Lauf ohne Konto: Karte, Diagramme, Puls und alle übrigen Werte samt Wetter, aber weder Bewertung,
+Notizen und KI-Bericht noch den Namen des Kontos.
+
+- Voreingestellt fehlt die Strecke im Umkreis von 200 m um Start und Ziel, damit der Link nicht die eigene Haustür zeigt. Der Ort im
+  Namen und die Startzeit bleiben sichtbar.
+- Der Link gilt, bis man ihn beendet, den Lauf löscht oder das Konto gesperrt wird. Alle geteilten Läufe stehen unter „Konto“.
+- Die Karte kommt dort von OpenStreetMap, denn den Schlüssel aus `LAUFTAKT_CARTO_KEY` sollen Fremde nicht sehen. Für CARTO im
+  [Dashboard](https://dashboard.basemaps.carto.com) einen zweiten Schlüssel anlegen, ihn dort auf die eigene Webseite beschränken
+  (nur der Name wie `lauf.example.de`) und als `LAUFTAKT_CARTO_KEY_TEILEN` eintragen. Jeder mit einem Link kann ihn sehen, deshalb nie
+  den Hauptschlüssel nehmen. Über den Server weiterleiten darf man die Karten nicht, das
+  [verbietet CARTO](https://carto.com/legal/basemap-terms/).
+- Suchmaschinen sollen die Seiten nicht aufnehmen.
+- Die Empfänger müssen den Server erreichen. Verlangt der Reverse Proxy selbst eine Anmeldung, muss er `/geteilt`, `/api`,
+  `/assets` und `/icon.svg` ohne sie durchlassen.
+- Nach dem Wiederherstellen einer Datenbankkopie sind alle Freigaben beendet.
+
 **Suchen, exportieren, Konto** (ab Server 0.7):
 
 - Die Suche im Verlauf (in der App ab 0.38) findet Name, Ort, Datum, Wetter und Notizen; alle Wörter müssen vorkommen. Dazu gibt es Filter nach Jahr und Länge.
@@ -385,6 +402,8 @@ Datenbank unter `sicherung/` im Datenordner an und behält die letzten 14. Wann 
   Protokollnummer auf beiden Seiten erhöhen.
 - `SyncPlan.kt` in `handy/kern` enthält alle Regeln des Abgleichs. Gelöscht wird nur nach einer ausdrücklichen Marke
   (`SyncMemory.kt` auf dem Handy, `deleted_at` und die Tabelle `removed` auf dem Server).
+- `Shares.kt` enthält die Freigaben. `/api/shared` ist ohne Anmeldung offen; was neu in `RunAnswer` kommt, sieht auch der Empfänger
+  eines Links.
 - `Surroundings.kt` holt Wetter und Orte nach, `Reports.kt` erstellt Berichte, `ServiceApi.kt` enthält die Adressen dazu. Beide
   Seiten der Einstellungen prüft `Training.kt` in `handy/kern`.
 - `RunStore.kt` legt die Läufe als `laeufe/<Nutzer>/<Startzeit>.csv.gz` ab. Die Kennzahlen in der Datenbank sind nur daraus

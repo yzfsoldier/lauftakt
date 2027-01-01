@@ -150,14 +150,14 @@ private suspend fun ApplicationCall.done(action: (Long, Long) -> Boolean) {
     respond(HttpStatusCode.NoContent)
 }
 
-private fun StoredRun.row(places: Map<String, String>, zone: ZoneId): RunRow {
+internal fun StoredRun.row(places: Map<String, String>, zone: ZoneId): RunRow {
     val run = summary.toRecord()
     return RunRow(
         run.id, RunName.of(run.id, summary.cell?.let(places::get), zone), run.distanceM, run.durationMs, run.paceSeconds, rating?.feeling?.symbol, summary.hasRoute, badge(), rating?.note?.ifEmpty { null },
     )
 }
 
-private fun RunRecord.answer(stored: StoredRun, places: Map<String, String>, zone: ZoneId) = RunAnswer(
+internal fun RunRecord.answer(stored: StoredRun, places: Map<String, String>, zone: ZoneId) = RunAnswer(
     id, RunName.of(this, places, zone), distanceM, durationMs, paceSeconds, cadence, heartRate, maxHeartRate, ascentM, descentM, calories,
     powerW, trainingEffect.finite(), targetPaceSeconds, onTarget, tooFast, RunParser.TOLERANCE, firstHalfPace, secondHalfPace, pauses, pausedMs,
     contactMs, oscillationCm.finite(), stepM.finite(), splits.map { SplitAnswer(it.label, it.paceSeconds) },

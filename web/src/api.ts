@@ -14,6 +14,12 @@ export interface Administration {
 export interface User { name: string; admin: boolean; timezone: string }
 export interface Device { id: number; name: string; createdAt: number; lastSeen: number; current: boolean }
 
+/** Ohne [url] ist der Lauf nicht geteilt. */
+export interface ShareLink { url: string | null; hideEnds: boolean }
+export interface ShareRow { run: RunRow; url: string; hideEnds: boolean }
+/** Was jemand ohne Konto sieht. */
+export interface SharedRun { run: Run; timezone: string; map: MapSource | null }
+
 export interface RunRow {
   id: number; name: string; distanceM: number; durationMs: number; pace: number; symbol: string | null; hasRoute: boolean
   weather: WeatherBadge | null; note: string | null

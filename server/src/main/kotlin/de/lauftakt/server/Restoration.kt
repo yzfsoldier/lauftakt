@@ -18,8 +18,8 @@ class Restoration private constructor(private val data: Path, private val name: 
     /** Nach dem Öffnen der neuen Datenbank. Liefert, was sich an den Läufen geändert hat. */
     fun finish(db: Database, runs: RunStore): RunStore.Reconciled {
         db.transaction {
-            // Sonst gälten abgemeldete Geräte, alte Links und Einladungen wieder. Die App zeigt nach dem Anmelden erst eine Vorschau.
-            for (table in listOf("sessions", "mail_tokens", "invites")) update("DELETE FROM $table")
+            // Sonst gälten abgemeldete Geräte, beendete Freigaben, alte Links und Einladungen wieder. Die App zeigt nach dem Anmelden erst eine Vorschau.
+            for (table in listOf("sessions", "mail_tokens", "invites", "shares")) update("DELETE FROM $table")
             // Was in der Kopie schon lange im Papierkorb lag, kann inzwischen wieder zurückgeholt worden sein.
             update("UPDATE runs SET deleted_at = ? WHERE deleted_at IS NOT NULL", System.currentTimeMillis())
         }

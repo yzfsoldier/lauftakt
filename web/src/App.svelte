@@ -15,6 +15,7 @@
   import RunPage from './RunPage.svelte'
   import { loader } from './session'
   import Setup from './Setup.svelte'
+  import SharedRun from './SharedRun.svelte'
   import Statistics from './Statistics.svelte'
   import Trash from './Trash.svelte'
 
@@ -74,10 +75,14 @@
   const links = [['/', 'Verlauf'], ['/statistik', 'Statistik'], ['/konto', 'Konto']]
   const current = (href: string) => (href === route.path || (href === '/' && (run || route.path === '/papierkorb')) || (href === '/konto' && route.path === '/verwaltung') ? 'page' : undefined)
 
-  load()
+  /** Geteilter Lauf, auch ohne Konto sichtbar. */
+  const shared = /^\/geteilt\/([^/]+)$/.exec(location.pathname)?.[1]
+  if (!shared) load()
 </script>
 
-{#if user && wanted}
+{#if shared}
+  <SharedRun token={shared} />
+{:else if user && wanted}
   <main class="entry">
     <p class="brand"><img src="/icon.svg" alt="" width="40" height="40" /> Lauftakt</p>
     <ConnectApp {user} request={wanted} load={request} onclose={() => ((wanted = null), go('/'))} />

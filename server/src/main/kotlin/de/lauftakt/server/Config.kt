@@ -144,7 +144,12 @@ data class Config(
     val ai: AiConfig? = null,
     /** Schlüssel für GitHub, mit dem sich die App aktualisiert. Jede verbundene App bekommt ihn. */
     val updateKey: String? = null,
+    /** Eigener CARTO-Schlüssel für geteilte Läufe. Jeder mit einem Link kann ihn sehen, deshalb nie [appMapKey]. */
+    val sharedMapKey: String? = null,
 ) {
+    /** Karte für geteilte Läufe; null, wenn die Karte ausgeschaltet ist. */
+    val sharedMap: MapSource? get() = map?.let { sharedMapKey?.let(MapSource::carto) ?: MapSource.openStreetMap() }
+
     /** Ohne HTTPS nur auf dem eigenen Rechner, siehe [parseOrigin]. */
     val secure: Boolean get() = origin.startsWith("https://")
 
@@ -166,6 +171,7 @@ data class Config(
             switch(env, "LAUFTAKT_ORTE", default = true),
             AiConfig.fromEnvironment(env),
             env.secret("LAUFTAKT_UPDATE_KEY"),
+            env.value("LAUFTAKT_CARTO_KEY_TEILEN"),
         )
 
         fun dataFolder(env: Map<String, String> = System.getenv()): Path = Path.of(env["LAUFTAKT_DATEN"] ?: "/daten")

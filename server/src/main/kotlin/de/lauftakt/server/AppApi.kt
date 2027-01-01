@@ -38,6 +38,7 @@ internal const val UPLOAD_PATH = "$SYNC_PATH/runs"
     val user: String, val runs: List<SyncRun>, val deleted: List<Long>, /** Für die Karte von CARTO, null ohne. */ val mapKey: String?,
     /** Ortsnamen nach Gegend. */ val places: Map<String, String>, val settings: Map<String, SettingValue>, /** Der Server kann Berichte erstellen. */ val reports: Boolean,
     /** Damit sucht die App auf GitHub nach Updates, null ohne. */ val updateKey: String?,
+    /** Läufe lassen sich teilen (ab 0.8). */ val sharing: Boolean,
 )
 @Serializable data class RatingRequest(/** JSON wie in der App; null entfernt die Bewertung. */ val rating: String?, val changedAt: Long? = null)
 @Serializable data class UploadAnswer(/** added, completed, known oder deleted */ val result: String)
@@ -105,7 +106,7 @@ internal fun Route.sync(config: Config, accounts: Accounts, store: RunStore, sur
             withContext(Dispatchers.IO) {
                 SyncAnswer(
                     user.name, store.states(user.id), store.deleted(user.id), config.appMapKey, store.places(user.id),
-                    store.training(user.id).mapValues { SettingValue(it.value.value, it.value.at) }, reports.available, config.updateKey,
+                    store.training(user.id).mapValues { SettingValue(it.value.value, it.value.at) }, reports.available, config.updateKey, sharing = true,
                 )
             },
         )

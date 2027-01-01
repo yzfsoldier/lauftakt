@@ -30,6 +30,7 @@ data class SyncPreview(
 data class ServerState(
     val address: String = "", val user: String? = null, val confirmed: Boolean = false, /** Sonst lädt die App nur hoch. */ val twoWay: Boolean = false,
     val busy: Boolean = false, val status: String = "", val preview: SyncPreview? = null, /** Sicherung von vor dem ersten Abgleich. */ val backup: Boolean = false,
+    /** Der Server kann Läufe per Link teilen. */ val sharing: Boolean = false,
 )
 
 @Composable

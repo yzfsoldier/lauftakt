@@ -135,6 +135,13 @@ interface AppActions {
     fun exportRun(run: RunRecord)
     fun exportAll()
     fun deleteRun(id: Long)
+    /** Wie der Lauf gerade geteilt ist. */
+    suspend fun sharedLink(id: Long): ShareResult
+    /** Teilt ihn oder ändert die Freigabe. */
+    suspend fun shareRun(id: Long, hideEnds: Boolean): ShareResult
+    suspend fun unshareRun(id: Long): ShareResult
+    /** Öffnet das Teilen-Menü von Android. */
+    fun sendLink(url: String)
     /** Eine leere Bewertung entfernt die vorhandene. */
     fun saveRating(id: Long, rating: RunRating)
     fun createReport(run: RunRecord)

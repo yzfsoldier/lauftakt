@@ -92,6 +92,20 @@ class AppTest {
 
     private fun problem(action: () -> Unit) = assertThrows(ServerException::class.java) { action() }.problem
 
+    @Test fun appSharesRuns() {
+        val (client, _) = connect()
+        client.upload(de.lauftakt.RunSamples.file(900, 1_000_000).toByteArray())
+        assertTrue(client.state().sharing)
+        assertEquals(de.lauftakt.sync.SharedLink(), client.sharedLink(1_000_000))
+        val link = client.share(1_000_000, hideEnds = false)
+        assertTrue(link.url!!.startsWith("$url/geteilt/") && !link.hideEnds)
+        assertEquals(link, client.sharedLink(1_000_000))
+        assertEquals(200, browser(null, link.url!!.removePrefix(url).replace("/geteilt/", "/api/shared/")).statusCode())
+        client.unshare(1_000_000)
+        assertEquals(null, client.sharedLink(1_000_000).url)
+        assertEquals(ServerException.Problem.REJECTED, problem { client.share(5, true) })
+    }
+
     @Test fun serverIsRecognized() {
         ServerClient(url).check()
         db.transaction { update("DELETE FROM users") }

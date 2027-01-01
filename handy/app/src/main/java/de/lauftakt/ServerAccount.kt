@@ -90,6 +90,11 @@ internal class ServerAccount(context: Context, private val vault: Vault) {
     /** Ohne zu entschlüsseln, für die laufende Anzeige. */
     val hasUpdateKey: Boolean get() = prefs.contains("updates")
 
+    /** Der Server kann Läufe per Link teilen. */
+    var sharing: Boolean
+        get() = confirmed && prefs.getBoolean("teilen", false)
+        set(value) = prefs.edit().putBoolean("teilen", value).apply()
+
     fun token(): String? = prefs.getString("schluessel", null)?.let(vault::decrypt)
 
     /** Merkt sich die Anfrage, denn Android kann die App beenden, während der Browser offen ist. Liefert dessen Adresse. */
@@ -118,7 +123,7 @@ internal class ServerAccount(context: Context, private val vault: Vault) {
     }
 
     fun disconnect() {
-        prefs.edit().remove("schluessel").remove("bestaetigt").remove("beide_richtungen").remove("karte").remove("berichte").remove("updates").apply()
+        prefs.edit().remove("schluessel").remove("bestaetigt").remove("beide_richtungen").remove("karte").remove("berichte").remove("updates").remove("teilen").apply()
     }
 
     private fun random() = encode(ByteArray(32).also(SecureRandom()::nextBytes))

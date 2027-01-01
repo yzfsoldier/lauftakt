@@ -195,6 +195,18 @@ class Database(directory: Path) : Closeable {
                     PRIMARY KEY (user_id, name)
                 ) STRICT, WITHOUT ROWID""",
             ),
+            listOf(
+                // Läufe, die jeder mit dem Link sehen darf.
+                """CREATE TABLE shares (
+                    user_id INTEGER NOT NULL,
+                    run_id INTEGER NOT NULL,
+                    token TEXT NOT NULL UNIQUE,
+                    hide_ends INTEGER NOT NULL,
+                    created_at INTEGER NOT NULL,
+                    PRIMARY KEY (user_id, run_id),
+                    FOREIGN KEY (user_id, run_id) REFERENCES runs(user_id, id) ON DELETE CASCADE
+                ) STRICT, WITHOUT ROWID""",
+            ),
         )
     }
 }

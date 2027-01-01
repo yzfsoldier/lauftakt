@@ -12,6 +12,7 @@ import de.lauftakt.report.ReportRunner
 import de.lauftakt.report.RunReport
 import de.lauftakt.sync.RemoteReport
 import de.lauftakt.sync.RemoteRun
+import de.lauftakt.sync.SharedLink
 import de.lauftakt.sync.SharedSetting
 import de.lauftakt.sync.RemoteState
 import de.lauftakt.sync.ServerClient
@@ -20,6 +21,7 @@ import de.lauftakt.sync.Syncer
 import de.lauftakt.ui.SyncPreview
 import de.lauftakt.weather.Weather
 import de.lauftakt.weather.WeatherStore
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -67,7 +69,7 @@ class ServerSyncTest {
         private fun ask() { failure?.let { throw ServerException("Störung", it) } }
         override fun check() = ask()
         override fun login(code: String, verifier: String) = "geheim-$code" to user
-        override fun state(): RemoteState { ask(); assertEquals("geheim-c1", token); return RemoteState(user, remote.toMap(), deleted?.toSet(), mapKey, places, theirSettings?.toMap(), reports, updateKey) }
+        override fun state(): RemoteState { ask(); assertEquals("geheim-c1", token); return RemoteState(user, remote.toMap(), deleted?.toSet(), mapKey, places, theirSettings?.toMap(), reports, updateKey, sharing = true) }
         override fun upload(csv: ByteArray, restore: Boolean): Uploaded {
             ask()
             val id = csv.decodeToString().lines()[1].substringBefore(',').toLong()
@@ -86,6 +88,9 @@ class ServerSyncTest {
         override fun sendReport(id: Long, json: String, at: Long) { log += "bericht $id"; putReport(id, json, at) }
         override fun startReport(id: Long) { ask(); log += "erstellen $id"; progress += RemoteReport(null, 0, true, null) }
         override fun sendSettings(settings: Map<String, SharedSetting>) { log += "einstellungen ${settings.keys.sorted()}"; theirSettings!! += settings }
+        override fun sharedLink(id: Long): SharedLink { ask(); return SharedLink() }
+        override fun share(id: Long, hideEnds: Boolean): SharedLink { ask(); assertTrue("vorher hochgeladen", id in remote); log += "teilen $id"; return SharedLink("$id", hideEnds) }
+        override fun unshare(id: Long) { ask(); log += "beenden $id" }
         override fun logout() { log += "abmelden"; ask() }
     }
 
@@ -391,6 +396,23 @@ class ServerSyncTest {
         assertEquals("Das Modell schläft.", failing.get(20, TimeUnit.SECONDS))
         act { ServerSync.logout(context) }
         assertFalse(ServerSync.reports(context))
+    }
+
+    @Test fun sharingUploadsFirst() {
+        assertFalse(state.sharing)
+        connect()
+        sync()
+        assertTrue(state.sharing)
+        run(1000)
+        val result = runBlocking { ServerSync.share(context, 1000, hideEnds = false) }
+        assertEquals("" to SharedLink("1000", false), result.error to result.link)
+        assertEquals(listOf("lauf 1000", "teilen 1000"), log)
+        assertEquals(SharedLink(), runBlocking { ServerSync.unshare(context, 1000) }.link)
+        failure = ServerException.Problem.UNREACHABLE
+        assertEquals("Störung", runBlocking { ServerSync.sharedLink(context, 1000) }.error)
+        failure = ServerException.Problem.LOGGED_OUT
+        runBlocking { ServerSync.sharedLink(context, 1000) }
+        assertFalse(state.sharing || state.confirmed)
     }
 
     @Test fun updateKeyComesFromTheServer() {

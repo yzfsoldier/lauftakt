@@ -94,8 +94,10 @@ fun HistoryScreen(state: AppState, actions: AppActions, modifier: Modifier = Mod
     val record = state.history?.find { it.id == selected }
     if (record != null) {
         BackHandler { selected = null }
+        var sharing by rememberSaveable(record.id) { mutableStateOf(false) }
+        if (sharing) ShareDialog(record.id, record.points.count { it.latitude != null } > 1, actions) { sharing = false }
         RunDetails(
-            record, state, onRate = { actions.saveRating(record.id, it) }, onTile = actions::mapTile, onReport = { actions.createReport(record) }, onBack = { selected = null }, onExport = { actions.exportRun(record) },
+            record, state, onRate = { actions.saveRating(record.id, it) }, onTile = actions::mapTile, onReport = { actions.createReport(record) }, onBack = { selected = null }, onExport = { actions.exportRun(record) }, onShare = { sharing = true },
             onDelete = {
                 selected = null
                 actions.deleteRun(record.id)
@@ -222,7 +224,7 @@ private fun RunRow(run: RunRecord, name: String, weather: Weather?, rating: RunR
 
 @Composable
 private fun RunDetails(
-    run: RunRecord, state: AppState, onRate: (RunRating) -> Unit, onTile: suspend (MapSource, MapTile) -> ImageBitmap?, onReport: () -> Unit, onBack: () -> Unit, onExport: () -> Unit,
+    run: RunRecord, state: AppState, onRate: (RunRating) -> Unit, onTile: suspend (MapSource, MapTile) -> ImageBitmap?, onReport: () -> Unit, onBack: () -> Unit, onExport: () -> Unit, onShare: () -> Unit,
     onDelete: () -> Unit, modifier: Modifier,
 ) {
     var confirming by rememberSaveable { mutableStateOf(false) }
@@ -238,7 +240,7 @@ private fun RunDetails(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onBack) { Icon(painterResource(R.drawable.ic_back), "Zurück zum Verlauf") }
                 RunTitle(name, run, state.weather[run.id], Modifier.weight(1f))
-                RunMenu(onExport) { confirming = true }
+                RunMenu(onExport, onShare.takeIf { state.server.sharing }) { confirming = true }
             }
             RunContent(run, state, onRate, onReport)
         }
@@ -300,7 +302,7 @@ private fun RunDetails(
                 if (covered) name else "", Modifier.weight(1f),
                 style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            Surface(shape = CircleShape, color = plate) { RunMenu(onExport) { confirming = true } }
+            Surface(shape = CircleShape, color = plate) { RunMenu(onExport, onShare.takeIf { state.server.sharing }) { confirming = true } }
         }
     }
 }
@@ -409,11 +411,12 @@ private fun RunContent(run: RunRecord, state: AppState, onRate: (RunRating) -> U
 }
 
 @Composable
-private fun RunMenu(onExport: () -> Unit, onDelete: () -> Unit) {
+private fun RunMenu(onExport: () -> Unit, /** null: Teilen geht gerade nicht. */ onShare: (() -> Unit)?, onDelete: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton({ open = true }) { Icon(painterResource(R.drawable.ic_more), "Weitere Optionen") }
         DropdownMenu(open, { open = false }) {
+            if (onShare != null) DropdownMenuItem({ Text("Link teilen") }, onClick = { open = false; onShare() })
             DropdownMenuItem({ Text("Als CSV exportieren") }, onClick = { open = false; onExport() })
             DropdownMenuItem(
                 { Text("Lauf löschen", color = MaterialTheme.colorScheme.error) },

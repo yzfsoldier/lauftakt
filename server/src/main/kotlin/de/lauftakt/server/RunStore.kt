@@ -79,7 +79,7 @@ data class ImportResult(
  * Läufe aller Nutzer. Das Original ist die CSV-Datei der App, je Nutzer in einem eigenen Ordner; die
  * Datenbank enthält nur, was sich daraus berechnen lässt, und die Bewertungen.
  */
-class RunStore(private val db: Database, private val directory: Path, private val clock: Clock = Clock.systemUTC()) {
+class RunStore(internal val db: Database, private val directory: Path, private val clock: Clock = Clock.systemUTC()) {
     /** Je Nutzer ein Import zur Zeit, sonst könnten doppelte Läufe entstehen. */
     private val locks = ConcurrentHashMap<Long, ReentrantLock>()
 
@@ -206,7 +206,11 @@ class RunStore(private val db: Database, private val directory: Path, private va
 
     /** Legt den Lauf in den Papierkorb. False, wenn dieser Nutzer ihn nicht hat. */
     fun delete(userId: Long, id: Long): Boolean = locked(userId) {
-        db.transaction { update("UPDATE runs SET deleted_at = ? WHERE user_id = ? AND id = ? AND deleted_at IS NULL", clock.millis(), userId, id) > 0 }
+        db.transaction {
+            // Ein geteilter Link soll nicht wieder gelten, nur weil der Lauf aus dem Papierkorb zurückkommt.
+            update("DELETE FROM shares WHERE user_id = ? AND run_id = ?", userId, id)
+            update("UPDATE runs SET deleted_at = ? WHERE user_id = ? AND id = ? AND deleted_at IS NULL", clock.millis(), userId, id) > 0
+        }
     }
 
     /** Holt den Lauf aus dem Papierkorb. */
@@ -485,6 +489,7 @@ class RunStore(private val db: Database, private val directory: Path, private va
                        (SELECT rating, rating_at, weather, report, report_at FROM runs WHERE user_id = ? AND id = ?) WHERE user_id = ? AND id = ?""",
                     userId, oldId, userId, record.id,
                 )
+                update("UPDATE shares SET run_id = ? WHERE user_id = ? AND run_id = ?", record.id, userId, oldId)
                 update("DELETE FROM runs WHERE user_id = ? AND id = ?", userId, oldId)
                 // Auch Geräte, die ihn schon geholt haben, sollen das Doppel loswerden.
                 markRemoved(userId, oldId)

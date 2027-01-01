@@ -34,7 +34,11 @@ class RemoteState(
     /** Einstellungen aus [Training]; null bei Servern vor 0.6, die auch keine Berichte abgleichen. */ val settings: Map<String, SharedSetting>? = null,
     /** Der Server kann Berichte erstellen. */ val reports: Boolean = false,
     /** Schlüssel für Updates der App, falls der Server einen hat. */ val updateKey: String? = null,
+    /** Der Server kann Läufe per Link teilen (ab 0.8). */ val sharing: Boolean = false,
 )
+
+/** Freigabe eines Laufs. Ohne [url] ist er nicht geteilt. */
+data class SharedLink(val url: String? = null, /** Start und Ziel fehlen auf der Karte. */ val hideEnds: Boolean = true)
 
 /** Bericht auf dem Server; [report] ist JSON von RunReport. */
 class RemoteReport(val report: String?, val at: Long, val working: Boolean, val error: String?)
@@ -75,7 +79,7 @@ open class ServerClient(private val address: String, private val token: String? 
             }, answer.optJSONArray("deleted")?.let { ids -> (0 until ids.length()).mapTo(mutableSetOf(), ids::getLong) }, answer.text("mapKey"),
                 answer.optJSONObject("places")?.let { o -> o.keys().asSequence().associateWith(o::getString) }.orEmpty(),
                 answer.optJSONObject("settings")?.let { o -> o.keys().asSequence().associateWith { name -> o.getJSONObject(name).let { SharedSetting(it.getString("value"), it.getLong("at")) } } },
-                answer.optBoolean("reports"), answer.text("updateKey"))
+                answer.optBoolean("reports"), answer.text("updateKey"), answer.optBoolean("sharing"))
         } catch (e: JSONException) {
             throw unsuitable(WRONG_ADDRESS)
         }
@@ -117,6 +121,18 @@ open class ServerClient(private val address: String, private val token: String? 
     open fun startReport(id: Long) {
         call("POST", "/api/sync/runs/$id/report", ByteArray(0))
     }
+
+    open fun sharedLink(id: Long): SharedLink = link(call("GET", "/api/sync/runs/$id/share"))
+
+    /** Teilt den Lauf oder ändert die Freigabe; der Link bleibt dabei gleich. */
+    open fun share(id: Long, hideEnds: Boolean): SharedLink =
+        link(call("POST", "/api/sync/runs/$id/share", JSONObject().put("hideEnds", hideEnds).toString().toByteArray()))
+
+    open fun unshare(id: Long) {
+        call("DELETE", "/api/sync/runs/$id/share")
+    }
+
+    private fun link(answer: Answer) = parse(answer).let { SharedLink(it.text("url"), it.optBoolean("hideEnds", true)) }
 
     open fun sendSettings(settings: Map<String, SharedSetting>) {
         val body = JSONObject()

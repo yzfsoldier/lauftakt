@@ -277,6 +277,14 @@ class MainActivity : ComponentActivity(), AppActions {
         LiveLink.active?.watch(on)
     }
 
+    override suspend fun sharedLink(id: Long) = ServerSync.sharedLink(this, id)
+    override suspend fun shareRun(id: Long, hideEnds: Boolean) = ServerSync.share(this, id, hideEnds)
+    override suspend fun unshareRun(id: Long) = ServerSync.unshare(this, id)
+
+    override fun sendLink(url: String) {
+        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url), "Lauf teilen"))
+    }
+
     override fun shareLiveProtocol() {
         val text = LiveLink.protocolText().ifEmpty { "Noch keine direkte Verbindung aufgebaut." }
         startActivity(Intent.createChooser(
