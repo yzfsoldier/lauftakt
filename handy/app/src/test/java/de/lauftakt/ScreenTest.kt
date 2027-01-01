@@ -5,6 +5,7 @@ import de.lauftakt.ui.TrashResult
 import de.lauftakt.sync.TrashedRun
 import org.junit.After
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -18,6 +19,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -29,7 +34,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
@@ -142,6 +146,11 @@ class ScreenTest {
         override fun saveShoe(shoe: Shoe, active: Boolean) { calls += "shoe ${shoe.label} ${shoe.startM} $active" }
         override fun deleteShoe(id: String) { calls += "delete shoe $id" }
         override fun chooseShoe(runId: Long, shoe: String?) { calls += "choose $shoe" }
+        override fun addPhotos(runId: Long, pictures: List<android.net.Uri>) { calls += "photos ${pictures.size}" }
+        override fun deletePhoto(photo: de.lauftakt.photo.Photo) { calls += "delete photo ${photo.id}" }
+        override suspend fun photo(photo: de.lauftakt.photo.Photo, side: Int): ImageBitmap? =
+            Bitmap.createBitmap(160, 120, Bitmap.Config.ARGB_8888).apply { eraseColor(if (photo.id[0] == '1') 0xff3377aa.toInt() else 0xffaa7733.toInt()) }.asImageBitmap()
+        override fun renameRun(id: Long, name: String) { calls += "rename '$name'" }
         override fun saveRating(id: Long, rating: RunRating) { calls += "rate $rating" }
         override fun openRun(id: Long) { calls += "open $id" }
         override fun runOpened() { calls += "opened" }
@@ -872,6 +881,77 @@ class ScreenTest {
         assertEquals(listOf("choose n", "choose null"), calls.filter { "choose" in it })
     }
 
+    @Test @Config(qualifiers = "w360dp-h800dp-xhdpi") fun runShowsItsPictures() {
+        val run = RunParser.parse(RunSamples.sensorRun().lineSequence())!!
+        val (first, second) = listOf("1-0123456789abcdef", "2-0123456789abcdef").map { de.lauftakt.photo.Photo(run.id, it) }
+        var state by mutableStateOf(idle.copy(history = listOf(run), openRun = run.id, settings = SettingsState(map = false)))
+        compose.setContent { LauftaktTheme(false) { LauftaktApp(state, actions) } }
+        compose.onNodeWithText("Bilder hinzufügen").performScrollTo().assertIsDisplayed()
+        state = state.copy(photos = mapOf(run.id to listOf(first, second)))
+        compose.onNodeWithContentDescription("Bild 1 von 2").performScrollTo().assertIsDisplayed()
+        save("lauf_bilder")
+        compose.onNodeWithContentDescription("Bild 2 von 2").performClick()
+        compose.onNodeWithText("2 / 2").assertIsDisplayed()
+        org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.decorView.let { view ->
+            val picture = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            compose.runOnUiThread { view.draw(Canvas(picture)) }
+            File("build/screens").apply { mkdirs() }.resolve("bild_gross.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        fun swipe() = compose.onNodeWithContentDescription("Bild 2 von 2, groß").performTouchInput { swipeRight() }
+        fun doubleTap() = compose.onNodeWithContentDescription("Bild 2 von 2, groß").performTouchInput { doubleClick() }
+        doubleTap()
+        swipe()
+        compose.onNodeWithText("2 / 2").assertIsDisplayed() // vergrößert verschiebt Wischen nur das Bild
+        doubleTap()
+        swipe()
+        compose.onNodeWithText("1 / 2").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Bild 1 von 2, groß").performTouchInput { swipeLeft() }
+        compose.onNodeWithText("Löschen").performClick()
+        compose.onNodeWithText("Abbrechen").performClick()
+        compose.onNodeWithText("Löschen").performClick()
+        compose.onNodeWithText("Bild löschen").performClick()
+        assertEquals(listOf("delete photo ${second.id}"), calls.filter { "photo" in it })
+        state = state.copy(photos = mapOf(run.id to listOf(first)))
+        compose.onNodeWithText("1 / 1").assertIsDisplayed()
+        state = state.copy(photos = emptyMap())
+        compose.onNodeWithText("1 / 1").assertDoesNotExist()
+        // Kommt danach wieder eines dazu, öffnet es sich nicht von selbst.
+        state = state.copy(photos = mapOf(run.id to listOf(first)))
+        compose.onNodeWithText("1 / 1").assertDoesNotExist()
+    }
+
+    @Test @Config(qualifiers = "w360dp-h800dp-xhdpi") fun runCanBeRenamed() {
+        val run = RunParser.parse(RunSamples.sensorRun().lineSequence())!!
+        var state by mutableStateOf(idle.copy(history = listOf(run), openRun = run.id, settings = SettingsState(map = false)))
+        compose.setContent { LauftaktTheme(false) { LauftaktApp(state, actions) } }
+        fun open() {
+            compose.onNodeWithContentDescription("Weitere Optionen").performClick()
+            compose.onNodeWithText("Umbenennen").performClick()
+        }
+        fun rename(text: String) {
+            open()
+            compose.onNodeWithText("Name des Laufs").assertIsFocused().performTextReplacement(text)
+            compose.onNodeWithText("Speichern").performClick()
+            compose.onNodeWithText("Name des Laufs").assertDoesNotExist()
+        }
+        open()
+        compose.onNodeWithText("Leer lassen für", substring = true).assertIsDisplayed()
+        save("lauf_umbenennen")
+        compose.onNodeWithText("Name des Laufs").performTextInput("Neu")
+        compose.onNodeWithText("Neu").assertIsFocused()
+        compose.onNodeWithText("Abbrechen").performClick()
+        rename("Mein Halbmarathon")
+        state = state.copy(names = mapOf(run.id to "Mein Halbmarathon"))
+        compose.onNodeWithText("Mein Halbmarathon").assertIsDisplayed()
+        rename("Mein Halbmarathon")
+        // Auch mit Karte, dort steht der Name unter ihr und in der Leiste.
+        state = state.copy(settings = SettingsState(map = true))
+        compose.waitForIdle()
+        compose.onNodeWithText("Tempoverlauf").performScrollTo()
+        rename("")
+        assertEquals("unverändert ist keine Änderung", listOf("rename 'Mein Halbmarathon'", "rename ''"), calls.filter { "rename" in it })
+    }
+
     @Test fun pullingTheHistoryDownSyncs() {
         val server = ServerState("lauf.example.de", "anna", confirmed = true, twoWay = true, status = "Zuletzt um 14:58: 1 Lauf geholt")
         var state by mutableStateOf(idle.copy(history = listOf(reportRun)))
@@ -1037,8 +1117,8 @@ class ScreenTest {
         )
         openRun(withServer.copy(reports = mapOf(reportRun.id to report)))
         save("ki-bericht")
-        compose.onNodeWithText("Für den nächsten Lauf").assertIsDisplayed()
-        compose.onNodeWithText("Bleib auf dem letzten Kilometer bewusst am Zieltempo.").assertIsDisplayed()
+        compose.onNodeWithText("Für den nächsten Lauf").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Bleib auf dem letzten Kilometer bewusst am Zieltempo.").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Nicht in deinen Messwerten gefunden: 39").assertExists()
         compose.onNodeWithText("Kann Fehler enthalten.", substring = true).assertExists()
         compose.onNodeWithText("Neu erstellen").assertExists()

@@ -1,5 +1,6 @@
 package de.lauftakt
 
+import de.lauftakt.history.NameStore
 import android.content.ContentProvider
 import android.content.ContentUris
 import android.content.ContentValues
@@ -130,6 +131,9 @@ class RunRepositoryTest {
         val before = repository().load(null)
         val rating = RunRating(8, Feeling.BAD, "Müde\nund \"Seitenstechen\"")
         RatingStore.save(directory, 1000, rating)
+        NameStore.rename(directory, 1000, "Erster „Halber“")
+        val jpeg = byteArrayOf(-1, 0xd8.toByte(), 7, -1, 0xd9.toByte())
+        val photo = de.lauftakt.photo.PhotoStore.folder(directory).add(1000, jpeg, 5)
         val target = Uri.parse("content://dokumente/backup.zip")
         val zip = ByteArrayOutputStream()
         shadowOf(resolver).registerOutputStream(target, zip)
@@ -142,6 +146,9 @@ class RunRepositoryTest {
         assertEquals(before, repository().load(null))
         RatingStore.load(directory)
         assertEquals(mapOf(1000L to rating), RatingStore.ratings)
+        NameStore.load(directory)
+        assertEquals(mapOf(1000L to "Erster „Halber“"), NameStore.names)
+        assertEquals(listOf(photo), de.lauftakt.photo.PhotoStore.folder(directory).all())
 
         // Eine neuere Bewertung in der App bleibt beim erneuten Import erhalten.
         RatingStore.save(directory, 1000, RunRating(effort = 3))

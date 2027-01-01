@@ -8,7 +8,11 @@ import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
 import android.util.Log
+import de.lauftakt.photo.Photo
+import de.lauftakt.photo.PhotoStore
+import de.lauftakt.place.RunName
 import de.lauftakt.shoes.ShoeStore
+import de.lauftakt.sync.SharedSetting
 import de.lauftakt.shoes.ShoeBox
 import de.lauftakt.rating.RatingStore
 import de.lauftakt.rating.RunRating
@@ -69,7 +73,10 @@ class RunRepository(private val resolver: ContentResolver, private val directory
                         while (true) {
                             val entry = zip.nextEntry ?: break
                             val rated = RunRating.runId(entry.name)
-                            if (entry.name == ShoeBox.FILE) addShoes(zip)
+                            val photo = Photo.parse(entry.name)
+                            if (photo != null) tally.addPhoto(zip, photo)
+                            else if (entry.name == ShoeBox.FILE) addSettings(zip) { ShoeStore.merge(directory, it) }
+                            else if (entry.name == RunName.FILE) addSettings(zip) { NameStore.merge(directory, it) }
                             else if (rated != null) addRating(zip, rated)
                             else if (!entry.isDirectory) tally.add(zip)
                         }
@@ -98,6 +105,18 @@ class RunRepository(private val resolver: ContentResolver, private val directory
         var unreadable = 0
 
         fun result() = ImportResult(added, known, unreadable, completed, otherSports)
+
+        /** Kommt in Datensicherungen nach seinem Lauf. */
+        fun addPhoto(input: InputStream, photo: Photo) {
+            val temp = File(directory, "import.tmp")
+            try {
+                copy(input, temp)
+                val jpeg = temp.readBytes()
+                if (!Photo.isJpeg(jpeg)) unreadable++ else if (photo.run in ids) PhotoStore.folder(directory).put(photo, jpeg)
+            } finally {
+                temp.delete()
+            }
+        }
 
         fun add(input: InputStream) {
             val temp = File(directory, "import.tmp")
@@ -154,11 +173,11 @@ class RunRepository(private val resolver: ContentResolver, private val directory
         }
     }
 
-    private fun addShoes(input: InputStream) {
+    private fun addSettings(input: InputStream, merge: (Map<String, SharedSetting>) -> Unit) {
         val temp = File(directory, "import.tmp")
         try {
             copy(input, temp)
-            ShoeBox.parse(temp.readText())?.let { ShoeStore.merge(directory, it) }
+            SharedSetting.parse(temp.readText())?.let(merge)
         } finally {
             temp.delete()
         }
@@ -179,6 +198,7 @@ class RunRepository(private val resolver: ContentResolver, private val directory
     fun exportAll(target: OutputStream, recording: String?): Int = ZipOutputStream(target).use { zip ->
         adoptDownloads()
         val runs = stored(recording)
+        val photos = PhotoStore.folder(directory).all().groupBy { it.run }
         for ((file, record) in runs) {
             zip.putNextEntry(ZipEntry(exportName(record)))
             file.inputStream().use { it.copyTo(zip) }
@@ -189,6 +209,17 @@ class RunRepository(private val resolver: ContentResolver, private val directory
                 rating.inputStream().use { it.copyTo(zip) }
                 zip.closeEntry()
             }
+            for (photo in photos[record.id].orEmpty()) {
+                zip.putNextEntry(ZipEntry(photo.fileName))
+                PhotoStore.folder(directory).file(photo).inputStream().use { it.copyTo(zip) }
+                zip.closeEntry()
+            }
+        }
+        val names = NameStore.read(directory)
+        if (names.isNotEmpty()) {
+            zip.putNextEntry(ZipEntry(RunName.FILE))
+            zip.write(NameStore.toJson(names).toByteArray())
+            zip.closeEntry()
         }
         val shoes = ShoeStore.read(directory)
         if (shoes.entries.isNotEmpty()) {

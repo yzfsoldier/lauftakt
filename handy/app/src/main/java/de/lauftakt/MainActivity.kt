@@ -20,6 +20,9 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import de.lauftakt.history.NameStore
+import de.lauftakt.photo.Photo
+import de.lauftakt.photo.PhotoStore
 import de.lauftakt.shoes.ShoeStore
 import de.lauftakt.shoes.ShoeBox
 import de.lauftakt.shoes.Shoe
@@ -395,6 +398,33 @@ class MainActivity : ComponentActivity(), AppActions {
         null
     }
 
+    override fun addPhotos(runId: Long, pictures: List<Uri>) = changeHistory(upload = true) {
+        val folder = PhotoStore.folder(RunRepository.directory(this))
+        var unreadable = 0
+        for (picture in pictures) {
+            val image = PhotoStore.prepare(this, picture)
+            if (image == null) unreadable++ else folder.add(runId, image, System.currentTimeMillis())
+        }
+        when (unreadable) {
+            0 -> null
+            1 -> tr("1 Bild ist nicht lesbar.", "1 picture cannot be read.")
+            else -> tr("$unreadable Bilder sind nicht lesbar.", "$unreadable pictures cannot be read.")
+        }
+    }
+
+    override fun deletePhoto(photo: Photo) = changeHistory(upload = true) {
+        PhotoStore.folder(RunRepository.directory(this)).delete(photo)
+        null
+    }
+
+    override suspend fun photo(photo: Photo, side: Int): ImageBitmap? =
+        withContext(Dispatchers.IO) { PhotoStore.bitmap(RunRepository.directory(this@MainActivity), photo, side)?.asImageBitmap() }
+
+    override fun renameRun(id: Long, name: String) = changeHistory(upload = true) {
+        NameStore.rename(RunRepository.directory(this), id, name)
+        null
+    }
+
     override fun saveShoe(shoe: Shoe, active: Boolean) = changeShoes { box, now -> box.save(shoe, active, now) }
     override fun deleteShoe(id: String) = changeShoes { box, now -> box.delete(id, now) }
     override fun chooseShoe(runId: Long, shoe: String?) = changeShoes { box, now -> box.assign(runId, shoe, now) }
@@ -438,6 +468,8 @@ class MainActivity : ComponentActivity(), AppActions {
                 PlaceStore.load(RunRepository.directory(this@MainActivity))
                 PlaceStore.prune(RunRepository.directory(this@MainActivity), loaded)
                 RatingStore.load(RunRepository.directory(this@MainActivity))
+                NameStore.load(RunRepository.directory(this@MainActivity))
+                PhotoStore.load(RunRepository.directory(this@MainActivity))
                 ShoeStore.load(RunRepository.directory(this@MainActivity))
                 message to loaded
             }

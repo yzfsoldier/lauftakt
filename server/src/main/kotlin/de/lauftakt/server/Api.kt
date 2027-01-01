@@ -1,5 +1,6 @@
 package de.lauftakt.server
 
+import de.lauftakt.photo.Photo
 import de.lauftakt.tr
 import io.ktor.http.CacheControl
 import io.ktor.http.ContentType
@@ -102,7 +103,7 @@ fun Application.lauftakt(
                 IMPORT_PATH -> RunStore.MAX_UPLOAD
                 UPLOAD_PATH -> RunStore.MAX_BYTES.toLong()
                 in PICTURE_PATHS -> Pictures.MAX_UPLOAD
-                else -> 64 * 1024
+                else -> if (PHOTO_PATH.matches(call.request.path())) Photo.MAX_BYTES.toLong() else 64 * 1024
             }
         }
     }
@@ -132,11 +133,13 @@ fun Application.lauftakt(
             appToken(codes, accounts, clock)
             shared(config, shares, runs)
             sharedPicture(config, shares, runs)
+            sharedPhoto(shares, runs)
             protected("App") {
                 install(LoginRequired) { this.accounts = accounts }
                 sync(config, accounts, runs, surroundings, reports)
                 syncServices(runs, reports)
                 syncShoes(runs)
+                syncPhotos(runs)
                 shareRun("/sync/runs/{id}", config, shares)
                 trash("/sync/trash", runs)
                 profile("/sync/profile", accounts, pictures) { it.profile() }
@@ -156,6 +159,7 @@ fun Application.lauftakt(
                 profile("/me", accounts, pictures) { it.answer() }
                 services(runs, reports, clock)
                 shoes(runs)
+                photos(runs)
                 shareRun("/runs/{id}", config, shares)
                 ownShares(config, shares, runs)
                 // null heißt: Karte ausgeschaltet

@@ -58,8 +58,8 @@ class ShoeBoxTest {
     }
 
     @Test fun surviveJsonAndRejectNonsense() {
-        assertEquals(box.entries, ShoeBox.parse(box.toJson()))
-        assertNull(ShoeBox.parse("kein JSON"))
+        assertEquals(box.entries, de.lauftakt.sync.SharedSetting.parse(box.toJson()))
+        assertNull(de.lauftakt.sync.SharedSetting.parse("kein JSON"))
         val bad = mapOf("schuh/../x" to "{}", "schuh/a" to "{}", "schuh/b" to """{"modell":"x","startM":-1}""", "aktiv/x" to "rot", "lauf/5" to "", "anderes" to "x")
         assertTrue(ShoeBox().merge(bad.mapValues { SharedSetting(it.value, 5) }).entries.isEmpty())
         assertThrows(IllegalArgumentException::class.java) { box.save(Shoe("a", " "), true, 1) }

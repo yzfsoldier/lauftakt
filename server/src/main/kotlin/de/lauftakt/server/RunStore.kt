@@ -34,6 +34,9 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import kotlin.concurrent.withLock
+import de.lauftakt.photo.Photo
+import de.lauftakt.photo.PhotoFolder
+import de.lauftakt.place.RunName
 import de.lauftakt.shoes.ShoeBox
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -69,6 +72,7 @@ data class RunSummary(
 class StoredRun(
     val summary: RunSummary, val rating: RunRating?, /** Stammt allein aus einer FIT-Datei, die App hat ihn nicht aufgezeichnet. */ val fromGarmin: Boolean,
     /** Im Papierkorb seit. */ val deletedAt: Long? = null, val ratingAt: Long? = null, val weather: Weather? = null,
+    /** Eigener Name, leer ohne. */ val title: SharedSetting = SharedSetting("", 0),
 )
 
 @Serializable
@@ -202,7 +206,11 @@ class RunStore(internal val db: Database, private val directory: Path, private v
                     missing += name
                 }
                 run.rating?.let { add(RunRating.fileName(id), it.toJson().toByteArray()) }
+                // Nach seinem Lauf, denn zu unbekannten Läufen nimmt der Import keine Bilder an.
+                for (photo in photoFolder(userId).of(id)) photoFolder(userId).read(photo)?.let { add(photo.fileName, it) }
             }
+            val titles = list(userId).filter { it.title.at > 0 }.associate { "${it.summary.startedAtMs}" to it.title }
+            if (titles.isNotEmpty()) add(RunName.FILE, SharedSetting.toJson(titles).toByteArray())
             shoes.box(userId).takeIf { it.entries.isNotEmpty() }?.let { add(ShoeBox.FILE, it.toJson().toByteArray()) }
             // Eine unvollständige Sicherung soll auffallen.
             if (missing.isNotEmpty()) add("MISSING_RUNS.txt", missing.joinToString("\n", tr("Diese Aufzeichnungen fehlen auf dem Server:\n", "These recordings are missing on the server:\n")).toByteArray())
@@ -249,13 +257,46 @@ class RunStore(internal val db: Database, private val directory: Path, private v
     private fun deleteFiles(userId: Long, id: Long) {
         Files.deleteIfExists(csvFile(userId, id))
         Files.deleteIfExists(fitFile(userId, id))
+        photoFolder(userId).forget(id)
         folder(userId).resolve(DataFolder.CONFLICTS).toFile().listFiles { file -> file.name.startsWith("$id.") }.orEmpty().forEach { it.delete() }
     }
 
+    private fun photoFolder(userId: Long) = PhotoFolder(folder(userId).resolve(DataFolder.PHOTOS).toFile())
+
+    private fun has(userId: Long, id: Long) = db.transaction { query("SELECT 1 FROM runs WHERE user_id = ? AND id = ? AND deleted_at IS NULL", userId, id) {}.isNotEmpty() }
+
+    /** Kennungen der Bilder eines Laufs, das älteste zuerst. */
+    fun photos(userId: Long, id: Long): List<String> = photoFolder(userId).of(id).map { it.id }
+
+    /** Dateinamen aller Bilder und aller gelöschten, für den Abgleich. */
+    fun photoStates(userId: Long): Pair<List<String>, List<String>> = photoFolder(userId).let { it.all().map(Photo::fileName) to it.deleted().map(Photo::fileName) }
+
+    /** Null, wenn dieser Nutzer den Lauf oder das Bild nicht hat. */
+    fun photo(userId: Long, photo: Photo): ByteArray? = if (has(userId, photo.run)) photoFolder(userId).read(photo) else null
+
+    /** Liefert danach alle Bilder; null, wenn dieser Nutzer den Lauf nicht hat. */
+    fun addPhoto(userId: Long, id: Long, jpeg: ByteArray): List<String>? = locked(userId) {
+        if (!has(userId, id)) return@locked null
+        if (photos(userId, id).size >= Photo.MAX_PER_RUN) throw InvalidInput(Photo.tooMany())
+        photoFolder(userId).add(id, jpeg, clock.millis())
+        photos(userId, id)
+    }
+
+    /** Nimmt ein Bild vom Handy. Ein hier gelöschtes bleibt gelöscht. Beide Seiten zusammen dürfen etwas mehr haben, damit keines verloren geht. */
+    fun putPhoto(userId: Long, photo: Photo, jpeg: ByteArray): Boolean = locked(userId) {
+        if (!has(userId, photo.run)) return@locked false
+        if (photos(userId, photo.run).size >= 5 * Photo.MAX_PER_RUN) throw InvalidInput(Photo.tooMany())
+        photoFolder(userId).put(photo, jpeg)
+        true
+    }
+
+    /** False, wenn dieser Nutzer das Bild nicht hat. */
+    fun deletePhoto(userId: Long, photo: Photo): Boolean = locked(userId) { has(userId, photo.run) && photoFolder(userId).delete(photo) }
+
     /** Womit die App vergleicht, was sie noch hochladen muss. */
     fun states(userId: Long): List<SyncRun> = db.transaction {
-        query("SELECT id, csv_hash, rating, rating_at, weather, report_at FROM runs WHERE user_id = ? AND deleted_at IS NULL ORDER BY id", userId) {
-            SyncRun(it.getLong(1), it.getString(2), it.getString(3), it.getLong(4), it.getString(5), it.getLong(6))
+        query("SELECT id, csv_hash, rating, rating_at, weather, report_at, title, title_at FROM runs WHERE user_id = ? AND deleted_at IS NULL ORDER BY id", userId) {
+            SyncRun(it.getLong(1), it.getString(2), it.getString(3), it.getLong(4), it.getString(5), it.getLong(6), it.getString(7), it.getLong(8))
         }
     }
 
@@ -272,6 +313,22 @@ class RunStore(internal val db: Database, private val directory: Path, private v
             val at = minOf(changedAt ?: Long.MAX_VALUE, clock.millis())
             update("UPDATE runs SET rating = ?, rating_at = ? WHERE user_id = ? AND id = ? AND deleted_at IS NULL", rating?.toJson(), at, userId, id) > 0
         }
+    }
+
+    /** Gibt dem Lauf einen eigenen Namen, ein leerer entfernt ihn. Von einem Gerät ([changedAt]) gilt nur die spätere Änderung. */
+    fun rename(userId: Long, id: Long, name: String, changedAt: Long? = null): Boolean {
+        val title = RunName.clean(name) ?: throw InvalidInput(tr("Der Name darf höchstens ${RunName.MAX} Zeichen haben.", "The name can have at most ${RunName.MAX} characters."))
+        return db.transaction {
+            if (changedAt == null) update("UPDATE runs SET title = ?, title_at = max(?, title_at + 1) WHERE user_id = ? AND id = ?", title, clock.millis(), userId, id)
+            else takeTitle(userId, id, SharedSetting(title, changedAt))
+            query("SELECT 1 FROM runs WHERE user_id = ? AND id = ? AND deleted_at IS NULL", userId, id) {}.isNotEmpty()
+        }
+    }
+
+    /** Eine vorgehende Uhr soll nicht dauerhaft gewinnen. */
+    private fun Connection.takeTitle(userId: Long, id: Long, title: SharedSetting) {
+        val at = minOf(title.at, clock.millis())
+        update("UPDATE runs SET title = ?, title_at = ? WHERE user_id = ? AND id = ? AND title_at < ?", title.value, at, userId, id, at)
     }
 
     /** Gegenden aller Läufe, deren Ortsname noch fehlt. */
@@ -354,6 +411,7 @@ class RunStore(internal val db: Database, private val directory: Path, private v
         private val runs = list(userId).associateByTo(mutableMapOf()) { it.summary.startedAtMs }
         private val trash = trash(userId).associateByTo(mutableMapOf()) { it.summary.startedAtMs }
         private val ratings = mutableMapOf<Long, RunRating>()
+        private var titles = emptyMap<String, SharedSetting>()
         private var result = ImportResult()
 
         fun addAll(zip: ZipInputStream) {
@@ -365,7 +423,16 @@ class RunStore(internal val db: Database, private val directory: Path, private v
                     if (entry.isDirectory) continue
                     if (++files > MAX_FILES || bytes > MAX_UNPACKED) throw InvalidInput(tr("Das ZIP enthält zu viele oder zu große Dateien.", "The ZIP contains too many files or files that are too large."))
                     if (entry.name == ShoeBox.FILE) {
-                        ShoeBox.parse(zip.readNBytes(MAX_SHOES).decodeToString())?.let { shoes.merge(userId, it) }
+                        SharedSetting.parse(zip.readNBytes(MAX_SHOES).decodeToString())?.let { shoes.merge(userId, it) }
+                        continue
+                    }
+                    if (entry.name == RunName.FILE) {
+                        SharedSetting.parse(zip.readNBytes(MAX_NAMES).decodeToString())?.let { titles = it }
+                        continue
+                    }
+                    val photo = Photo.parse(entry.name.substringAfterLast('/'))
+                    if (photo != null) {
+                        bytes += addPhoto(photo, zip)
                         continue
                     }
                     val rated = RunRating.runId(entry.name.substringAfterLast('/'))
@@ -377,6 +444,19 @@ class RunStore(internal val db: Database, private val directory: Path, private v
             } catch (e: IllegalArgumentException) {
                 unreadable(e) // Dateinamen in unbekannter Kodierung
             }
+        }
+
+        /** Liefert die Größe des Gelesenen. */
+        private fun addPhoto(photo: Photo, input: InputStream): Int {
+            val bytes = input.readNBytes(Photo.MAX_BYTES + 1)
+            if (photo.run !in runs) return bytes.size
+            try {
+                checkPhoto(bytes)
+                photoFolder(userId).put(photo, bytes)
+            } catch (e: InvalidInput) {
+                result = result.copy(unreadable = result.unreadable + 1)
+            }
+            return bytes.size
         }
 
         /** Liefert die Größe des Gelesenen. */
@@ -457,6 +537,9 @@ class RunStore(internal val db: Database, private val directory: Path, private v
         fun finish(): ImportResult {
             // Eine schon vorhandene Bewertung hat Vorrang, wie in der App.
             val added = db.transaction {
+                for ((id, title) in titles) {
+                    takeTitle(userId, id.toLongOrNull() ?: continue, title.copy(value = RunName.clean(title.value) ?: continue))
+                }
                 ratings.entries.sumOf { (id, rating) ->
                     update("UPDATE runs SET rating = ? WHERE user_id = ? AND id = ? AND rating IS NULL", rating.toJson(), userId, id)
                 }
@@ -494,8 +577,8 @@ class RunStore(internal val db: Database, private val directory: Path, private v
             db.transaction {
                 insert(userId, record, Accounts.digest(csv), fromGarmin = false)
                 update(
-                    """UPDATE runs SET (rating, rating_at, weather, report, report_at) =
-                       (SELECT rating, rating_at, weather, report, report_at FROM runs WHERE user_id = ? AND id = ?) WHERE user_id = ? AND id = ?""",
+                    """UPDATE runs SET (rating, rating_at, weather, report, report_at, title, title_at) =
+                       (SELECT rating, rating_at, weather, report, report_at, title, title_at FROM runs WHERE user_id = ? AND id = ?) WHERE user_id = ? AND id = ?""",
                     userId, oldId, userId, record.id,
                 )
                 update("UPDATE shares SET run_id = ? WHERE user_id = ? AND run_id = ?", record.id, userId, oldId)
@@ -504,6 +587,7 @@ class RunStore(internal val db: Database, private val directory: Path, private v
                 // Auch Geräte, die ihn schon geholt haben, sollen das Doppel loswerden.
                 markRemoved(userId, oldId)
             }
+            photoFolder(userId).move(oldId, record.id)
             Files.deleteIfExists(csvFile(userId, oldId))
             Files.deleteIfExists(fitFile(userId, oldId))
             runs -= oldId
@@ -518,11 +602,11 @@ class RunStore(internal val db: Database, private val directory: Path, private v
     }
 
     private fun Connection.stored(userId: Long, id: Long? = null) =
-        query("SELECT summary, rating, from_garmin, deleted_at, rating_at, weather FROM runs WHERE user_id = ? AND id = ifnull(?, id) ORDER BY id DESC", userId, id) {
+        query("SELECT summary, rating, from_garmin, deleted_at, rating_at, weather, title, title_at FROM runs WHERE user_id = ? AND id = ifnull(?, id) ORDER BY id DESC", userId, id) {
             StoredRun(
                 Json.decodeFromString(it.getString(1)), it.getString(2)?.let(RunRating::fromJson), it.getInt(3) != 0,
                 it.getLong(4).takeUnless { _ -> it.wasNull() }, it.getLong(5).takeUnless { _ -> it.wasNull() },
-                it.getString(6)?.let(Weather::fromJson),
+                it.getString(6)?.let(Weather::fromJson), SharedSetting(it.getString(7), it.getLong(8)),
             )
         }
 
@@ -568,7 +652,7 @@ class RunStore(internal val db: Database, private val directory: Path, private v
 
     companion object {
         /** So groß darf eine hochgeladene Datei sein. */
-        const val MAX_UPLOAD = 200L * 1024 * 1024
+        const val MAX_UPLOAD = 1024L * 1024 * 1024
         /** So lange liegt Gelöschtes im Papierkorb. */
         val KEEP: Duration = Duration.ofDays(30)
         /** Unterordner für unterlegene Fassungen. */
@@ -580,6 +664,7 @@ class RunStore(internal val db: Database, private val directory: Path, private v
         private const val CELL = "json_extract(summary, '$.cell')"
         private const val MAX_RATING = 64 * 1024
         private const val MAX_SHOES = 4_000_000
+        private const val MAX_NAMES = 8_000_000
         private val LATEST = Instant.parse("2100-01-01T00:00:00Z").toEpochMilli()
         /** Wie RatingStore in der App. */
         private val EXPORT_NAME = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss")

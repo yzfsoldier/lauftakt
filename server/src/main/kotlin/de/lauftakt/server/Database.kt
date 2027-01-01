@@ -231,6 +231,11 @@ class Database(directory: Path) : Closeable {
                 ) STRICT""",
                 "ALTER TABLE users ADD COLUMN picture_at INTEGER",
             ),
+            listOf(
+                // Eigener Name eines Laufs, leer heißt automatisch. title_at ist die letzte Änderung.
+                "ALTER TABLE runs ADD COLUMN title TEXT NOT NULL DEFAULT ''",
+                "ALTER TABLE runs ADD COLUMN title_at INTEGER NOT NULL DEFAULT 0",
+            ),
         )
     }
 }

@@ -1,7 +1,22 @@
 package de.lauftakt.sync
 
+import org.json.JSONException
+import org.json.JSONObject
+
 /** Eine Einstellung mit dem Zeitpunkt ihrer letzten Änderung; 0 heißt unbekannt. */
-data class SharedSetting(val value: String, val at: Long)
+data class SharedSetting(val value: String, val at: Long) {
+    companion object {
+        fun toJson(entries: Map<String, SharedSetting>): String =
+            JSONObject().apply { for ((key, it) in entries) put(key, JSONObject().put("value", it.value).put("at", it.at)) }.toString()
+
+        /** Einträge aus [toJson], auch fremde und damit ungeprüfte; null, wenn es kein solches JSON ist. */
+        fun parse(json: String): Map<String, SharedSetting>? = try {
+            JSONObject(json).let { o -> o.keys().asSequence().associateWith { key -> o.getJSONObject(key).let { SharedSetting(it.getString("value"), it.getLong("at")) } } }
+        } catch (e: JSONException) {
+            null
+        }
+    }
+}
 
 /** Einstellungen zum Training, die auf allen Geräten gleich sein sollen. */
 object Training {

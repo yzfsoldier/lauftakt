@@ -7,6 +7,13 @@ import java.time.ZoneId
 
 /** Name aus Tageszeit und Ort, etwa „Mittagslauf in Bottrop“. Ohne bekannten Ort bleibt die Tageszeit. */
 object RunName {
+    /** Eigene Namen in Datensicherungen und auf dem Handy, nach Kennung des Laufs; leer heißt wieder automatisch. */
+    const val FILE = "names.json"
+    const val MAX = 80
+
+    /** Eigener Name in einer Zeile; null, wenn er zu lang ist. */
+    fun clean(text: String): String? = text.replace(Regex("[\\s\\p{Cc}]+"), " ").trim().takeIf { it.length <= MAX }
+
     fun of(run: RunRecord, places: Map<String, String>, zone: ZoneId): String =
         of(run.startedAtMs, PlaceClient.cell(run)?.let(places::get), zone)
 

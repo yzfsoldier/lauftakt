@@ -3,6 +3,8 @@ package de.lauftakt
 import android.content.Context
 import android.os.PowerManager
 import android.os.SystemClock
+import de.lauftakt.history.NameStore
+import de.lauftakt.photo.PhotoStore
 import de.lauftakt.shoes.ShoeStore
 import de.lauftakt.place.PlaceStore
 import de.lauftakt.rating.RatingStore
@@ -59,6 +61,8 @@ internal class StateReader(private val context: Context, private val settings: S
             weather = WeatherStore.weather,
             places = PlaceStore.places,
             ratings = RatingStore.ratings,
+            names = NameStore.names,
+            photos = PhotoStore.photos,
             shoes = ShoeStore.box,
             diagnostics = diagnostics(now),
             receiving = WatchService.receiving(),

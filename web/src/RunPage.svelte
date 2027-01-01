@@ -5,18 +5,20 @@
   import { ALTITUDE_STEPS, known, paceScale } from './chart'
   import { dateTime, decimal, duration, km, pace } from './format'
   import Metric from './Metric.svelte'
+  import PhotoPanel from './PhotoPanel.svelte'
   import RatingPanel from './RatingPanel.svelte'
   import ReportPanel from './ReportPanel.svelte'
   import RouteMap from './RouteMap.svelte'
   import { follow, go } from './router.svelte'
   import RunChart from './RunChart.svelte'
+  import RunTitle from './RunTitle.svelte'
   import RunShoePanel from './RunShoePanel.svelte'
   import SharePanel from './SharePanel.svelte'
   import type { Load } from './session'
   import WeatherPanel from './WeatherPanel.svelte'
 
-  let { id, timezone, load, shared }: {
-    id: string; timezone: string; load: Load; /** Schon geladen und ohne alles, was nur der Besitzer sehen und tun darf. */ shared?: SharedRun
+  let { id, timezone, load, shared, token }: {
+    id: string; timezone: string; load: Load; /** Schon geladen und ohne alles, was nur der Besitzer sehen und tun darf. */ shared?: SharedRun; /** Aus dem Link des geteilten Laufs. */ token?: string
   } = $props()
   // svelte-ignore state_referenced_locally
   let run = $state.raw<Run | undefined>(shared?.run)
@@ -39,10 +41,10 @@
     busy = false
   }
 
-  /** Nur Bewertung und Schuh, damit Karte und Diagramme stehen bleiben. */
+  /** Nur Name, Bewertung und Schuh, damit Karte und Diagramme stehen bleiben. */
   const reload = async () => {
-    const { rating, shoe } = await api<Run>('GET', `/runs/${id}`)
-    if (run) run = { ...run, rating, shoe }
+    const { name, rating, shoe } = await api<Run>('GET', `/runs/${id}`)
+    if (run) run = { ...run, name, rating, shoe }
   }
 
   onMount(() => void (shared || load(async () => {
@@ -88,7 +90,7 @@
     <p class="soft">{tr('Lauf wird geladen …', 'Loading run …')}</p>
   {:else}
     <div>
-      <h1>{run.name}</h1>
+      <RunTitle {id} name={run.name} automatic={run.automatic} {load} onsaved={reload} />
       <p class="soft">{tr(`${dateTime(run.id, timezone)} Uhr`, `${dateTime(run.id, timezone)}`)}</p>
     </div>
     {#if located}
@@ -158,6 +160,7 @@
         {/if}
       </div>
       <div class="stack">
+        {#if !shared || run.photos.length}<PhotoPanel {id} photos={run.photos} {load} {token} />{/if}
         {#if !shared}
           <RatingPanel {id} rating={run.rating} {load} onsaved={reload} />
           <ReportPanel {id} {load} />

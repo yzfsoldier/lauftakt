@@ -3,9 +3,12 @@ package de.lauftakt.sync
 import de.lauftakt.tr
 import android.util.Log
 import de.lauftakt.shoes.ShoeStore
+import de.lauftakt.history.NameStore
 import de.lauftakt.history.RunRepository
 import de.lauftakt.rating.RatingStore
 import de.lauftakt.rating.RunRating
+import de.lauftakt.photo.Photo
+import de.lauftakt.photo.PhotoStore
 import de.lauftakt.place.PlaceStore
 import de.lauftakt.report.ReportException
 import de.lauftakt.report.ReportRunner
@@ -35,7 +38,7 @@ class Syncer(
     data class Result(
         val added: Int = 0, val updated: Int = 0, val deletedThere: Int = 0, val fetched: Int = 0, val updatedHere: Int = 0, val deletedHere: Int = 0,
         val rejected: Int = 0, val reason: String = "",
-        /** Berichte in beiden Richtungen */ val reports: Int = 0, /** Berichte, Wetter, Orte oder Einstellungen kamen vom Server. */ val extras: Boolean = false,
+        /** Berichte in beiden Richtungen */ val reports: Int = 0, /** Bilder in beiden Richtungen */ val photos: Int = 0, /** Berichte, Wetter, Orte oder Einstellungen kamen vom Server. */ val extras: Boolean = false,
     ) {
         val changedPhone get() = fetched + updatedHere + deletedHere > 0 || extras
     }
@@ -79,22 +82,65 @@ class Syncer(
                 }
             }
             // Server vor 0.6 kennen das noch nicht.
-            remote.settings?.let { result = extras(remote, it, recording, twoWay, result) }
+            remote.settings?.let { result = photos(remote, recording, rejected, twoWay, extras(remote, it, recording, twoWay, result)) }
         } finally {
             try { memory.save() } catch (e: IOException) { Log.w("Lauftakt", "Stand des Abgleichs", e) }
         }
         result
     } }
 
+    /** Nur zu Läufen, die es auf beiden Seiten gibt. Eine Löschmarke zählt immer mehr als das Bild. */
+    private fun photos(remote: RemoteState, recording: String?, rejected: MutableSet<String>, twoWay: Boolean, before: Result): Result {
+        val theirs = remote.photos ?: return before
+        val folder = PhotoStore.folder(directory)
+        val runs = runs.hashes(recording).keys.filterTo(mutableSetOf()) { it in remote.runs }
+        val ours = folder.all().toSet()
+        val deleted = folder.deleted()
+        var result = before
+        for (photo in (ours + theirs).filter { it.run in runs }.sortedBy { it.fileName }) try {
+            when {
+                photo in ours && photo in remote.deletedPhotos -> if (twoWay) {
+                    folder.delete(photo)
+                    result = result.copy(extras = true, photos = result.photos + 1)
+                }
+                photo in theirs && photo in deleted -> if (twoWay) {
+                    client.deletePhoto(photo)
+                    result = result.copy(photos = result.photos + 1)
+                }
+                photo !in theirs -> if (photo.fileName !in rejected) {
+                    client.sendPhoto(photo, folder.read(photo) ?: continue)
+                    result = result.copy(photos = result.photos + 1)
+                }
+                photo !in ours && twoWay -> {
+                    val jpeg = client.photo(photo)
+                    if (Photo.isJpeg(jpeg) && folder.put(photo, jpeg)) result = result.copy(extras = true, photos = result.photos + 1)
+                }
+            }
+        } catch (e: ServerException) {
+            // Nur dieses eine, etwa gerade dort gelöscht; nicht bei jedem Abgleich neu schicken.
+            if (e.problem != Problem.REJECTED) throw e
+            rejected += photo.fileName
+        }
+        return result
+    }
+
     /** Berichte, Wetter, Orte und Einstellungen. Ohne [twoWay] gehen sie nur zum Server. */
     private fun extras(remote: RemoteState, theirs: Map<String, SharedSetting>, recording: String?, twoWay: Boolean, before: Result): Result {
         var result = before
+        val names = NameStore.read(directory)
+        val theirNames = mutableMapOf<String, SharedSetting>()
         for (id in runs.hashes(recording).keys) {
             val run = remote.runs[id] ?: continue
             // In Sekunden, weil manches Dateisystem nicht genauer speichert.
             val here = ReportRunner.createdAt(directory, id) / 1000
             val there = run.reportAt / 1000
             try {
+                val name = names[id] ?: SharedSetting("", 0)
+                // null: Der Server kennt noch keine eigenen Namen.
+                run.title?.let { title ->
+                    if (name.value != title.value && name.at > title.at) client.nameRun(id, name)
+                    else if (title.at > name.at) theirNames["$id"] = title
+                }
                 if (here > there) ReportRunner.read(directory, id)?.let {
                     client.sendReport(id, it, here * 1000)
                     result = result.copy(reports = result.reports + 1)
@@ -106,6 +152,7 @@ class Syncer(
             }
             if (twoWay && run.weather != null && WeatherStore.take(directory, id, run.weather!!)) result = result.copy(extras = true)
         }
+        if (twoWay && NameStore.merge(directory, theirNames)) result = result.copy(extras = true)
         if (twoWay && remote.places.isNotEmpty() && PlaceStore.take(directory, remote.places)) result = result.copy(extras = true)
         val ours = settings.read()
         val newer = ours.filter { (name, it) -> theirs[name].let { other -> other == null || it.value != other.value && it.at > other.at } }

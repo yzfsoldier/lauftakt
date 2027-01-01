@@ -11,6 +11,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
 import android.util.Log
+import de.lauftakt.history.NameStore
+import de.lauftakt.photo.PhotoStore
 import de.lauftakt.history.RunRepository
 import de.lauftakt.map.TileClient
 import de.lauftakt.sync.RemoteProfile
@@ -199,6 +201,8 @@ object ServerSync {
         ReportRunner.delete(context.applicationContext, directory, id)
         WeatherStore.delete(directory, id)
         RatingStore.delete(directory, id)
+        NameStore.delete(directory, id)
+        PhotoStore.folder(directory).forget(id)
     }
 
     internal fun logout(context: Context) {
@@ -403,6 +407,7 @@ object ServerSync {
         tr("${count(result.updated + result.updatedHere)} aktualisiert", "${count(result.updated + result.updatedHere)} updated").takeIf { result.updated + result.updatedHere > 0 },
         tr("${count(result.deletedThere + result.deletedHere)} gelöscht", "${count(result.deletedThere + result.deletedHere)} deleted").takeIf { result.deletedThere + result.deletedHere > 0 },
         (if (result.reports == 1) tr("1 Bericht abgeglichen", "1 report synced") else tr("${result.reports} Berichte abgeglichen", "${result.reports} reports synced")).takeIf { result.reports > 0 },
+        (if (result.photos == 1) tr("1 Bild abgeglichen", "1 picture synced") else tr("${result.photos} Bilder abgeglichen", "${result.photos} pictures synced")).takeIf { result.photos > 0 },
         tr("${count(result.rejected)} nicht angenommen (${result.reason})", "${count(result.rejected)} not accepted (${result.reason})").takeIf { result.rejected > 0 },
     ).joinToString(", ").ifEmpty { tr("alles auf dem gleichen Stand", "everything up to date") }
 

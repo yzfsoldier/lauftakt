@@ -46,8 +46,13 @@ expect "Teilen" "$(send runs/1798700000000/share '{}')" 200
 link=$(grep -o "$url/shared/[^\"]*" "$dir/antwort")
 picture=$(curl -sf "$link" | sed -n 's/.*property="og:image" content="\([^"]*\)".*/\1/p')
 expect "Vorschaubild" "$(curl -s -o "$dir/antwort" -w '%{http_code} %{content_type}' "$picture")" "200 image/jpeg"
+# Ein Bild am Lauf bleibt über den Neustart erhalten. Das Vorschaubild von eben dient als JPEG.
+cp "$dir/antwort" "$dir/bild.jpg"
+expect "Bild am Lauf" "$(curl -s -o "$dir/antwort" -w '%{http_code}' -b "$dir/cookies" -H "Origin: $url" --data-binary "@$dir/bild.jpg" "$url/api/runs/1798700000000/photos")" 200
+photo=$(tr -d '[]"' < "$dir/antwort")
 docker restart "$name" >/dev/null
 healthy
+curl -sf -b "$dir/cookies" "$url/api/runs/1798700000000/photos/$photo" | cmp - "$dir/bild.jpg" || fail "Das Bild am Lauf fehlt nach dem Neustart."
 expect "Anmeldung nach Neustart" "$(send login "{\"name\":\"test\",\"password\":\"$password\"}")" 200
 new=$(docker exec "$name" lauftakt passwort test | sed -n 's/^Neues Passwort: //p')
 expect "altes Passwort" "$(send login "{\"name\":\"test\",\"password\":\"$password\"}")" 401

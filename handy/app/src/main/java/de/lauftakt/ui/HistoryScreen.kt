@@ -35,6 +35,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -42,6 +45,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -58,6 +62,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import de.lauftakt.R
@@ -100,7 +106,7 @@ fun HistoryScreen(state: AppState, actions: AppActions, modifier: Modifier = Mod
         var sharing by rememberSaveable(record.id) { mutableStateOf(false) }
         if (sharing) ShareDialog(record.id, record.points.count { it.latitude != null } > 1, actions) { sharing = false }
         RunDetails(
-            record, state, onRate = { actions.saveRating(record.id, it) }, onTile = actions::mapTile, onReport = { actions.createReport(record) }, onShoe = { actions.chooseShoe(record.id, it) }, onBack = { selected = null }, onExport = { actions.exportRun(record) }, onShare = { sharing = true },
+            record, state, actions, onRate = { actions.saveRating(record.id, it) }, onTile = actions::mapTile, onReport = { actions.createReport(record) }, onShoe = { actions.chooseShoe(record.id, it) }, onBack = { selected = null }, onExport = { actions.exportRun(record) }, onShare = { sharing = true }, onRename = { actions.renameRun(record.id, it) },
             onDelete = {
                 selected = null
                 actions.deleteRun(record.id)
@@ -153,9 +159,9 @@ private fun RunList(
     val zone = ZoneId.systemDefault()
     val all = remember(history, showShort) { history.orEmpty().filter { showShort || it.distanceM >= MIN_DISTANCE_M } }
     val years = remember(all, filter.year) { (all.map { RunFilter.year(it, zone) } + listOfNotNull(filter.year)).distinct().sortedDescending() }
-    val runs = remember(all, filter, state.places, state.weather, state.ratings) {
+    val runs = remember(all, filter, state.places, state.weather, state.ratings, state.names) {
         if (!filter.active) all
-        else all.filter { filter.matches(it, RunName.of(it, state.places, zone), state.weather[it.id]?.description, state.ratings[it.id]?.note, zone) }
+        else all.filter { filter.matches(it, state.name(it), state.weather[it.id]?.description, state.ratings[it.id]?.note, zone) }
     }
     LazyColumn(
         modifier.fillMaxSize(),
@@ -184,7 +190,7 @@ private fun RunList(
                 }
             }
         }
-        items(runs, key = { it.id }) { RunRow(it, RunName.of(it, state.places, ZoneId.systemDefault()), state.weather[it.id], state.ratings[it.id]) { onOpen(it.id) } }
+        items(runs, key = { it.id }) { RunRow(it, state.name(it), state.weather[it.id], state.ratings[it.id]) { onOpen(it.id) } }
         if (short > 0) {
             item {
                 Row(
@@ -232,12 +238,14 @@ private fun RunRow(run: RunRecord, name: String, weather: Weather?, rating: RunR
 
 @Composable
 private fun RunDetails(
-    run: RunRecord, state: AppState, onRate: (RunRating) -> Unit, onTile: suspend (MapSource, MapTile) -> ImageBitmap?, onReport: () -> Unit, onShoe: (String?) -> Unit, onBack: () -> Unit, onExport: () -> Unit, onShare: () -> Unit,
+    run: RunRecord, state: AppState, actions: AppActions, onRate: (RunRating) -> Unit, onTile: suspend (MapSource, MapTile) -> ImageBitmap?, onReport: () -> Unit, onShoe: (String?) -> Unit, onBack: () -> Unit, onExport: () -> Unit, onShare: () -> Unit, onRename: (String) -> Unit,
     onDelete: () -> Unit, modifier: Modifier,
 ) {
     var confirming by rememberSaveable { mutableStateOf(false) }
     if (confirming) DeleteDialog(run, state.server.twoWay, onDelete) { confirming = false }
-    val name = remember(run, state.places) { RunName.of(run, state.places, ZoneId.systemDefault()) }
+    val name = remember(run, state.places, state.names) { state.name(run) }
+    var renaming by rememberSaveable(run.id) { mutableStateOf(false) }
+    val renamePanel = @Composable { if (renaming) RenamePanel(name, automaticName(run, state.places), onRename) { renaming = false } }
     val located = run.points.count { it.latitude != null } > 1
     val wind = state.weather[run.id]?.windDirection
     if (!located || !state.settings.map) {
@@ -248,9 +256,10 @@ private fun RunDetails(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onBack) { Icon(painterResource(R.drawable.ic_back), tr("Zurück zum Verlauf", "Back to the history")) }
                 RunTitle(name, run, state.weather[run.id], Modifier.weight(1f))
-                RunMenu(onExport, onShare.takeIf { state.server.sharing }) { confirming = true }
+                RunMenu(onExport, onShare.takeIf { state.server.sharing }, { renaming = true }) { confirming = true }
             }
-            RunContent(run, state, onRate, onReport, onShoe)
+            renamePanel()
+            RunContent(run, state, actions, onRate, onReport, onShoe)
         }
         return
     }
@@ -283,12 +292,13 @@ private fun RunDetails(
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     RunTitle(name, run, state.weather[run.id], Modifier.padding(horizontal = 4.dp).padding(top = 4.dp))
+                    renamePanel()
                     Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         RouteLegend(run.points, darkMap)
                         Label(tr("Ring: Start, Punkt: Ziel.", "Ring: start, dot: finish.") + if (wind != null) tr(" Pfeil: Windrichtung.", " Arrow: wind direction.") else "")
                         if (incomplete) Label(tr("Die Karte ist unvollständig. Öffne den Lauf mit Internetverbindung noch einmal.", "The map is incomplete. Open the run once more while online."))
                     }
-                    RunContent(run, state, onRate, onReport, onShoe)
+                    RunContent(run, state, actions, onRate, onReport, onShoe)
                 }
             }
         }
@@ -310,7 +320,7 @@ private fun RunDetails(
                 if (covered) name else "", Modifier.weight(1f),
                 style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            Surface(shape = CircleShape, color = plate) { RunMenu(onExport, onShare.takeIf { state.server.sharing }) { confirming = true } }
+            Surface(shape = CircleShape, color = plate) { RunMenu(onExport, onShare.takeIf { state.server.sharing }, { renaming = true }) { confirming = true } }
         }
     }
 }
@@ -343,7 +353,7 @@ private val SHEET_CORNER = 24.dp
 
 /** Alles zu einem Lauf unterhalb von Datum und Karte. */
 @Composable
-private fun RunContent(run: RunRecord, state: AppState, onRate: (RunRating) -> Unit, onReport: () -> Unit, onShoe: (String?) -> Unit) {
+private fun RunContent(run: RunRecord, state: AppState, actions: AppActions, onRate: (RunRating) -> Unit, onReport: () -> Unit, onShoe: (String?) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Metric(tr("Distanz", "Distance"), formatKm(run.distanceM), "km", Modifier.weight(1f))
         Metric(tr("Laufzeit", "Time"), formatDuration(run.durationMs), "", Modifier.weight(1f))
@@ -359,6 +369,7 @@ private fun RunContent(run: RunRecord, state: AppState, onRate: (RunRating) -> U
         }
     }
     RatingPanel(state.ratings[run.id], onRate)
+    PhotoPanel(run.id, state.photos[run.id].orEmpty(), actions)
     ReportPanel(run.id, state, onReport)
     RunShoePanel(run.id, state.shoes, onShoe)
     Panel {
@@ -420,17 +431,46 @@ private fun RunContent(run: RunRecord, state: AppState, onRate: (RunRating) -> U
 }
 
 @Composable
-private fun RunMenu(onExport: () -> Unit, /** null: Teilen geht gerade nicht. */ onShare: (() -> Unit)?, onDelete: () -> Unit) {
+private fun RunMenu(onExport: () -> Unit, /** null: Teilen geht gerade nicht. */ onShare: (() -> Unit)?, onRename: () -> Unit, onDelete: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton({ open = true }) { Icon(painterResource(R.drawable.ic_more), tr("Weitere Optionen", "More options")) }
         DropdownMenu(open, { open = false }) {
+            DropdownMenuItem({ Text(tr("Umbenennen", "Rename")) }, onClick = { open = false; onRename() })
             if (onShare != null) DropdownMenuItem({ Text(tr("Link teilen", "Share link")) }, onClick = { open = false; onShare() })
             DropdownMenuItem({ Text(tr("Als CSV exportieren", "Export as CSV")) }, onClick = { open = false; onExport() })
             DropdownMenuItem(
                 { Text(tr("Lauf löschen", "Delete run"), color = MaterialTheme.colorScheme.error) },
                 onClick = { open = false; onDelete() },
             )
+        }
+    }
+}
+
+private fun automaticName(run: RunRecord, places: Map<String, String>) = RunName.of(run, places, ZoneId.systemDefault())
+
+private fun AppState.name(run: RunRecord) = names[run.id] ?: automaticName(run, places)
+
+@Composable
+private fun RenamePanel(name: String, automatic: String, onRename: (String) -> Unit, onClose: () -> Unit) {
+    // Markiert, damit sich der bisherige Name gleich überschreiben lässt.
+    var field by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(name, TextRange(0, name.length))) }
+    val focus = remember { FocusRequester() }
+    // Rückt das Feld auch ins Bild, wenn die Seite weiter unten steht.
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    Panel {
+        OutlinedTextField(
+            field, { if (it.text.length <= RunName.MAX) field = it }, Modifier.fillMaxWidth().focusRequester(focus), label = { Text(tr("Name des Laufs", "Name of the run")) }, singleLine = true,
+            supportingText = { Text(tr("Leer lassen für „$automatic“", "Leave empty for “$automatic”")) },
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button({
+                // Der automatische Name soll sich weiter nach Ort und Sprache richten.
+                val text = field.text.trim()
+                if (text != name) onRename(if (text == automatic) "" else text)
+                onClose()
+            }) { Text(tr("Speichern", "Save")) }
+            TextButton(onClose) { Text(tr("Abbrechen", "Cancel")) }
         }
     }
 }

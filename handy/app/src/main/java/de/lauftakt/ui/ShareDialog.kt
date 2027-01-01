@@ -58,7 +58,7 @@ internal fun ShareDialog(id: Long, located: Boolean, actions: AppActions, onDism
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
                     (if (url != null) tr("Jeder mit dem Link sieht diesen Lauf, auch ohne Konto. ", "Anyone with the link can see this run, even without an account. ") else tr("Mit einem Link kann jeder diesen Lauf ohne Konto im Browser ansehen. ", "A link lets anyone view this run in the browser without an account. ")) +
-                        tr("Bewertung, Notizen und KI-Bericht sind nicht dabei.", "Rating, notes and AI report are not included."),
+                        tr("Auch deine Bilder zum Lauf sind dort zu sehen. Bewertung, Notizen und KI-Bericht sind nicht dabei.", "Your pictures of the run can be seen there too. Rating, notes and AI report are not included."),
                 )
                 val until = link?.until
                 val hours = link?.hours

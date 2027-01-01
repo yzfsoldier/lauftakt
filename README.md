@@ -91,7 +91,7 @@ die Dateien dort bleiben unverändert liegen.
 - **Exportieren:** ein Lauf als CSV über das ⋮-Menü auf seiner Seite, alle als ZIP über
   „Einstellungen“ → „Datensicherung“ → „Sichern“.
 - **Importieren** (ebenfalls unter „Datensicherung“): CSV-Dateien und ZIP-Backups; schon vorhandene Läufe werden übersprungen.
-- Bewertungen und Schuhe heißen im ZIP `rating_<id>.json` und `shoes.json`. Aus ZIPs von App 0.44, Server 0.16 und älter kommen seit App 0.46
+- Bewertungen, Schuhe und eigene Namen heißen im ZIP `rating_<id>.json`, `shoes.json` und `names.json`. Aus ZIPs von App 0.44, Server 0.16 und älter kommen seit App 0.46
   und Server 0.18 nur noch die Läufe an, dort hießen beide `bewertung_<id>.json` und `schuhe.json`.
 - Nur App 0.45 benennt die Dateien von 0.44 und älter auf Englisch um. Wer von dort kommt, muss 0.45 einmal starten, bevor er eine
   neuere Version installiert. Sonst ist der Verlauf leer, und ein Abgleich könnte die Läufe auch auf dem Server löschen.
@@ -103,6 +103,26 @@ die Dateien dort bleiben unverändert liegen.
 Auf der Seite eines Laufs: Anstrengung (1–10), Gefühl (fünf Stufen) und Notizen, alles
 freiwillig. Die Angaben liegen neben dem Lauf (`rating_<id>.json`), sind Teil der
 Datensicherung und gehen an KI-Berichte. Der CSV-Export eines einzelnen Laufs enthält sie nicht.
+
+## Läufe umbenennen (ab App 0.47 und Server 0.20)
+
+Jeder Lauf heißt zunächst automatisch nach Tageszeit und Ort, etwa „Mittagslauf in Bottrop“. Einzelne Läufe können einen eigenen Namen
+bekommen: in der App über das ⋮-Menü → „Umbenennen“, im Web auf der Seite des Laufs neben dem Namen. Ein leerer Name bringt den
+automatischen zurück. Der eigene Name wird abgeglichen (die spätere Änderung gilt), steht in der Datensicherung (`names.json`), lässt sich
+suchen und erscheint auch in geteilten Läufen und ihrer Vorschau.
+
+## Bilder an Läufen (ab App 0.47 und Server 0.20)
+
+Für Urkunden, Siegerfotos oder Landmarken: auf der Seite eines Laufs unter „Bilder“ → „Bilder hinzufügen“, in der App und im Web. Bis zu
+20 je Lauf. Ein Tippen zeigt sie groß; in der App vergrößern zwei Finger oder doppeltes Tippen.
+
+- App und Browser verkleinern auf höchstens 2048 Pixel je Seite und speichern neu als JPEG. Angaben wie der Aufnahmeort fallen dabei weg,
+  das Original bleibt unverändert in der Galerie.
+- Bilder werden abgeglichen, auch über das Mobilfunknetz. Ein gelöschtes verschwindet auf beiden Seiten. Mit dem Lauf landen sie im Papierkorb
+  und kommen mit ihm zurück.
+- Sie gehören zur Datensicherung (`photo_<id>_….jpg` im ZIP). Auf dem Server liegen sie unter `runs/<Nutzer>/photos/` und damit wie die
+  Aufzeichnungen nicht in der nächtlichen Kopie der Datenbank.
+- Geteilte Läufe zeigen sie jedem mit dem Link, solange er gilt. Start und Ziel zu verbergen ändert nur die Karte, nicht die Bilder.
 
 ## Karte (ab 0.19)
 
@@ -290,7 +310,8 @@ kommt von `main`. Zum Herunterladen den Server einmal anmelden, mit einem GitHub
 - Der Container ist nur auf dem Rechner selbst unter Port 8080 erreichbar. HTTPS und den Zugang von außen übernimmt der
   Reverse Proxy; er muss `X-Forwarded-For` setzen, sonst zählen Fehlversuche aller Nutzer zusammen.
 - Die Adresse im Browser muss genau `LAUFTAKT_URL` entsprechen, sonst lehnt der Server Änderungen ab.
-- Uploads dürfen bis zu 200 MB groß sein. Viele Reverse Proxys erlauben weniger, bei nginx hilft `client_max_body_size 200m;`.
+- Uploads dürfen bis zu 1 GB groß sein (vor Server 0.20 200 MB), wegen der Bilder in Datensicherungen. Viele Reverse Proxys erlauben weniger,
+  bei nginx hilft `client_max_body_size 1g;`.
 - Karte: Der Browser lädt die Kacheln direkt von OpenStreetMap, der Anbieter sieht also den Kartenausschnitt und die
   IP-Adresse. `LAUFTAKT_MAP=off` zeigt stattdessen nur den Umriss der Strecke. Mit `LAUFTAKT_CARTO_KEY` kommt die Karte von
   CARTO; der Schlüssel ist für angemeldete Nutzer sichtbar. Auch die App bekommt ihn beim Abgleich, deshalb darf er bei CARTO
@@ -401,7 +422,7 @@ Kilometer, die man schon vor Lauftakt damit gelaufen ist.
   erscheinen sie nicht.
 
 **Läufe teilen** (ab Server 0.8 und App 0.39): Im Web unten auf der Seite eines Laufs, in der App über das ⋮-Menü → „Link teilen“. Wer
-den Link hat, sieht den Lauf ohne Konto: Karte, Diagramme, Puls und alle übrigen Werte samt Wetter, aber weder Bewertung,
+den Link hat, sieht den Lauf ohne Konto: Karte, Diagramme, Puls und alle übrigen Werte samt Wetter und Bildern, aber weder Bewertung,
 Notizen und KI-Bericht noch den Namen des Kontos.
 
 - Voreingestellt fehlt die Strecke im Umkreis von 200 m um Start und Ziel, damit der Link nicht die eigene Haustür zeigt. Der Ort im

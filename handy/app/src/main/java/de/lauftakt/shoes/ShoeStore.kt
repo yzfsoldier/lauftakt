@@ -19,7 +19,7 @@ object ShoeStore {
 
     @Synchronized
     fun read(directory: File): ShoeBox = file(directory).takeIf(File::exists)?.let { file ->
-        val entries = ShoeBox.parse(file.readText())
+        val entries = SharedSetting.parse(file.readText())
         if (entries == null) Log.w("Lauftakt", "${file.name} nicht lesbar")
         entries?.let { ShoeBox().merge(it) }
     } ?: ShoeBox()

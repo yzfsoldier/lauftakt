@@ -100,6 +100,33 @@ class AppTest {
         assertEquals(box.entries, client.state().shoes)
     }
 
+    @Test fun appNamesRuns() {
+        val (client, _) = connect()
+        client.upload(de.lauftakt.RunSamples.file(900, 1_000_000).toByteArray())
+        fun title() = client.state().runs[1_000_000]!!.title
+        assertEquals(de.lauftakt.sync.SharedSetting("", 0), title())
+        client.nameRun(1_000_000, de.lauftakt.sync.SharedSetting("Vom Handy", 1000))
+        client.nameRun(1_000_000, de.lauftakt.sync.SharedSetting("Veraltet", 999))
+        assertEquals(de.lauftakt.sync.SharedSetting("Vom Handy", 1000), title())
+        assertEquals(ServerException.Problem.REJECTED, problem { client.nameRun(1_000_000, de.lauftakt.sync.SharedSetting("x".repeat(81), 2000)) })
+    }
+
+    @Test fun appSyncsPictures() {
+        val (client, _) = connect()
+        client.upload(de.lauftakt.RunSamples.file(900, 1_000_000).toByteArray())
+        assertEquals(emptySet<Any>(), client.state().photos)
+        val jpeg = java.io.ByteArrayOutputStream().also { javax.imageio.ImageIO.write(java.awt.image.BufferedImage(9, 9, java.awt.image.BufferedImage.TYPE_INT_RGB), "jpeg", it) }.toByteArray()
+        val photo = de.lauftakt.photo.Photo(1_000_000, "5-0123456789abcdef")
+        client.sendPhoto(photo, jpeg)
+        assertEquals(setOf(photo), client.state().photos)
+        assertTrue(jpeg.contentEquals(client.photo(photo)))
+        assertEquals(ServerException.Problem.REJECTED, problem { client.sendPhoto(photo.copy(run = 5), jpeg) })
+        client.deletePhoto(photo)
+        client.deletePhoto(photo)
+        client.sendPhoto(photo, jpeg)
+        assertEquals("gelöscht bleibt gelöscht", emptySet<Any>() to setOf(photo), client.state().let { it.photos to it.deletedPhotos })
+    }
+
     @Test fun appSharesRuns() {
         val (client, _) = connect()
         client.upload(de.lauftakt.RunSamples.file(900, 1_000_000).toByteArray())
@@ -182,7 +209,7 @@ class AppTest {
         assertEquals("Wiederholen ist gefahrlos", ServerClient.Uploaded.KNOWN, client.upload(csv))
         val rating = RunRating(7, Feeling.GOOD, "Beine \"schwer\"").toJson()
         client.rate(1_000_000, rating, 5000)
-        assertEquals(mapOf(1_000_000L to RemoteRun(Accounts.digest(csv.decodeToString()), rating, 5000)), client.state().runs)
+        assertEquals(mapOf(1_000_000L to RemoteRun(Accounts.digest(csv.decodeToString()), rating, 5000, title = de.lauftakt.sync.SharedSetting("", 0))), client.state().runs)
         assertArrayEquals(csv, client.download(1_000_000))
         client.rate(1_000_000, rating, Long.MAX_VALUE)
         assertEquals("vorgehende Uhr", clock.millis(), client.state().runs.values.single().ratingAt)

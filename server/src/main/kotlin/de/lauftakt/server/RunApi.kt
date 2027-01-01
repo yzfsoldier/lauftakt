@@ -16,6 +16,7 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
+import io.ktor.server.request.receive
 import io.ktor.server.request.receiveStream
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
@@ -41,6 +42,9 @@ data class RunRow(
     val weather: WeatherBadge?, /** Für die Suche. */ val note: String? = null,
 )
 
+/** Leer heißt automatisch. [changedAt] nur von der App. */
+@Serializable data class NameRequest(val name: String, val changedAt: Long? = null)
+
 @Serializable data class SplitAnswer(val label: String, val pace: Int)
 
 /** Verlauf des Laufs, je Messwert eine Liste; gleiche Stellen gehören zusammen. */
@@ -59,6 +63,8 @@ data class RunAnswer(
     val pauses: Int, val pausedMs: Long, val contactMs: Int?, val oscillationCm: Float?, val stepM: Float?,
     val splits: List<SplitAnswer>, val rating: RatingAnswer?, val weather: WeatherAnswer?, val course: Course,
     /** Nur für den Besitzer, nicht in geteilten Läufen. */ val shoe: RunShoe?,
+    /** So hieße er ohne eigenen Namen, auch nur für den Besitzer. */ val automatic: String? = null,
+    /** Kennungen der Bilder. */ val photos: List<String> = emptyList(),
 )
 
 @Serializable
@@ -134,9 +140,13 @@ internal fun Route.runs(store: RunStore, surroundings: Surroundings, clock: Cloc
     get("/runs/{id}") {
         val user = call.session.user
         call.respond(call.onRun { userId, id ->
-            store.find(userId, id)?.let { stored -> store.load(userId, id)?.first?.answer(stored, store.places(userId), ZoneId.of(user.timezone)) }
-                ?.copy(shoe = store.shoes.box(userId).of(id)?.let { RunShoe(it.id, it.label) })
+            store.find(userId, id)?.let { stored -> store.load(userId, id)?.first?.let { it.answer(stored, store.places(userId), ZoneId.of(user.timezone)).copy(automatic = RunName.of(it, store.places(userId), ZoneId.of(user.timezone))) } }
+                ?.copy(photos = store.photos(userId, id), shoe = store.shoes.box(userId).of(id)?.let { RunShoe(it.id, it.label) })
         })
+    }
+    post("/runs/{id}/name") {
+        val request = call.receive<NameRequest>()
+        call.done { user, id -> store.rename(user, id, request.name) }
     }
     delete("/runs/{id}") { call.done(store::delete) }
     get("/stats") {
@@ -152,7 +162,7 @@ internal fun Route.runs(store: RunStore, surroundings: Surroundings, clock: Cloc
 private fun ApplicationCall.download(name: String) =
     response.header(HttpHeaders.ContentDisposition, ContentDisposition.Attachment.withParameter(ContentDisposition.Parameters.FileName, name).toString())
 
-private suspend fun ApplicationCall.done(action: (Long, Long) -> Boolean) {
+internal suspend fun ApplicationCall.done(action: (Long, Long) -> Boolean) {
     onRun { user, id -> action(user, id).takeIf { it } }
     respond(HttpStatusCode.NoContent)
 }
@@ -160,12 +170,12 @@ private suspend fun ApplicationCall.done(action: (Long, Long) -> Boolean) {
 internal fun StoredRun.row(places: Map<String, String>, zone: ZoneId): RunRow {
     val run = summary.toRecord()
     return RunRow(
-        run.id, RunName.of(run.id, summary.cell?.let(places::get), zone), run.distanceM, run.durationMs, run.paceSeconds, rating?.feeling?.symbol, summary.hasRoute, badge(), rating?.note?.ifEmpty { null },
+        run.id, title.value.ifEmpty { RunName.of(run.id, summary.cell?.let(places::get), zone) }, run.distanceM, run.durationMs, run.paceSeconds, rating?.feeling?.symbol, summary.hasRoute, badge(), rating?.note?.ifEmpty { null },
     )
 }
 
 internal fun RunRecord.answer(stored: StoredRun, places: Map<String, String>, zone: ZoneId) = RunAnswer(
-    id, RunName.of(this, places, zone), distanceM, durationMs, paceSeconds, cadence, heartRate, maxHeartRate, ascentM, descentM, calories,
+    id, stored.title.value.ifEmpty { RunName.of(this, places, zone) }, distanceM, durationMs, paceSeconds, cadence, heartRate, maxHeartRate, ascentM, descentM, calories,
     powerW, trainingEffect.finite(), targetPaceSeconds, onTarget, tooFast, RunParser.TOLERANCE, firstHalfPace, secondHalfPace, pauses, pausedMs,
     contactMs, oscillationCm.finite(), stepM.finite(), splits.map { SplitAnswer(it.label, it.paceSeconds) },
     stored.rating?.let { RatingAnswer(it.effort, it.effort?.let(RunRating::effortLabel), it.feeling?.label, it.feeling?.symbol, it.feeling?.let { f -> f.ordinal + 1 }, it.note) },

@@ -1,5 +1,6 @@
 package de.lauftakt.sync
 
+import de.lauftakt.photo.Photo
 import de.lauftakt.Lang
 import de.lauftakt.tr
 import org.json.JSONArray
@@ -27,6 +28,7 @@ class ServerException(message: String, val problem: Problem) : IOException(messa
 data class RemoteRun(
     val hash: String?, /** JSON von RunRating */ val rating: String?, /** Letzte Änderung der Bewertung, 0 bei unbekannt. */ val ratingAt: Long = 0,
     /** JSON von Weather */ val weather: String? = null, /** Wann der Bericht entstand, 0 ohne. */ val reportAt: Long = 0,
+    /** Eigener Name, leer ohne; null bei Servern vor 0.20, die das nicht kennen. */ val title: SharedSetting? = null,
 )
 
 class RemoteState(
@@ -42,6 +44,7 @@ class RemoteState(
     /** Der Server zeigt der App seinen Papierkorb (ab 0.12). */ val trash: Boolean = false,
     /** Zum Anzeigen statt [user], leer ohne Angabe und bei Servern vor 0.12. */ val firstName: String = "",
     /** null bei Servern vor 0.13, die der App kein Profil zeigen. */ val profile: RemoteProfile? = null,
+    /** Bilder zu den Läufen; null bei Servern vor 0.20, die keine annehmen. */ val photos: Set<Photo>? = null, /** Dort gelöschte. */ val deletedPhotos: Set<Photo> = emptySet(),
 )
 
 /** Freigabe eines Laufs. Ohne [url] ist er nicht geteilt. */
@@ -94,11 +97,13 @@ open class ServerClient(private val address: String, private val token: String? 
             val runs = answer.getJSONArray("runs")
             return RemoteState(answer.getString("user"), (0 until runs.length()).associate { i ->
                 val run = runs.getJSONObject(i)
-                run.getLong("id") to RemoteRun(run.text("hash"), run.text("rating"), run.optLong("ratingAt"), run.text("weather"), run.optLong("reportAt"))
+                run.getLong("id") to RemoteRun(run.text("hash"), run.text("rating"), run.optLong("ratingAt"), run.text("weather"), run.optLong("reportAt"),
+                    run.text("title")?.let { SharedSetting(it, run.optLong("titleAt")) })
             }, answer.optJSONArray("deleted")?.let { ids -> (0 until ids.length()).mapTo(mutableSetOf(), ids::getLong) }, answer.text("mapKey"),
                 answer.optJSONObject("places")?.let { o -> o.keys().asSequence().associateWith(o::getString) }.orEmpty(),
                 answer.settings("settings"),
-                answer.optBoolean("reports"), answer.text("updateKey"), answer.optBoolean("sharing"), answer.settings("shoes"), answer.optBoolean("trash"), answer.text("firstName").orEmpty(), answer.optJSONObject("profile")?.let(::profile))
+                answer.optBoolean("reports"), answer.text("updateKey"), answer.optBoolean("sharing"), answer.settings("shoes"), answer.optBoolean("trash"), answer.text("firstName").orEmpty(), answer.optJSONObject("profile")?.let(::profile),
+                answer.photos("photos"), answer.photos("deletedPhotos").orEmpty())
         } catch (e: JSONException) {
             throw unsuitable(WRONG_ADDRESS)
         }
@@ -106,6 +111,21 @@ open class ServerClient(private val address: String, private val token: String? 
 
     private fun JSONObject.settings(name: String): Map<String, SharedSetting>? = optJSONObject(name)?.let { o ->
         o.keys().asSequence().associateWith { key -> o.getJSONObject(key).let { SharedSetting(it.getString("value"), it.getLong("at")) } }
+    }
+
+    private fun JSONObject.photos(name: String): Set<Photo>? = optJSONArray(name)?.let { o -> (0 until o.length()).mapNotNullTo(mutableSetOf()) { Photo.parse(o.getString(it)) } }
+
+    private fun path(photo: Photo) = "/api/sync/runs/${photo.run}/photos/${photo.id}"
+
+    /** JPEG. */
+    open fun photo(photo: Photo): ByteArray = call("GET", path(photo)).bytes
+
+    open fun sendPhoto(photo: Photo, jpeg: ByteArray) {
+        call("PUT", path(photo), jpeg, "image/jpeg")
+    }
+
+    open fun deletePhoto(photo: Photo) {
+        call("DELETE", path(photo))
     }
 
     /** [restore] holt einen dort gelöschten Lauf zurück. */
@@ -164,6 +184,11 @@ open class ServerClient(private val address: String, private val token: String? 
     open fun rate(id: Long, json: String?, changedAt: Long? = null) {
         val body = JSONObject().put("rating", json ?: JSONObject.NULL).putOpt("changedAt", changedAt)
         call("PUT", "/api/sync/runs/$id/rating", body.toString().toByteArray())
+    }
+
+    /** Gibt dem Lauf einen eigenen Namen, ein leerer entfernt ihn. */
+    open fun nameRun(id: Long, title: SharedSetting) {
+        call("PUT", "/api/sync/runs/$id/name", JSONObject().put("name", title.value).put("changedAt", title.at).toString().toByteArray())
     }
 
     open fun report(id: Long): RemoteReport {

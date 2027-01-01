@@ -2,6 +2,7 @@ package de.lauftakt.ui
 
 import android.net.Uri
 import de.lauftakt.tr
+import de.lauftakt.photo.Photo
 import de.lauftakt.shoes.ShoeBox
 import de.lauftakt.shoes.Shoe
 import de.lauftakt.history.RunRecord
@@ -35,6 +36,10 @@ data class AppState(
     val places: Map<String, String> = emptyMap(),
     /** Eigene Bewertungen nach Kennung des Laufs. */
     val ratings: Map<Long, RunRating> = emptyMap(),
+    /** Eigene Namen nach Kennung des Laufs; die übrigen heißen automatisch. */
+    val names: Map<Long, String> = emptyMap(),
+    /** Bilder nach Kennung des Laufs. */
+    val photos: Map<Long, List<Photo>> = emptyMap(),
     val shoes: ShoeBox = ShoeBox(),
     /** Lauf, der im Verlauf erscheinen soll, etwa nach dem Tippen auf eine Benachrichtigung. */
     val openRun: Long? = null,
@@ -164,6 +169,12 @@ interface AppActions {
     suspend fun purgeRun(id: Long): TrashResult
     /** Öffnet das Teilen-Menü von Android. */
     fun sendLink(url: String)
+    fun addPhotos(runId: Long, pictures: List<Uri>)
+    fun deletePhoto(photo: Photo)
+    /** Auf ungefähr [side] Pixel verkleinert; null, wenn unlesbar. */
+    suspend fun photo(photo: Photo, side: Int): ImageBitmap?
+    /** Ein leerer Name gibt dem Lauf wieder den automatischen. */
+    fun renameRun(id: Long, name: String)
     /** Eine leere Bewertung entfernt die vorhandene. */
     fun saveRating(id: Long, rating: RunRating)
     /** Legt den Schuh an oder ändert ihn. [active]: Er gilt für neue Läufe. */

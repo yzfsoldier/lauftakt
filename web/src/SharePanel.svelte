@@ -45,7 +45,7 @@
 <section class="panel">
   <h2>{tr('Lauf teilen', 'Share run')}</h2>
   <p class="soft">
-    {tr(`${link?.url ? 'Jeder mit diesem Link sieht den Lauf, auch ohne Konto.' : 'Erstellt einen Link, mit dem jeder diesen Lauf ohne Konto ansehen kann.'} Bewertung, Notizen und KI-Bericht sind nicht dabei.`, `${link?.url ? 'Anyone with this link can see the run, even without an account.' : 'Creates a link that lets anyone view this run without an account.'} Rating, notes and AI report are not included.`)}
+    {tr(`${link?.url ? 'Jeder mit diesem Link sieht den Lauf, auch ohne Konto.' : 'Erstellt einen Link, mit dem jeder diesen Lauf ohne Konto ansehen kann.'} Auch deine Bilder zum Lauf sind dort zu sehen. Bewertung, Notizen und KI-Bericht sind nicht dabei.`, `${link?.url ? 'Anyone with this link can see the run, even without an account.' : 'Creates a link that lets anyone view this run without an account.'} Your pictures of the run can be seen there too. Rating, notes and AI report are not included.`)}
     {#if link}{link.until ? tr(`Der Link gilt bis ${dateTime(link.until, timezone)}.`, `The link works until ${dateTime(link.until, timezone)}.`) : tr(`Der Link gilt ${link.hours} Stunden.`, `The link works for ${link.hours} hours.`)}{/if}
   </p>
   {#if located}

@@ -74,7 +74,7 @@ class ShoeBox(val entries: Map<String, SharedSetting> = emptyMap()) {
         return ShoeBox(entries + (key to SharedSetting(value, maxOf(now, (entries[key]?.at ?: 0) + 1))))
     }
 
-    fun toJson(): String = JSONObject().apply { for ((key, it) in entries) put(key, JSONObject().put("value", it.value).put("at", it.at)) }.toString()
+    fun toJson(): String = SharedSetting.toJson(entries)
 
     companion object {
         /** Name in Datensicherungen und auf dem Handy. */
@@ -98,13 +98,6 @@ class ShoeBox(val entries: Map<String, SharedSetting> = emptyMap()) {
             if (json.isEmpty()) null
             else JSONObject(json).let { Shoe(id, it.getString("modell"), it.optString("groesse"), it.optInt("startM")) }
                 .takeIf { it.model.isNotBlank() && it.model.length <= Shoe.MAX_MODEL && it.size.length <= Shoe.MAX_SIZE && it.startM in 0..Shoe.MAX_START_M }
-        } catch (e: JSONException) {
-            null
-        }
-
-        /** Einträge aus [toJson], auch fremde und damit ungeprüfte; null, wenn es kein solches JSON ist. */
-        fun parse(json: String): Map<String, SharedSetting>? = try {
-            JSONObject(json).let { o -> o.keys().asSequence().associateWith { key -> o.getJSONObject(key).let { SharedSetting(it.getString("value"), it.getLong("at")) } } }
         } catch (e: JSONException) {
             null
         }

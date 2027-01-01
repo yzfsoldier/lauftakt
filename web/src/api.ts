@@ -61,6 +61,8 @@ export interface Run {
   trainingEffect: number | null; targetPace: number | null; onTarget: number | null; tooFast: number | null; tolerance: number
   firstHalfPace: number; secondHalfPace: number; pauses: number; pausedMs: number; contactMs: number | null
   oscillationCm: number | null; stepM: number | null; splits: { label: string; pace: number }[]; rating: Rating | null; weather: Weather | null; course: Course; shoe: RunShoe | null
+  /** Name ohne eigenen, null in geteilten Läufen. */ automatic: string | null
+  /** Kennungen der Bilder, leer in geteilten Läufen. */ photos: string[]
 }
 
 export interface Summary {

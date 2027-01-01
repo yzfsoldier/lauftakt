@@ -3,6 +3,9 @@ package de.lauftakt
 import android.app.job.JobScheduler
 import android.net.Uri
 import android.os.Looper
+import de.lauftakt.history.NameStore
+import de.lauftakt.photo.Photo
+import de.lauftakt.photo.PhotoStore
 import de.lauftakt.shoes.ShoeStore
 import de.lauftakt.shoes.ShoeBox
 import de.lauftakt.shoes.Shoe
@@ -68,6 +71,8 @@ class ServerSyncTest {
     private var places = emptyMap<String, String>()
     private var theirSettings: MutableMap<String, SharedSetting>? = mutableMapOf()
     private var theirShoes: MutableMap<String, SharedSetting>? = mutableMapOf()
+    private var theirPhotos: MutableMap<Photo, ByteArray>? = mutableMapOf()
+    private val theirDeletedPhotos = mutableSetOf<Photo>()
     private var reports = false
     private var updateKey: String? = null
     private val theirReports = mutableMapOf<Long, String>()
@@ -80,7 +85,14 @@ class ServerSyncTest {
         private fun ask() { failure?.let { throw ServerException("Störung", it) } }
         override fun check() = ask()
         override fun login(code: String, verifier: String) = "geheim-$code" to user
-        override fun state(): RemoteState { ask(); assertEquals("geheim-c1", token); return RemoteState(user, remote.toMap(), deleted?.toSet(), mapKey, places, theirSettings?.toMap(), reports, updateKey, sharing = true, shoes = theirShoes?.toMap(), trash = true, firstName = firstName, profile = theirProfile) }
+        override fun state(): RemoteState { ask(); assertEquals("geheim-c1", token); return RemoteState(user, remote.toMap(), deleted?.toSet(), mapKey, places, theirSettings?.toMap(), reports, updateKey, sharing = true, shoes = theirShoes?.toMap(), trash = true, firstName = firstName, profile = theirProfile, photos = theirPhotos?.keys?.toSet(), deletedPhotos = theirDeletedPhotos.toSet()) }
+        override fun photo(photo: Photo): ByteArray { log += "bild holen ${photo.id}"; return theirPhotos!![photo]!! }
+        override fun sendPhoto(photo: Photo, jpeg: ByteArray) {
+            log += "bild schicken ${photo.id}"
+            if (jpeg.size > 5) throw ServerException("zu groß", ServerException.Problem.REJECTED)
+            theirPhotos!![photo] = jpeg
+        }
+        override fun deletePhoto(photo: Photo) { log += "bild löschen ${photo.id}"; theirPhotos!! -= photo; theirDeletedPhotos += photo }
         override fun upload(csv: ByteArray, restore: Boolean): Uploaded {
             ask()
             val id = csv.decodeToString().lines()[1].substringBefore(',').toLong()
@@ -95,6 +107,7 @@ class ServerSyncTest {
         override fun download(id: Long): ByteArray { log += "holen $id"; return files[id]!!.also { meanwhile() } }
         override fun delete(id: Long) { log += "löschen $id"; remote -= id; deleted!! += id }
         override fun rate(id: Long, json: String?, changedAt: Long?) { log += "bewertung $id"; remote[id] = remote[id]!!.copy(rating = json, ratingAt = changedAt ?: 0) }
+        override fun nameRun(id: Long, title: SharedSetting) { log += "name $id"; remote[id] = remote[id]!!.copy(title = title) }
         override fun report(id: Long): RemoteReport { ask(); return progress.removeFirstOrNull() ?: RemoteReport(theirReports[id], remote[id]?.reportAt ?: 0, false, null) }
         override fun sendReport(id: Long, json: String, at: Long) { log += "bericht $id"; putReport(id, json, at) }
         override fun startReport(id: Long) { ask(); log += "erstellen $id"; progress += RemoteReport(null, 0, true, null) }
@@ -439,6 +452,68 @@ class ServerSyncTest {
         change { box, now -> box.delete("w", now) }
         sync()
         assertEquals(emptyList<String>(), log)
+    }
+
+    @Test fun picturesMeetOnBothSides() {
+        fun jpeg(content: Int) = byteArrayOf(-1, 0xd8.toByte(), content.toByte(), -1, 0xd9.toByte())
+        run(1000)
+        val folder = PhotoStore.folder(directory)
+        val mine = folder.add(1000, jpeg(1), 5)
+        val theirs = Photo(1000, "7-0123456789abcdef")
+        // Server vor 0.20 nehmen keine Bilder an.
+        theirPhotos = null
+        connect()
+        assertTrue(log.none { "bild" in it })
+        theirPhotos = mutableMapOf(theirs to jpeg(2), Photo(4711, theirs.id) to jpeg(3))
+        log.clear()
+        val changes = ServerSync.changes
+        sync()
+        assertEquals(listOf("bild schicken ${mine.id}", "bild holen ${theirs.id}"), log)
+        assertEquals(listOf(mine, theirs), folder.all())
+        assertEquals(changes + 1, ServerSync.changes)
+        assertTrue(state.status, "2 Bilder abgeglichen" in state.status)
+        // Auf beiden Seiten je eines gelöscht
+        folder.delete(theirs)
+        theirPhotos!! -= mine
+        theirDeletedPhotos += mine
+        log.clear()
+        sync()
+        assertEquals(listOf("bild löschen ${theirs.id}"), log)
+        assertEquals(emptyList<Photo>(), folder.all())
+        // Ein abgelehntes schickt die App nicht bei jedem Abgleich neu.
+        val large = folder.add(1000, jpeg(1) + jpeg(2), 9)
+        sync()
+        sync()
+        assertEquals(1, log.count { large.id in it })
+        ServerSync.remove(context, 1000, null)
+        assertEquals(emptySet<Photo>(), folder.all().toSet() + folder.deleted())
+    }
+
+    @Test fun namesMeetOnBothSides() {
+        run(1000)
+        run(2000)
+        connect()
+        // Server vor 0.20 kennen keine eigenen Namen.
+        NameStore.rename(directory, 1000, " Vom\nHandy ")
+        log.clear()
+        sync()
+        assertEquals(emptyList<String>(), log)
+        remote.replaceAll { _, it -> it.copy(title = SharedSetting("", 0)) }
+        sync()
+        assertEquals(listOf("name 1000"), log)
+        assertEquals("Vom Handy", remote[1000]!!.title!!.value)
+        remote[2000] = remote[2000]!!.copy(title = SharedSetting("Vom Web", 5))
+        sync()
+        NameStore.load(directory)
+        assertEquals(mapOf(1000L to "Vom Handy", 2000L to "Vom Web"), NameStore.names)
+        // Im Web wieder entfernt
+        remote[1000] = remote[1000]!!.copy(title = SharedSetting("", System.currentTimeMillis() + 5))
+        sync()
+        NameStore.load(directory)
+        assertEquals(mapOf(2000L to "Vom Web"), NameStore.names)
+        assertEquals("nichts mehr zu senden", listOf("name 1000"), log)
+        ServerSync.remove(context, 2000, null)
+        assertFalse(2000L in NameStore.read(directory))
     }
 
     @Test fun sharingUploadsFirst() {

@@ -33,6 +33,7 @@ internal const val UPLOAD_PATH = "$SYNC_PATH/runs"
 @Serializable data class SyncRun(
     val id: Long, /** SHA-256 der CSV-Datei. */ val hash: String?, val rating: String?, /** 0 bei unbekannt. */ val ratingAt: Long,
     /** JSON wie in der App. */ val weather: String? = null, /** 0 ohne Bericht. */ val reportAt: Long = 0,
+    /** Eigener Name (ab 0.20), leer ohne. */ val title: String, val titleAt: Long,
 )
 /** An [deleted] erkennt die App, dass der Server beide Richtungen kann (ab 0.5). */
 @Serializable data class SyncAnswer(
@@ -44,6 +45,7 @@ internal const val UPLOAD_PATH = "$SYNC_PATH/runs"
     /** Die App kann den Papierkorb zeigen (ab 0.12). */ val trash: Boolean = true,
     /** Vorname zum Anzeigen, leer ohne (ab 0.12). user bleibt der Benutzername, daran erkennt die App das Konto. */ val firstName: String = "",
     /** Für die Profilseite (ab 0.13). */ val profile: ProfileAnswer,
+    /** Dateinamen der Bilder und der gelöschten Bilder (ab 0.20). */ val photos: List<String>, val deletedPhotos: List<String>,
 )
 @Serializable data class RatingRequest(/** JSON wie in der App; null entfernt die Bewertung. */ val rating: String?, val changedAt: Long? = null)
 @Serializable data class UploadAnswer(/** added, completed, known oder deleted */ val result: String)
@@ -109,11 +111,12 @@ internal fun Route.sync(config: Config, accounts: Accounts, store: RunStore, sur
         val user = call.session.user
         call.respond(
             withContext(Dispatchers.IO) {
+                val (photos, deletedPhotos) = store.photoStates(user.id)
                 SyncAnswer(
                     user.name, store.states(user.id), store.deleted(user.id), config.appMapKey, store.places(user.id),
                     store.training(user.id).mapValues { SettingValue(it.value.value, it.value.at) }, reports.available, config.updateKey, true,
                     store.shoes.box(user.id).entries.mapValues { SettingValue(it.value.value, it.value.at) },
-                    firstName = user.real.first, profile = user.profile(),
+                    firstName = user.real.first, profile = user.profile(), photos = photos, deletedPhotos = deletedPhotos,
                 )
             },
         )
@@ -146,6 +149,10 @@ internal fun Route.sync(config: Config, accounts: Accounts, store: RunStore, sur
             throw ApiError(HttpStatusCode.NotFound, tr("Diesen Lauf gibt es nicht.", "This run does not exist."))
         }
         call.respond(HttpStatusCode.NoContent)
+    }
+    put("/sync/runs/{id}/name") {
+        val request = call.receive<NameRequest>()
+        call.done { user, id -> store.rename(user, id, request.name, request.changedAt ?: 0) }
     }
     post("/sync/logout") {
         withContext(Dispatchers.IO) { accounts.endSession(call.session.user, call.session.id) }

@@ -1,5 +1,8 @@
 package de.lauftakt.server
 
+import de.lauftakt.photo.Photo
+import io.ktor.server.response.respondBytes
+import io.ktor.http.ContentType
 import de.lauftakt.tr
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.request.receive
@@ -114,7 +117,7 @@ internal fun sharedRun(token: String, shares: Shares, store: RunStore): VisibleR
     val share = shares.open(token) ?: return null
     val stored = store.find(share.userId, share.runId) ?: return null
     val run = store.load(share.userId, share.runId)?.first ?: return null
-    val answer = run.answer(stored, store.places(share.userId), share.zone).copy(rating = null)
+    val answer = run.answer(stored, store.places(share.userId), share.zone).copy(rating = null, photos = store.photos(share.userId, share.runId))
     return VisibleRun(if (share.hideEnds) answer.copy(course = answer.course.withoutEnds()) else answer, share.zone, share.hideEnds)
 }
 
@@ -124,6 +127,14 @@ internal fun Route.shared(config: Config, shares: Shares, store: RunStore) = get
         sharedRun(call.parameters["token"].orEmpty(), shares, store)?.let { SharedRunAnswer(it.run, it.zone.id, config.sharedMap?.translated()) }
     } ?: throw ApiError(HttpStatusCode.NotFound, tr("Diesen Link gibt es nicht oder nicht mehr.", "This link does not exist or no longer works."))
     call.respond(answer)
+}
+
+/** Ein Bild aus einem geteilten Lauf, solange der Link gilt. */
+internal fun Route.sharedPhoto(shares: Shares, store: RunStore) = get("/shared/{token}/photos/{photo}") {
+    val image = withContext(Dispatchers.IO) {
+        shares.open(call.parameters["token"].orEmpty())?.let { share -> Photo.of(share.runId, call.parameters["photo"].orEmpty())?.let { store.photo(share.userId, it) } }
+    } ?: throw ApiError(HttpStatusCode.NotFound, tr("Dieses Bild gibt es nicht oder nicht mehr.", "This picture does not exist or is no longer available."))
+    call.respondBytes(image, ContentType.Image.JPEG)
 }
 
 private const val HIDDEN_M = 200.0
