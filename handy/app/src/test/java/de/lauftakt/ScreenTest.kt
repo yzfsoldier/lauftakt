@@ -410,17 +410,17 @@ class ScreenTest {
         tileImage = { gridTile() }
         show(
             idle.copy(
-                history = listOf(run), places = mapOf(PlaceClient.cell(run)!! to "Bottrop"),
+                history = listOf(run), places = mapOf(PlaceClient.cell(run)!! to "Berlin"),
                 weather = mapOf(run.id to Weather(9.6, 6.0, 72, 0.0, 2, 16.5, 36.4, 230)),
             ),
             dark,
         )
         compose.onNodeWithText("Verlauf").performClick()
-        compose.onNodeWithText("lauf in Bottrop", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("lauf in Berlin", substring = true).assertIsDisplayed()
         save("verlauf-namen")
         compose.onNodeWithText("1,80 km").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("lauf in Bottrop", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("lauf in Berlin", substring = true).assertIsDisplayed()
         val name = if (dark) "dunkel" else "hell"
         save("karte-hinten-$name")
         val map = compose.onNodeWithContentDescription("Karte der Strecke")

@@ -22,8 +22,8 @@ class PlaceTest {
         run.copy(startedAtMs = LocalDateTime.of(2026, 7, 1, hour, minute).atZone(zone).toInstant().toEpochMilli())
 
     @Test fun nameFollowsTimeOfDay() {
-        val places = mapOf(PlaceClient.cell(run)!! to "Bottrop")
-        assertEquals("Mittagslauf in Bottrop", RunName.of(at(12), places, zone))
+        val places = mapOf(PlaceClient.cell(run)!! to "Berlin")
+        assertEquals("Mittagslauf in Berlin", RunName.of(at(12), places, zone))
         val names = listOf(4 to 59, 5 to 0, 9 to 59, 10 to 0, 12 to 0, 13 to 59, 14 to 0, 18 to 0, 21 to 59, 22 to 0, 0 to 0)
             .map { (h, m) -> RunName.of(at(h, m), emptyMap(), zone) }
         assertEquals(

@@ -192,11 +192,11 @@ class AdminTest {
         assertTrue(read("/api/status").bodyAsText().contains("\"oidc\":\"Single Sign-on\""))
         val (page, session) = enter()
         assertEquals("/", page)
-        assertEquals("""{"name":"jimi","admin":false,"timezone":"Europe/Berlin","firstName":"","lastName":"","picture":0}""", read("/api/me", session).bodyAsText())
+        assertEquals("""{"name":"alex","admin":false,"timezone":"Europe/Berlin","firstName":"","lastName":"","picture":0}""", read("/api/me", session).bodyAsText())
         assertEquals(OwnLoginAnswer(hasPassword = false, linked = true), Json.decodeFromString<OwnLoginAnswer>(read("/api/me/login", session).bodyAsText()))
         provider.name = "umbenannt"
         assertEquals(read("/api/me", session).bodyAsText(), read("/api/me", enter().second).bodyAsText())
-        assertEquals("ohne Passwort keine Anmeldung damit", HttpStatusCode.Unauthorized, send("/api/login", login("jimi", "")).status)
+        assertEquals("ohne Passwort keine Anmeldung damit", HttpStatusCode.Unauthorized, send("/api/login", login("alex", "")).status)
 
         // Ein anderer mit demselben Namen bekommt ein eigenes Konto, nicht das vorhandene.
         provider.subject = "2"
@@ -220,23 +220,23 @@ class AdminTest {
         provider.extra = ""","token_endpoint_auth_methods_supported":["client_secret_post"],"scopes_supported":["openid","profile","groups"]"""
         provider.secretInBody = true
         provider.nameClaim = "name"
-        provider.name = "Jimi Muster"
+        provider.name = "Alex Muster"
         provider.groups = "chefs"
         server(provider.config.copy(adminGroup = "chefs")) {
             admin
             assertEquals("/", enter().first)
             assertEquals("openid profile groups", provider.scope)
-            assertEquals(Role.ADMIN, administration.users().single { it.user.name == "jimi-muster" }.user.role)
+            assertEquals(Role.ADMIN, administration.users().single { it.user.name == "alex-muster" }.user.role)
         }
         // Der Benutzername geht vor, auch wenn er nur in den Nutzerdaten steht.
         provider.subject = "2"
         provider.nameClaim = "preferred_username"
-        provider.name = "jimi"
+        provider.name = "alex"
         provider.claimsInToken = false
-        provider.tamper = { it.claim("name", "Jimi Muster") }
+        provider.tamper = { it.claim("name", "Alex Muster") }
         server(provider.config) {
             admin
-            assertTrue("\"name\":\"jimi\"" in read("/api/me", enter().second).bodyAsText())
+            assertTrue("\"name\":\"alex\"" in read("/api/me", enter().second).bodyAsText())
         }
         provider.claimsInToken = true
         provider.tamper = {}
@@ -259,7 +259,7 @@ class AdminTest {
             assertEquals("das erste Konto braucht den Einrichtungscode", "/?error=no-account" to null, enter())
             admin
             enter()
-            administration.setLocked(admin, administration.users().single { it.user.name == "jimi" }.user.id, true)
+            administration.setLocked(admin, administration.users().single { it.user.name == "alex" }.user.id, true)
             assertEquals("/?error=locked" to null, enter())
         }
         server(provider.config.copy(createUsers = false)) {
@@ -273,7 +273,7 @@ class AdminTest {
 
     @Test fun groupDecidesWhoIsAdmin() = server(provider.config.copy(adminGroup = "lauf-admins")) {
         admin
-        fun role() = administration.users().single { it.user.name == "jimi" }.user.role
+        fun role() = administration.users().single { it.user.name == "alex" }.user.role
         provider.groups = listOf("andere", "lauf-admins")
         enter()
         assertEquals(Role.ADMIN, role())
@@ -287,7 +287,7 @@ class AdminTest {
         provider.groups = listOf("lauf-admins")
         enter()
         assertEquals("Gruppen stehen nur in den Nutzerdaten", Role.ADMIN, role())
-        administration.setRole(administration.users().single { it.user.name == "jimi" }.user, admin.id, Role.USER)
+        administration.setRole(administration.users().single { it.user.name == "alex" }.user, admin.id, Role.USER)
         provider.groups = emptyList<String>()
         enter()
         assertEquals("der letzte Admin bleibt", Role.ADMIN, role())

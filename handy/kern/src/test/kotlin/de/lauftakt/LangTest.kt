@@ -29,13 +29,13 @@ class LangTest {
 
     @Test fun everythingSwitchesAtOnce() {
         fun texts() = listOf(
-            RunName.of(run.startedAtMs, "Bottrop", zone), Feeling.GOOD.label, Period.WEEK.label, RunFilter.Length.SHORT.label,
+            RunName.of(run.startedAtMs, "Berlin", zone), Feeling.GOOD.label, Period.WEEK.label, RunFilter.Length.SHORT.label,
             Statistics(zone).title(Period.WEEK, Span(LocalDate.of(2026, 12, 28), LocalDate.of(2027, 1, 4))), Lang.number("%.2f", 1.5),
         )
         val german = texts()
-        assertEquals(listOf("Nachmittagslauf in Bottrop", "Gut", "Woche", "unter 5 km", "28. Dez. – 3. Jan.", "1,50"), german)
+        assertEquals(listOf("Nachmittagslauf in Berlin", "Gut", "Woche", "unter 5 km", "28. Dez. – 3. Jan.", "1,50"), german)
         Lang.default = Language.ENGLISH
-        assertEquals(listOf("Afternoon run in Bottrop", "Good", "Week", "under 5 km", "28 Dec – 3 Jan", "1.50"), texts())
+        assertEquals(listOf("Afternoon run in Berlin", "Good", "Week", "under 5 km", "28 Dec – 3 Jan", "1.50"), texts())
         // Die Anfrage geht vor, und nur in ihrem eigenen Thread.
         Lang.thread.set(Language.GERMAN)
         try { assertEquals(german, texts()) } finally { Lang.thread.remove() }

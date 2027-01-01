@@ -142,7 +142,7 @@ class MailTest {
         // Alle Fassungen auch als Datei, um sie im Browser anzusehen.
         val files = java.nio.file.Files.createDirectories(java.nio.file.Path.of("build/mails"))
         val all = listOf<() -> Unit>(
-            { letters.reset("a@example.de", user, "abc") }, { letters.invite("a@example.de", "Jimi", "abc") }, { letters.register("a@example.de", "abc") },
+            { letters.reset("a@example.de", user, "abc") }, { letters.invite("a@example.de", "Alex", "abc") }, { letters.register("a@example.de", "abc") },
             { letters.alreadyRegistered("a@example.de") }, { letters.confirm("a@example.de", "Anna", "abc") }, { letters.changed("a@example.de", "Anna") },
         )
         all.forEachIndexed { i, send ->

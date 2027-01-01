@@ -25,7 +25,7 @@ class FakeProvider(port: Int = 0) : AutoCloseable {
     val config = OidcConfig(issuer.trimEnd('/'), "lauftakt", SECRET)
 
     var subject = "1"
-    var name: String? = "Jimi"
+    var name: String? = "Alex"
     var groups: Any? = emptyList<String>()
     /** Statt preferred_username. */ var nameClaim = "preferred_username"
     /** Weitere Angaben in der Beschreibung des Anbieters, mit Komma am Anfang. */ var extra = ""

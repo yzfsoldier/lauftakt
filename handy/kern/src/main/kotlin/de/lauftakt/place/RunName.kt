@@ -5,7 +5,7 @@ import de.lauftakt.history.RunRecord
 import java.time.Instant
 import java.time.ZoneId
 
-/** Name aus Tageszeit und Ort, etwa „Mittagslauf in Bottrop“. Ohne bekannten Ort bleibt die Tageszeit. */
+/** Name aus Tageszeit und Ort, etwa „Mittagslauf in Berlin“. Ohne bekannten Ort bleibt die Tageszeit. */
 object RunName {
     /** Eigene Namen in Datensicherungen und auf dem Handy, nach Kennung des Laufs; leer heißt wieder automatisch. */
     const val FILE = "names.json"
