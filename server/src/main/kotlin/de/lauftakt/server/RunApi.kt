@@ -40,7 +40,7 @@ import java.time.ZoneId
 @Serializable
 data class RunRow(
     val id: Long, val name: String, val distanceM: Int, val durationMs: Long, val pace: Int, val symbol: String?, val hasRoute: Boolean,
-    val weather: WeatherBadge?, /** Für die Suche. */ val note: String? = null, val likes: Int = 0,
+    val weather: WeatherBadge?, /** Für die Suche. */ val note: String? = null, val likes: Int = 0, /** Mein Like ist dabei, nur bei Läufen anderer. */ val liked: Boolean = false,
     /** Für die Karte in der Liste, siehe RouteLine. Nur im Verlauf und bei Freunden, leer ohne Strecke. */ val route: String = "",
 )
 

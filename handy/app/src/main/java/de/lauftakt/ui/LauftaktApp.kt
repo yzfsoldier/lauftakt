@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -50,7 +51,14 @@ fun LauftaktApp(state: AppState, actions: AppActions) {
     LaunchedEffect(state.openRun) { if (state.openRun != null) section = Section.HISTORY }
     // Nach dem Abmelden gibt es den Bereich nicht mehr.
     LaunchedEffect(requests == null) { if (requests == null && section == Section.PEOPLE) section = Section.RUN }
-    LaunchedEffect(state.openFriends) { if (state.openFriends > 0 && requests != null) section = Section.PEOPLE }
+    /** Zuletzt gewählter Teil von „Freunde“. */
+    var friends by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(state.openFriends) {
+        if (state.openFriends > 0 && requests != null) {
+            section = Section.PEOPLE
+            friends = true
+        }
+    }
     LaunchedEffect(state.openStats) { if (state.openStats > 0) section = Section.STATS }
     // Bei großer Systemschrift wächst die Leiste nur wenig mit, sonst wird „Einstellungen“ abgeschnitten.
     // Mit fünf Einträgen ist für das Wort noch weniger Platz.
@@ -91,7 +99,7 @@ fun LauftaktApp(state: AppState, actions: AppActions) {
                     bottom = inset.calculateBottomPadding(),
                 )
                 val upToTop = Modifier.padding(open).consumeWindowInsets(open)
-                if (section == Section.HISTORY) HistoryScreen(state, actions, upToTop) else PeopleScreen(state, actions, upToTop)
+                if (section == Section.HISTORY) HistoryScreen(state, actions, upToTop) else key(state.openFriends) { PeopleScreen(state, actions, friends || !state.server.feed, { friends = it }, upToTop) }
             }
             Section.STATS -> StatsScreen(state, actions, modifier)
             Section.SETTINGS -> SettingsScreen(state, actions, modifier)

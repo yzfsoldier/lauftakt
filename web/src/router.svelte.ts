@@ -1,16 +1,25 @@
 /** Kleine Navigation über die Adresse, damit Zurück, Neuladen und Lesezeichen funktionieren. */
 let path = $state(location.pathname)
-addEventListener('popstate', () => (path = location.pathname))
+let previous = ''
+function change(to: string) {
+  if (to !== path) previous = path
+  path = to
+}
+addEventListener('popstate', () => change(location.pathname))
 
 export const route = {
   get path() {
     return path
   },
+  /** Seite davor, leer nach dem Laden. */
+  get previous() {
+    return previous
+  },
 }
 
 export function go(to: string) {
   if (to !== path) history.pushState(null, '', to)
-  path = to
+  change(to)
   scrollTo(0, 0)
 }
 

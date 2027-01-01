@@ -120,7 +120,7 @@
   {#each months as [name, list] (name)}
     <section>
       <h2><span>{name}</span> <span class="soft">{count(list.length)} · {km(sum(list))} km</span></h2>
-      <RunList runs={list} {timezone} {source} href={(run) => `/runs/${run.id}`} />
+      <RunList runs={list} {timezone} {source} {load} />
     </section>
   {/each}
   {#if short}

@@ -46,7 +46,7 @@
     </div>
     {#if found.person.bio}<p class="bio">{found.person.bio}</p>{/if}
     {#if found.runs?.length}
-      <RunList runs={found.runs} timezone={found.timezone} {source} href={(run) => `/friends/${id}/runs/${run.id}`} />
+      <RunList runs={found.runs} timezone={found.timezone} {source} owner={found.person} {load} />
       {#if found.runs.some((r) => r.name.includes(' in '))}
         <p class="soft">{tr('Ortsnamen: ©', 'Place names: ©')} <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">{tr('OpenStreetMap-Mitwirkende', 'OpenStreetMap contributors')}</a></p>
       {/if}

@@ -141,6 +141,11 @@ internal class ServerAccount(context: Context, private val vault: Vault) {
         get() = if (confirmed && prefs.contains("follow_requests")) prefs.getInt("follow_requests", 0) else null
         set(value) = prefs.edit().apply { if (value == null) remove("follow_requests") else putInt("follow_requests", value) }.apply()
 
+    /** Der Server kennt den Feed. */
+    var feed: Boolean
+        get() = confirmed && prefs.getBoolean("feed", false)
+        set(value) = prefs.edit().putBoolean("feed", value).apply()
+
     /** Der Server kann Läufe per Link teilen. */
     var sharing: Boolean
         get() = confirmed && prefs.getBoolean("teilen", false)
@@ -175,7 +180,7 @@ internal class ServerAccount(context: Context, private val vault: Vault) {
 
     fun disconnect() {
         prefs.edit().remove("schluessel").remove("bestaetigt").remove("beide_richtungen").remove("karte").remove("berichte").remove("updates").remove("teilen").remove("vorname").remove("nachname").remove("profil_bild")
-            .remove("follow_requests").remove("follow_notice").remove("notice_address").remove("notice_blocked").remove("known_requests").remove("likes").apply()
+            .remove("follow_requests").remove("follow_notice").remove("notice_address").remove("notice_blocked").remove("known_requests").remove("likes").remove("feed").apply()
     }
 
     private fun random() = encode(ByteArray(32).also(SecureRandom()::nextBytes))

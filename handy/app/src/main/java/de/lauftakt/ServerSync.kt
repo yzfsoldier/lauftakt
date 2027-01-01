@@ -29,6 +29,7 @@ import de.lauftakt.report.ReportRunner
 import de.lauftakt.report.RunReport
 import de.lauftakt.social.Likes
 import de.lauftakt.social.Notice
+import de.lauftakt.sync.Feed
 import de.lauftakt.sync.FollowChange
 import de.lauftakt.sync.People
 import de.lauftakt.sync.Person
@@ -80,7 +81,7 @@ object ServerSync {
     internal fun state(context: Context): ServerState {
         val account = account(context)
         return ServerState(
-            account.address.removePrefix("https://"), account.shownName.takeIf { account.connected }, account.confirmed, account.twoWay, busy, status, preview, backup(context).exists(), account.sharing, account.trash && account.twoWay, account.profile, account.requests, account.notices, account.likes,
+            account.address.removePrefix("https://"), account.shownName.takeIf { account.connected }, account.confirmed, account.twoWay, busy, status, preview, backup(context).exists(), account.sharing, account.trash && account.twoWay, account.profile, account.requests, account.notices, account.likes, account.feed,
         )
     }
 
@@ -377,6 +378,8 @@ object ServerSync {
         SeenRun(record, found.name, found.weather?.let(Weather::fromJson), photos.map { it.first }, photos.filter { it.second.isNotEmpty() }.toMap(), found.likes)
     }
 
+    internal suspend fun feed(context: Context, before: Long?): Answer<Feed> = answer(context) { it.feed(before) }
+
     internal suspend fun like(context: Context, person: Long, run: Long, on: Boolean): Answer<Likes> = answer(context) { it.like(person, run, on) }
 
     /** Bleibt nicht auf dem Handy liegen. */
@@ -472,6 +475,7 @@ object ServerSync {
                 account.requests = it.requests
                 account.notices = it.notices
                 account.likes = it.likes
+                account.feed = it.feed
                 account.setProfile(it.profile, it.firstName)
                 if (it.updateKey != null) Settings(app).forgetOldUpdateKey()
             },

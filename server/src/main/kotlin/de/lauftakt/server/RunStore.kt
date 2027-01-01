@@ -39,6 +39,7 @@ import de.lauftakt.photo.Photo
 import de.lauftakt.photo.PhotoFolder
 import de.lauftakt.place.RunName
 import de.lauftakt.shoes.ShoeBox
+import java.sql.ResultSet
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.slf4j.LoggerFactory
@@ -95,6 +96,14 @@ class RunStore(internal val db: Database, private val directory: Path, private v
 
     /** Neueste zuerst. */
     fun list(userId: Long): List<StoredRun> = db.transaction { stored(userId) }.filter { it.deletedAt == null }
+
+    /** Für den Feed: höchstens [count] Läufe, die vor [before] begannen, neueste zuerst. */
+    fun latest(userId: Long, before: Long?, count: Int): List<StoredRun> = db.transaction {
+        query(
+            """SELECT $STORED FROM runs WHERE user_id = ? AND deleted_at IS NULL AND id < ifnull(?, ${Long.MAX_VALUE})
+               AND json_extract(summary, '${'$'}.distanceM') >= $MIN_DISTANCE_M ORDER BY id DESC LIMIT ?""", userId, before, count, read = ::storedRun,
+        )
+    }
 
     /** Zuletzt Gelöschtes zuerst. */
     fun trash(userId: Long): List<StoredRun> = db.transaction { stored(userId) }.filter { it.deletedAt != null }.sortedByDescending { it.deletedAt }
@@ -635,13 +644,13 @@ class RunStore(internal val db: Database, private val directory: Path, private v
     }
 
     private fun Connection.stored(userId: Long, id: Long? = null) =
-        query("SELECT summary, rating, from_garmin, deleted_at, rating_at, weather, title, title_at FROM runs WHERE user_id = ? AND id = ifnull(?, id) ORDER BY id DESC", userId, id) {
-            StoredRun(
-                Json.decodeFromString(it.getString(1)), it.getString(2)?.let(RunRating::fromJson), it.getInt(3) != 0,
-                it.getLong(4).takeUnless { _ -> it.wasNull() }, it.getLong(5).takeUnless { _ -> it.wasNull() },
-                it.getString(6)?.let(Weather::fromJson), SharedSetting(it.getString(7), it.getLong(8)),
-            )
-        }
+        query("SELECT $STORED FROM runs WHERE user_id = ? AND id = ifnull(?, id) ORDER BY id DESC", userId, id, read = ::storedRun)
+
+    private fun storedRun(row: ResultSet) = StoredRun(
+        Json.decodeFromString(row.getString(1)), row.getString(2)?.let(RunRating::fromJson), row.getInt(3) != 0,
+        row.getLong(4).takeUnless { _ -> row.wasNull() }, row.getLong(5).takeUnless { _ -> row.wasNull() },
+        row.getString(6)?.let(Weather::fromJson), SharedSetting(row.getString(7), row.getLong(8)),
+    )
 
     private fun Connection.isRemoved(userId: Long, id: Long) = query("SELECT 1 FROM removed WHERE user_id = ? AND id = ?", userId, id) {}.isNotEmpty()
 
@@ -684,6 +693,10 @@ class RunStore(internal val db: Database, private val directory: Path, private v
     private fun filled(csv: String) = csv.lineSequence().sumOf { line -> line.split(',').count { it.isNotEmpty() } }
 
     companion object {
+        /** Kürzere Aufzeichnungen sind meist Tests; im Feed und bei Freunden fehlen sie. */
+        const val MIN_DISTANCE_M = 200
+        /** Spalten für [storedRun]. */
+        private const val STORED = "summary, rating, from_garmin, deleted_at, rating_at, weather, title, title_at"
         /** So groß darf eine hochgeladene Datei sein. */
         const val MAX_UPLOAD = 1024L * 1024 * 1024
         /** So lange liegt Gelöschtes im Papierkorb. */

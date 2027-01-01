@@ -44,6 +44,9 @@ class People(private val db: Database, private val clock: Clock = Clock.systemUT
 
     fun zone(me: Long, id: Long): ZoneId? = db.transaction { select(me, id) }.singleOrNull()?.let { ZoneId.of(it.zone) }
 
+    /** Denen ich folge und deren Läufe ich sehen darf, mit ihrer Zeitzone. */
+    fun followed(me: Long): List<Pair<PersonAnswer, ZoneId>> = db.transaction { select(me) }.filter { it.person.following && it.person.visible }.map { it.person to ZoneId.of(it.zone) }
+
     fun all(me: Long): PeopleAnswer = db.transaction { select(me) }.map(Found::person).let { all ->
         PeopleAnswer(all.filter { it.asksMe }, all.filter { it.following || it.requested }, all.filter { it.followsMe })
     }
@@ -131,9 +134,9 @@ internal fun Route.people(path: String, people: People, likes: LikeStore, store:
             withContext(Dispatchers.IO) {
                 val zone = people.zone(call.session.user.id, person.id) ?: ZoneId.of("UTC")
                 val liked = if (person.visible) likes.names(person.id) else emptyMap()
+                val mine = likes.mine(call.session.user.id, person.id)
                 val places = if (person.visible) store.places(person.id) else emptyMap()
-                // Bewertung und Notiz gehen nur den Besitzer etwas an.
-                PersonRunsAnswer(person, if (person.visible) store.list(person.id).map { run -> run.row(places, zone).let { it.copy(symbol = null, note = null, likes = liked[it.id]?.size ?: 0, route = run.summary.route) } }.filter { it.distanceM >= MIN_DISTANCE_M } else null, zone.id)
+                PersonRunsAnswer(person, if (person.visible) store.list(person.id).filter { it.summary.distanceM >= RunStore.MIN_DISTANCE_M }.map { it.seenRow(places, zone, liked, mine) } else null, zone.id)
             },
         )
     }
@@ -186,6 +189,3 @@ internal fun Route.seenRecording(people: People, likes: LikeStore, store: RunSto
         },
     )
 }
-
-/** Kürzere Aufzeichnungen sind meist Tests, wie im eigenen Verlauf. */
-private const val MIN_DISTANCE_M = 200

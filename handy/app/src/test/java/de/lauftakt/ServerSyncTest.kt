@@ -85,6 +85,7 @@ class ServerSyncTest {
     private var reports = false
     private var theirRequests: Int? = null
     private var theirNotices: Notices? = null
+    private var theirFeed = false
     private var theirLikes = emptyMap<Long, List<String>>()
     private var updateKey: String? = null
     private val theirReports = mutableMapOf<Long, String>()
@@ -97,7 +98,7 @@ class ServerSyncTest {
         private fun ask() { failure?.let { throw ServerException("Störung", it) } }
         override fun check() = ask()
         override fun login(code: String, verifier: String) = "geheim-$code" to user
-        override fun state(): RemoteState { ask(); assertEquals("geheim-c1", token); return RemoteState(user, remote.toMap(), deleted?.toSet(), mapKey, places, theirSettings?.toMap(), reports, updateKey, sharing = true, shoes = theirShoes?.toMap(), trash = true, firstName = firstName, profile = theirProfile, photos = theirPhotos?.keys?.toSet(), deletedPhotos = theirDeletedPhotos.toSet(), captions = theirCaptions?.toMap(), requests = theirRequests, notices = theirNotices, likes = theirLikes) }
+        override fun state(): RemoteState { ask(); assertEquals("geheim-c1", token); return RemoteState(user, remote.toMap(), deleted?.toSet(), mapKey, places, theirSettings?.toMap(), reports, updateKey, sharing = true, shoes = theirShoes?.toMap(), trash = true, firstName = firstName, profile = theirProfile, photos = theirPhotos?.keys?.toSet(), deletedPhotos = theirDeletedPhotos.toSet(), captions = theirCaptions?.toMap(), requests = theirRequests, notices = theirNotices, likes = theirLikes, feed = theirFeed) }
         override fun changeFollowNotice(notice: Notice): Notices { ask(); return theirNotices!!.copy(follow = notice).also { theirNotices = it } }
         override fun people(): People { ask(); return People(requests = List(theirRequests!!) { Person(it + 2L, "P$it", "p$it") }) }
         override fun changeFollow(id: Long, change: FollowChange) { ask(); log += "$change $id"; theirRequests = theirRequests!! - 1 }
@@ -609,9 +610,12 @@ class ServerSyncTest {
         theirLikes = mapOf(5L to listOf("Bert", "Än\"na"))
         sync()
         assertEquals(theirLikes, state.likes)
+        assertFalse("Server vor 0.30", state.feed)
+        theirFeed = true
         theirLikes = emptyMap()
         sync()
         assertEquals(theirLikes, state.likes)
+        assertTrue(state.feed)
     }
 
     @Test fun peopleAppearOnceTheServerKnowsThem() {

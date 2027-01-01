@@ -16,7 +16,14 @@ data class People(val requests: List<Person> = emptyList(), val following: List<
 
 /** Zeile in der Liste fremder Läufe. */
 data class SeenRow(val id: Long, val name: String, val distanceM: Int, val durationMs: Long, val paceSeconds: Int, val likes: Int = 0,
-    /** Siehe RouteLine; leer ohne Strecke und bei Servern vor 0.29. */ val route: String = "")
+    /** Siehe RouteLine; leer ohne Strecke und bei Servern vor 0.29. */ val route: String = "",
+    /** Meiner ist dabei; null bei Servern vor 0.30, dann lässt sich nur auf der Seite des Laufs liken. */ val liked: Boolean? = null)
+
+/** [person] ist null bei eigenen Läufen. */
+data class FeedEntry(val person: Person?, val run: SeenRow)
+
+/** [next] holt die älteren Läufe, null ohne. */
+data class Feed(val entries: List<FeedEntry>, val next: Long? = null)
 
 /** [runs] ist null, wenn ich sie nicht sehen darf. */
 data class PersonRuns(val person: Person, val runs: List<SeenRow>?)

@@ -197,7 +197,7 @@ private fun NameField(value: String, label: String, onChange: (String) -> Unit) 
 )
 
 @Composable
-private fun Avatar(profile: RemoteProfile, actions: AppActions, size: Dp, modifier: Modifier = Modifier) =
+internal fun Avatar(profile: RemoteProfile, actions: AppActions, size: Dp, modifier: Modifier = Modifier) =
     Avatar(profile.shown, profile.picture, tr("Dein Profilbild", "Your profile picture"), size, modifier) { actions.profilePicture(profile.picture) }
 
 /** Rundes Profilbild, ohne Bild der Anfangsbuchstabe. [version] ist 0 ohne Bild, [load] holt es. */

@@ -28,7 +28,7 @@ export interface SharedRun { run: Run; timezone: string; map: MapSource | null }
 
 export interface RunRow {
   id: number; name: string; distanceM: number; durationMs: number; pace: number; symbol: string | null; hasRoute: boolean
-  weather: WeatherBadge | null; note: string | null; likes: number
+  weather: WeatherBadge | null; note: string | null; likes: number; /** Mein Like ist dabei, nur bei Läufen anderer. */ liked: boolean
   /** Strecke für die Karte in der Liste, leer ohne. Siehe route.ts. */ route: string
 }
 
@@ -102,6 +102,10 @@ export interface People { requests: Person[]; /** Auch offene Anfragen. */ follo
 export interface PersonRuns { person: Person; /** Null, wenn ich sie nicht sehen darf. */ runs: RunRow[] | null; timezone: string }
 /** Likes eines fremden Laufs. */
 export interface Likes { count: number; mine: boolean }
+/** [person] ist null bei eigenen Läufen. */
+export interface FeedEntry { person: Person | null; run: RunRow; timezone: string }
+/** [next] holt die älteren Läufe, null ohne. */
+export interface Feed { entries: FeedEntry[]; next: number | null }
 export interface SeenRun { person: Person; run: Run; timezone: string; likes: Likes }
 export type Notice = 'off' | 'app' | 'email' | 'both'
 /** [blocked]: weshalb keine Mails gehen, sonst null. */

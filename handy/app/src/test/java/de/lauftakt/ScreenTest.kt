@@ -62,6 +62,8 @@ import de.lauftakt.social.MailBlock
 import de.lauftakt.social.Notice
 import de.lauftakt.social.Notices
 import de.lauftakt.social.Privacy
+import de.lauftakt.sync.Feed
+import de.lauftakt.sync.FeedEntry
 import de.lauftakt.sync.FollowChange
 import de.lauftakt.sync.People
 import de.lauftakt.sync.Person
@@ -171,6 +173,7 @@ class ScreenTest {
             val photo = de.lauftakt.photo.Photo(record.id, "1-0123456789abcdef")
             return Answer(SeenRun(record, "Berts Runde", null, listOf(photo), mapOf(photo to "Oben angekommen"), seenLikes))
         }
+        override suspend fun feed(before: Long?): Answer<Feed> { calls += "feed $before"; return if (shareError.isEmpty()) Answer(feedPage(before)) else Answer(null, shareError) }
         override suspend fun like(person: Long, run: Long, on: Boolean): Answer<Likes> { calls += "like $person $on"; return if (shareError.isEmpty()) Answer(Likes(if (on) 3 else 2, on)) else Answer(null, shareError) }
         override suspend fun seenPhoto(person: Long, photo: de.lauftakt.photo.Photo, side: Int): ImageBitmap? { calls += "theirs $person"; return Bitmap.createBitmap(160, 120, Bitmap.Config.ARGB_8888).apply { eraseColor(0xff3377aa.toInt()) }.asImageBitmap() }
         override suspend fun trash(): TrashResult = TrashResult(trashed.takeIf { shareError.isEmpty() }, shareError)
@@ -198,6 +201,7 @@ class ScreenTest {
     private var shareError = ""
     private var people = People(requests = listOf(CARLA), following = listOf(BERT))
     private var seenRuns: List<SeenRow>? = listOf(SeenRow(1_798_638_120_000, "Berts Runde", 5210, 1_700_000, 326, likes = 2, route = RouteLine.encode(RouteLine.of(RunParser.parse(RunSamples.sensorRun().lineSequence())!!))))
+    private var feedPage: (Long?) -> Feed = { Feed(emptyList()) }
     private var seenLikes: Likes? = Likes(2, false)
     private var trashed = listOf(TrashedRun(1_798_638_120_000, "Nachmittagslauf", 5210, 1_801_230_000_000), TrashedRun(1_798_400_000_000, "Morgenlauf", 10_030, 1_800_990_000_000))
     private val idle = AppState(
@@ -852,6 +856,55 @@ class ScreenTest {
 
     @Test @Config(qualifiers = "w360dp-h800dp-xhdpi") fun listsShowTheRouteOnAMap() = lists(dark = false, "hell")
     @Test @Config(qualifiers = "w360dp-h800dp-xhdpi") fun listsShowTheRouteOnADarkMap() = lists(dark = true, "dunkel", SettingsState(darkMap = true))
+
+    @Test @Config(qualifiers = "w360dp-h1900dp-xhdpi") fun feedShowsOwnRunsAndThoseOfFriends() {
+        tileImage = { gridTile() }
+        val theirs = seenRuns!!.single().copy(liked = false)
+        feedPage = { before ->
+            if (before == null) Feed(listOf(FeedEntry(BERT, theirs), FeedEntry(null, theirs.copy(id = 5, name = "Meine Runde", likes = 4, liked = false))), next = 5)
+            else Feed(listOf(FeedEntry(BERT, theirs.copy(id = 3, name = "Ganz alt", route = ""))))
+        }
+        var state by mutableStateOf(idle.copy(server = ServerState("lauf.example.de", "anna", confirmed = true, twoWay = true, requests = 1, feed = true, profile = RemoteProfile("anna", picture = 3))))
+        compose.setContent { LauftaktTheme(false) { LauftaktApp(state, actions) } }
+        compose.onNodeWithText("Freunde").performClick()
+        compose.onNodeWithText("Berts Runde").assertIsDisplayed()
+        compose.onNodeWithText("Du").assertExists()
+        compose.onAllNodesWithText("Gefällt mir").assertCountEquals(1)
+        compose.onNodeWithText("\u2665\uFE0E 4", substring = true).assertExists()
+        save("feed")
+        compose.onNodeWithText("Gefällt mir").performClick()
+        compose.onNodeWithText("3 Likes").assertExists()
+        compose.onNodeWithText("Gefällt mir").assertIsSelected()
+        assertEquals("öffnet den Lauf nicht", listOf("like 2 true"), calls.filter { "like" in it })
+        compose.onNodeWithText("Ältere Läufe").performClick()
+        compose.onNodeWithText("Ganz alt").assertExists()
+        compose.onNodeWithText("Ältere Läufe").assertDoesNotExist()
+        compose.onNodeWithText("Berts Runde").performClick()
+        compose.onNodeWithText("Pulsverlauf").assertExists()
+        compose.onNodeWithContentDescription("Zurück").performClick()
+        compose.onNodeWithText("Ganz alt").assertExists()
+        assertEquals("nicht neu geladen", listOf("feed null", "feed 5"), calls.filter { "feed" in it })
+        compose.onNodeWithText("Meine Runde").performClick()
+        assertTrue("open 5" in calls)
+        compose.onNodeWithText("Freunde (1)").performClick()
+        compose.onNodeWithText("Möchten dir folgen").assertIsDisplayed()
+        save("feed_freunde")
+        compose.onNodeWithText("Feed").performClick()
+        compose.onNodeWithText("Berts Runde").assertExists()
+        // Tippen auf die Benachrichtigung
+        state = state.copy(openFriends = 1)
+        compose.onNodeWithText("Möchten dir folgen").assertIsDisplayed()
+    }
+
+    @Test fun feedSaysWhatIsWrong() {
+        shareError = "Der Server ist gerade nicht erreichbar."
+        show(idle.copy(server = ServerState("lauf.example.de", "anna", confirmed = true, twoWay = true, requests = 0, feed = true)))
+        compose.onNodeWithText("Freunde").performClick()
+        compose.onNodeWithText(shareError).assertIsDisplayed()
+        shareError = ""
+        compose.onNodeWithText("Erneut versuchen").performClick()
+        compose.onNodeWithText("Hier erscheinen deine Läufe", substring = true).assertIsDisplayed()
+    }
 
     @Test @Config(qualifiers = "w360dp-h3000dp-xhdpi") fun runsOfOthersAreReadOnly() {
         val own = RunParser.parse(RunSamples.sensorRun().lineSequence())!!

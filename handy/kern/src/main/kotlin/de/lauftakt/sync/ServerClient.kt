@@ -55,6 +55,7 @@ class RemoteState(
     /** Offene Anfragen zum Folgen; null bei Servern vor 0.25. */ val requests: Int? = null,
     /** null bei Servern vor 0.26. */ val notices: Notices? = null,
     /** Wem ein Lauf gefällt, nach seiner Kennung; leer bei Servern vor 0.28. */ val likes: Map<Long, List<String>> = emptyMap(),
+    /** Der Server kennt den Feed (ab 0.30). */ val feed: Boolean = false,
 )
 
 /** Freigabe eines Laufs. Ohne [url] ist er nicht geteilt. */
@@ -116,7 +117,7 @@ open class ServerClient(private val address: String, private val token: String? 
                 answer.settings("settings"),
                 answer.optBoolean("reports"), answer.text("updateKey"), answer.optBoolean("sharing"), answer.settings("shoes"), answer.optBoolean("trash"), answer.text("firstName").orEmpty(), answer.optJSONObject("profile")?.let(::profile),
                 answer.photos("photos"), answer.photos("deletedPhotos").orEmpty(), answer.settings("captions"), if (answer.has("requests")) answer.getInt("requests") else null, answer.optJSONObject("notices")?.let(::notices),
-                answer.optJSONObject("likes")?.let { o -> o.keys().asSequence().associate { run -> run.toLong() to o.getJSONArray(run).let { a -> (0 until a.length()).map(a::getString) } } }.orEmpty())
+                answer.optJSONObject("likes")?.let { o -> o.keys().asSequence().associate { run -> run.toLong() to o.getJSONArray(run).let { a -> (0 until a.length()).map(a::getString) } } }.orEmpty(), answer.optBoolean("feed"))
         } catch (e: JSONException) {
             throw unsuitable(WRONG_ADDRESS)
         }
@@ -198,7 +199,17 @@ open class ServerClient(private val address: String, private val token: String? 
 
     open fun person(id: Long): PersonRuns = read("/api/sync/people/$id") { o ->
         val rows = o.optJSONArray("runs")
-        PersonRuns(person(o.getJSONObject("person")), rows?.let { (0 until it.length()).map(it::getJSONObject) }?.map { SeenRow(it.getLong("id"), it.getString("name"), it.getInt("distanceM"), it.getLong("durationMs"), it.getInt("pace"), it.optInt("likes"), it.optString("route")) })
+        PersonRuns(person(o.getJSONObject("person")), rows?.let { (0 until it.length()).map(it::getJSONObject) }?.map(::row))
+    }
+
+    private fun row(o: JSONObject) = SeenRow(
+        o.getLong("id"), o.getString("name"), o.getInt("distanceM"), o.getLong("durationMs"), o.getInt("pace"), o.optInt("likes"), o.optString("route"), if (o.has("liked")) o.getBoolean("liked") else null,
+    )
+
+    /** Ohne [before] die neuesten, sonst die davor. */
+    open fun feed(before: Long? = null): Feed = read("/api/sync/feed" + if (before != null) "?before=$before" else "") { o ->
+        val entries = o.getJSONArray("entries")
+        Feed((0 until entries.length()).map(entries::getJSONObject).map { FeedEntry(it.optJSONObject("person")?.let(::person), row(it.getJSONObject("run"))) }, if (o.isNull("next")) null else o.getLong("next"))
     }
 
     open fun changeFollow(id: Long, change: FollowChange) {

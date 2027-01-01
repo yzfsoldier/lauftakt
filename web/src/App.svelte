@@ -7,6 +7,7 @@
   import ConnectApp from './ConnectApp.svelte'
   import ConfirmEmail from './ConfirmEmail.svelte'
   import LanguageChoice from './LanguageChoice.svelte'
+  import Feed from './Feed.svelte'
   import History from './History.svelte'
   import Invite from './Invite.svelte'
   import Login from './Login.svelte'
@@ -87,8 +88,8 @@
     // Ohne diese Zahl geht es auch, Fehler melden die Seiten selbst.
     if (signedIn) void request(async () => void (requests = (await api<PeopleAnswer>('GET', '/people')).requests.length), () => {})
   })
-  const links = [['/', tr('Verlauf', 'History')], ['/statistics', tr('Statistik', 'Statistics')], ['/friends', tr('Freunde', 'Friends')], ['/account', tr('Konto', 'Account')]]
-  const current = (href: string) => (href === route.path || (href === '/' && (run || route.path === '/trash')) || (href === '/friends' && person) || (href === '/account' && ['/admin', '/profile'].includes(route.path)) ? 'page' : undefined)
+  const links = [['/', tr('Verlauf', 'History')], ['/statistics', tr('Statistik', 'Statistics')], ['/feed', tr('Freunde', 'Friends')], ['/account', tr('Konto', 'Account')]]
+  const current = (href: string) => (href === route.path || (href === '/' && (run || route.path === '/trash')) || (href === '/feed' && (person || route.path === '/friends')) || (href === '/account' && ['/admin', '/profile'].includes(route.path)) ? 'page' : undefined)
 
   /** Geteilter Lauf, auch ohne Konto sichtbar. */
   const shared = /^\/shared\/([^/]+)$/.exec(location.pathname)?.[1]
@@ -106,12 +107,12 @@
   <header>
     <a class="brand" href="/" onclick={follow}><img src="/icon.svg" alt="" width="32" height="32" /> <span>Lauftakt</span></a>
     <nav>
-      {#each links as [href, label] (href)}<a {href} onclick={follow} aria-current={current(href)}>{label}{#if href === '/friends' && requests}<span class="count" aria-label={requests === 1 ? tr('1 Anfrage', '1 request') : tr(`${requests} Anfragen`, `${requests} requests`)}>{requests}</span>{/if}</a>{/each}
+      {#each links as [href, label] (href)}<a {href} onclick={follow} aria-current={current(href)}>{label}{#if href === '/feed' && requests}<span class="count" aria-label={requests === 1 ? tr('1 Anfrage', '1 request') : tr(`${requests} Anfragen`, `${requests} requests`)}>{requests}</span>{/if}</a>{/each}
     </nav>
   </header>
   {#if notice}<p class="notice error" role="alert">{notice}</p>{/if}
   {#if run}
-    {#key run}<RunPage id={run} timezone={user.timezone} load={request} />{/key}
+    {#key run}<RunPage id={run} timezone={user.timezone} load={request} back={route.previous === '/feed' ? { href: '/feed', label: '← Feed' } : undefined} />{/key}
   {:else if route.path === '/statistics'}
     <Statistics timezone={user.timezone} load={request} />
   {:else if person?.[2]}
@@ -119,7 +120,9 @@
   {:else if person}
     {#key route.path}<PersonPage id={person[1]} load={request} />{/key}
   {:else if route.path === '/friends'}
-    <People load={request} onrequests={(count) => (requests = count)} />
+    <People load={request} {requests} onrequests={(count) => (requests = count)} />
+  {:else if route.path === '/feed'}
+    <Feed {user} {requests} load={request} />
   {:else if route.path === '/trash'}
     <Trash timezone={user.timezone} load={request} />
   {:else if route.path === '/account'}

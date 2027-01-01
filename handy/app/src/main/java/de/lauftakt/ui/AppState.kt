@@ -15,6 +15,7 @@ import de.lauftakt.report.RunReport
 import de.lauftakt.social.Audience
 import de.lauftakt.social.Likes
 import de.lauftakt.social.Notice
+import de.lauftakt.sync.Feed
 import de.lauftakt.sync.FollowChange
 import de.lauftakt.sync.People
 import de.lauftakt.sync.Person
@@ -190,6 +191,8 @@ interface AppActions {
     /** Leer, wenn es geklappt hat, sonst der Grund. */
     suspend fun changeFollow(id: Long, change: FollowChange): String
     suspend fun seenRun(person: Long, run: Long): Answer<SeenRun>
+    /** Ohne [before] die neuesten Läufe, sonst die davor. */
+    suspend fun feed(before: Long?): Answer<Feed>
     suspend fun like(person: Long, run: Long, on: Boolean): Answer<Likes>
     /** Verkleinert wie [photo]. */
     suspend fun seenPhoto(person: Long, photo: Photo, side: Int): ImageBitmap?

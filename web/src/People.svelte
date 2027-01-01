@@ -4,10 +4,11 @@
   import { api, type People, type Person } from './api'
   import Avatar from './Avatar.svelte'
   import FollowButton from './FollowButton.svelte'
+  import FriendsTabs from './FriendsTabs.svelte'
   import { follow } from './router.svelte'
   import type { Load } from './session'
 
-  let { load, onrequests }: { load: Load; /** Zahl der offenen Anfragen, für die Navigation. */ onrequests: (count: number) => void } = $props()
+  let { load, requests, onrequests }: { load: Load; requests: number; /** Zahl der offenen Anfragen, für die Navigation. */ onrequests: (count: number) => void } = $props()
   let people = $state.raw<People>()
   let text = $state('')
   let hits = $state.raw<Person[]>()
@@ -57,6 +58,7 @@
 {#snippet follower(person: Person)}<button onclick={() => change('DELETE', person, 'follower')} disabled={busy}>{tr('Entfernen', 'Remove')}</button>{/snippet}
 
 <main>
+  <FriendsTabs at="/friends" {requests} />
   <h1>{tr('Freunde', 'Friends')}</h1>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if people?.requests.length}

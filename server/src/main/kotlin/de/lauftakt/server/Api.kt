@@ -147,6 +147,7 @@ fun Application.lauftakt(
                 shareRun("/sync/runs/{id}", config, shares)
                 trash("/sync/trash", runs)
                 profile("/sync/profile", accounts, pictures) { it.profile() }
+                feed("/sync/feed", people, likes, runs)
                 people("/sync/people", people, likes, runs, pictures, followMails)
                 notices("/sync/profile", notices)
                 seenRecording(people, likes, runs)
@@ -164,6 +165,7 @@ fun Application.lauftakt(
                 runs(runs, likes, surroundings, clock)
                 trash("/trash", runs)
                 profile("/me", accounts, pictures) { it.answer() }
+                feed("/feed", people, likes, runs)
                 people("/people", people, likes, runs, pictures, followMails)
                 notices("/me", notices)
                 seenRun(people, likes, runs)

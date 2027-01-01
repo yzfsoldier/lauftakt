@@ -221,6 +221,75 @@ class PeopleTest {
         for (app in listOf(false, true)) assertEquals(route, seen(app)!!.single { it.id == record.id }.route)
     }
 
+    @Test fun feedMixesOwnRunsWithThoseOfFriends() = server {
+        fun import(user: User, startMs: Long, seconds: Int = 900) = store.import(user.id, folder.newFile().toPath().also { Files.write(it, RunSamples.file(seconds, startMs).toByteArray()) })
+        suspend fun page(user: User, app: Boolean = false, before: Long? = null) =
+            Json.decodeFromString<FeedAnswer>(ask(user, "/feed" + if (before != null) "?before=$before" else "", app = app).also { assertEquals(HttpStatusCode.OK, it.status) }.bodyAsText())
+        suspend fun names(user: User) = page(user).entries.map { it.person?.username to it.run.id }
+        val day = 86_400_000L
+        import(bert, day)
+        import(anna, 2 * day)
+        import(bert, 3 * day)
+        import(bert, 4 * day, seconds = 30)
+        import(carla, 5 * day)
+        assertEquals("nur eigene, ohne kurze", listOf(null to 3 * day, null to day), names(bert))
+        accounts.changePrivacy(anna, Audience.EVERYONE, true)
+        accounts.changePrivacy(carla, Audience.EVERYONE, true)
+        assertEquals("nur wem man folgt", 2, page(bert).entries.size)
+        people.follow(bert.id, anna.id)
+        assertEquals(listOf("anna" to run, null to 3 * day, "anna" to 2 * day, null to day).sortedByDescending { it.second }, names(bert))
+        LikeStore(db).change(bert.id, anna.id, 2 * day, true)
+        LikeStore(db).change(carla.id, bert.id, day, true)
+        for (app in listOf(false, true)) {
+            val rows = page(bert, app).entries.associateBy { it.run.id }
+            assertEquals(1 to true, rows.getValue(2 * day).run.let { it.likes to it.liked })
+            assertEquals(1 to false, rows.getValue(day).run.let { it.likes to it.liked })
+            assertEquals("Europe/Berlin", rows.getValue(2 * day).timezone)
+            assertEquals("America/New_York", rows.getValue(day).timezone)
+            assertNull(rows.getValue(run).run.note)
+            assertNull(rows.getValue(run).run.symbol)
+            assertEquals(HttpStatusCode.Unauthorized, ask(null, "/feed", app = app).status)
+        }
+        assertTrue(Json.decodeFromString<PersonRunsAnswer>(ask(bert, "/people/${anna.id}").bodyAsText()).runs!!.single { it.id == 2 * day }.liked)
+        accounts.changePrivacy(anna, Audience.ME, null)
+        assertEquals("nicht mehr freigegeben", 2, page(bert).entries.size)
+        accounts.changePrivacy(anna, Audience.FOLLOWERS, null)
+        store.delete(anna.id, 2 * day)
+        assertEquals("Papierkorb", 3, page(bert).entries.size)
+        people.remove(anna.id, bert.id)
+        assertEquals("kein Follower mehr", 2, page(bert).entries.size)
+        assertEquals(HttpStatusCode.BadRequest, ask(bert, "/feed?before=x").status)
+    }
+
+    @Test fun feedPagesMissNothing() = server {
+        accounts.changePrivacy(anna, Audience.EVERYONE, true)
+        people.follow(bert.id, anna.id)
+        // Jeder dritte Lauf beginnt bei beiden zur selben Zeit, auch genau an der Grenze einer Seite.
+        val sample = store.list(anna.id).first().summary
+        fun fill(user: User, times: List<Long>) = db.transaction {
+            for (at in times) {
+                val summary = Json.encodeToString(RunSummary.serializer(), sample.copy(startedAtMs = at))
+                update("INSERT INTO runs (user_id, id, summary, summary_version, from_garmin, imported_at, csv_hash) VALUES (?, ?, ?, ?, 0, 0, '')", user.id, at, summary, RunSummary.VERSION)
+            }
+        }
+        val theirs = (1L..40).map { it * 1_000_000 }
+        val own = (1L..40).map { if (it % 3 == 0L || it == 31L) it * 1_000_000 else it * 1_000_000 + 500_000 }
+        fill(anna, theirs)
+        fill(bert, own)
+        val seen = mutableListOf<Pair<Long?, Long>>()
+        var before: Long? = null
+        var pages = 0
+        do {
+            val answer = Json.decodeFromString<FeedAnswer>(ask(bert, "/feed" + if (before != null) "?before=$before" else "").bodyAsText())
+            assertTrue(answer.entries.size in 1..21)
+            seen += answer.entries.map { it.person?.id to it.run.id }
+            before = answer.next
+        } while (before != null && ++pages < 10)
+        assertEquals(81, seen.size)
+        assertEquals(seen.distinct(), seen)
+        assertEquals(seen.map { it.second }.sortedDescending(), seen.map { it.second })
+    }
+
     @Test fun likesFollowWhenTheAppReplacesTheWatchRun() {
         val likes = LikeStore(db)
         likes.change(bert.id, anna.id, run, true)

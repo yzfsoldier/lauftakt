@@ -28,6 +28,9 @@ class LikeStore(private val db: Database, private val clock: Clock = Clock.syste
         ) { it.getLong(1) to it.getString(2) }
     }.groupBy({ it.first }, { it.second })
 
+    /** Läufe von [owner], die mir gefallen. */
+    fun mine(me: Long, owner: Long): Set<Long> = db.transaction { query("SELECT run_id FROM likes WHERE owner_id = ? AND user_id = ?", owner, me) { it.getLong(1) } }.toSet()
+
     fun text(owner: Long, run: Long): String = Likes.by(names(owner)[run].orEmpty())
 
     private fun Connection.read(me: Long, owner: Long, run: Long) =

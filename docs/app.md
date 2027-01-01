@@ -99,12 +99,14 @@ Wer eine Anfrage zurückzieht und neu stellt, löst innerhalb eines Tages nur ei
 
 Der Bereich „Freunde“ erscheint in der App, sobald sie mit dem Server abgeglichen hat; im Web steht er in der Navigation.
 
+- **Feed:** eigene Läufe und die aller, denen man folgt und die ihre Läufe freigeben, neueste zuerst.
 - **Finden:** nach Vorname oder Benutzername suchen, ab zwei Buchstaben.
 - **Folgen:** offenen Konten sofort, bei privaten geht eine Anfrage hinaus. Sie lässt sich zurückziehen.
 - **Anfragen:** Eine Zahl am Bereich zeigt, wie viele offen sind. Annehmen oder ablehnen. Die App erfährt beim Abgleich davon.
 - **Follower:** lassen sich jederzeit entfernen. Wer das Konto von „Privat“ auf „Offen“ stellt, nimmt damit alle offenen Anfragen an.
 - **Läufe ansehen:** Auf einen Namen tippen. Fremde Läufe bleiben auf dem Server und zählen nicht in die eigene Statistik.
-- **Liken:** Wer einen Lauf sehen darf, kann ihm mit „Gefällt mir“ ein Like geben und es wieder zurücknehmen. Wer es war, steht nur beim
+- **Liken:** Wer einen Lauf sehen darf, kann ihm mit „Gefällt mir“ ein Like geben und es wieder zurücknehmen, im Feed,
+  auf den Seiten von Freunden und beim Lauf selbst. Wer es war, steht nur beim
   eigenen Lauf; andere sehen die Anzahl. Im Verlauf steht sie neben dem Datum. Die App erfährt beim Abgleich davon.
 
 ## Mit dem eigenen Server verbinden

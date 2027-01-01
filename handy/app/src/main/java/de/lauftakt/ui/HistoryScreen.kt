@@ -214,17 +214,18 @@ private fun RunList(
 
 @Composable
 private fun RunRow(run: RunRecord, name: String, weather: Weather?, rating: RunRating?, likes: Int, map: PreviewMap, onClick: () -> Unit) =
-    RunCard(name, listOfNotNull(formatDate(run.startedAtMs), rating?.feeling?.symbol, likeCount(likes)).joinToString(" · "), run.distanceM, run.durationMs, run.paceSeconds, remember(run) { RouteLine.of(run) }, map, { if (weather != null) WeatherBadge(run, weather, 28.dp) }, onClick)
+    RunCard(name, listOfNotNull(formatDate(run.startedAtMs), rating?.feeling?.symbol, likeCount(likes)).joinToString(" · "), run.distanceM, run.durationMs, run.paceSeconds, remember(run) { RouteLine.of(run) }, map, { if (weather != null) WeatherBadge(run, weather, 28.dp) }, onClick = onClick)
 
 /** Zeile für einen eigenen oder fremden Lauf. */
 @Composable
-internal fun RunCard(name: String, info: String, distanceM: Int, durationMs: Long, paceSeconds: Int, /** Leer ohne Strecke. */ route: List<Pair<Double, Double>>, map: PreviewMap, badge: @Composable () -> Unit = {}, onClick: () -> Unit) {
+internal fun RunCard(name: String, info: String, distanceM: Int, durationMs: Long, paceSeconds: Int, /** Leer ohne Strecke. */ route: List<Pair<Double, Double>>, map: PreviewMap, badge: @Composable () -> Unit = {}, header: (@Composable () -> Unit)? = null, footer: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
     val shape = RoundedCornerShape(20.dp)
     Surface(
         Modifier.fillMaxWidth().clip(shape).clickable(onClick = onClick), shape,
         MaterialTheme.colorScheme.surfaceContainer,
     ) {
         Column {
+            header?.invoke()
             if (route.isNotEmpty()) RoutePreview(route, map, Modifier.fillMaxWidth().height(150.dp))
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -241,6 +242,7 @@ internal fun RunCard(name: String, info: String, distanceM: Int, durationMs: Lon
                     Text("${formatKm(distanceM)} km", style = numberStyle(28))
                     Label("${formatDuration(durationMs)}   ${formatPace(paceSeconds)} min/km")
                 }
+                footer?.invoke()
             }
         }
     }

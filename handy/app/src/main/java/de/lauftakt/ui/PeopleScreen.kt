@@ -17,11 +17,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -40,7 +44,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import de.lauftakt.R
-import de.lauftakt.history.RouteLine
 import de.lauftakt.history.RunRecord
 import de.lauftakt.photo.Photo
 import de.lauftakt.social.Likes
@@ -59,29 +62,46 @@ class Answer<T : Any>(val value: T?, val error: String = "")
 /** Lauf eines anderen Kontos. Er bleibt nicht auf dem Handy. */
 class SeenRun(val run: RunRecord, val name: String, val weather: Weather?, val photos: List<Photo>, val captions: Map<Photo, String>, /** null bei Servern vor 0.28. */ val likes: Likes? = null)
 
-/** Dasselbe wie im Web unter „Freunde“: finden, folgen, Anfragen beantworten und freigegebene Läufe ansehen. */
+/** Dasselbe wie im Web unter „Freunde“: der Feed, und mit [friends] finden, folgen und Anfragen beantworten. */
 @Composable
-internal fun PeopleScreen(state: AppState, actions: AppActions, modifier: Modifier = Modifier) {
+internal fun PeopleScreen(state: AppState, actions: AppActions, friends: Boolean, onFriends: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     var person by rememberSaveable { mutableStateOf<Long?>(null) }
     var run by rememberSaveable { mutableStateOf<Long?>(null) }
+    /** Der Lauf wurde im Feed geöffnet, dorthin geht es auch zurück. */
+    var direct by rememberSaveable { mutableStateOf(false) }
     val pictures = remember { PersonPictures(actions) }
+    val feed = remember { FeedContent(actions) }
+    val header = @Composable { if (state.server.feed) FriendsTabs(friends, state.server.requests ?: 0, onFriends) }
     val owner = person
     val open = run
     when {
-        owner == null -> PeopleList(actions, pictures, { person = it }, modifier.statusBarsPadding())
+        owner == null && friends -> PeopleList(actions, pictures, header, { person = it }, modifier.statusBarsPadding())
+        owner == null -> FeedList(feed, state, actions, pictures, header, { person = it }, { who, what -> person = who; run = what; direct = true }, modifier.statusBarsPadding())
         open == null -> {
             BackHandler { person = null }
-            PersonScreen(owner, state.settings, actions, pictures, { person = null }, { run = it }, modifier.statusBarsPadding())
+            PersonScreen(owner, state.settings, actions, pictures, feed::liked, { person = null }, { run = it }, modifier.statusBarsPadding())
         }
         else -> {
-            BackHandler { run = null }
-            SeenRunScreen(owner, open, state, actions, { run = null }, modifier)
+            val back = {
+                run = null
+                if (direct) person = null
+                direct = false
+            }
+            BackHandler(onBack = back)
+            SeenRunScreen(owner, open, state, actions, feed::liked, back, modifier)
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PeopleList(actions: AppActions, pictures: PersonPictures, onOpen: (Long) -> Unit, modifier: Modifier) {
+private fun FriendsTabs(friends: Boolean, requests: Int, onChange: (Boolean) -> Unit) = SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+    SegmentedButton(!friends, { onChange(false) }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("Feed") }
+    SegmentedButton(friends, { onChange(true) }, SegmentedButtonDefaults.itemShape(1, 2)) { Text(tr("Freunde", "Friends") + if (requests > 0) " ($requests)" else "") }
+}
+
+@Composable
+private fun PeopleList(actions: AppActions, pictures: PersonPictures, header: @Composable () -> Unit, onOpen: (Long) -> Unit, modifier: Modifier) {
     var people by remember { mutableStateOf<People?>(null) }
     var text by rememberSaveable { mutableStateOf("") }
     var hits by remember { mutableStateOf<List<Person>?>(null) }
@@ -121,6 +141,7 @@ private fun PeopleList(actions: AppActions, pictures: PersonPictures, onOpen: (L
     val following = @Composable { it: Person -> FollowButton(it, !busy) { change -> change(it, change) } }
 
     LazyColumn(modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { header() }
         item { Text(tr("Freunde", "Friends"), Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.headlineSmall) }
         if (error.isNotEmpty()) item {
             Panel {
@@ -182,14 +203,14 @@ private fun PersonRows(people: List<Person>, empty: String, pictures: PersonPict
 }
 
 /** Profilbilder, solange der Bereich offen ist. Sie bleiben nicht auf dem Handy liegen. */
-private class PersonPictures(private val actions: AppActions) {
+internal class PersonPictures(private val actions: AppActions) {
     private val loaded = mutableMapOf<Pair<Long, Long>, ImageBitmap>()
     suspend fun load(person: Person): ImageBitmap? = (person.id to person.picture).let { key -> loaded[key] ?: actions.personPicture(person.id)?.also { loaded[key] = it } }
 }
 
 /** Der Server nennt ein Bild nur, wenn ich es sehen darf. */
 @Composable
-private fun PersonAvatar(person: Person, pictures: PersonPictures) = key(person.id) {
+internal fun PersonAvatar(person: Person, pictures: PersonPictures) = key(person.id) {
     Avatar(person.name, person.picture, tr("Profilbild von ${person.name}", "Profile picture of ${person.name}"), 48.dp) { pictures.load(person) }
 }
 
@@ -200,7 +221,7 @@ private fun FollowButton(person: Person, enabled: Boolean, onChange: (FollowChan
     else Button({ onChange(FollowChange.FOLLOW) }, enabled = enabled) { Text(if (person.open) tr("Folgen", "Follow") else tr("Folgen anfragen", "Request to follow")) }
 
 @Composable
-private fun PersonScreen(id: Long, settings: SettingsState, actions: AppActions, pictures: PersonPictures, onBack: () -> Unit, onRun: (Long) -> Unit, modifier: Modifier) {
+private fun PersonScreen(id: Long, settings: SettingsState, actions: AppActions, pictures: PersonPictures, onLiked: (Long, Long, Likes) -> Unit, onBack: () -> Unit, onRun: (Long) -> Unit, modifier: Modifier) {
     var found by remember { mutableStateOf<PersonRuns?>(null) }
     var error by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(true) }
@@ -263,12 +284,14 @@ private fun PersonScreen(id: Long, settings: SettingsState, actions: AppActions,
                 )
             }
         }
-        items(runs.orEmpty(), key = { it.id }) { RunCard(it.name, listOfNotNull(formatDate(it.id), likeCount(it.likes)).joinToString(" · "), it.distanceM, it.durationMs, it.paceSeconds, remember(it.route) { RouteLine.decode(it.route) }, map) { onRun(it.id) } }
+        items(runs.orEmpty(), key = { it.id }) { row ->
+            SeenRunCard(row, map, { on -> actions.like(id, row.id, on).also { answer -> answer.value?.let { onLiked(id, row.id, it) } } }) { onRun(row.id) }
+        }
     }
 }
 
 @Composable
-private fun SeenRunScreen(person: Long, id: Long, state: AppState, actions: AppActions, onBack: () -> Unit, modifier: Modifier) {
+private fun SeenRunScreen(person: Long, id: Long, state: AppState, actions: AppActions, onLiked: (Long, Long, Likes) -> Unit, onBack: () -> Unit, modifier: Modifier) {
     var seen by remember { mutableStateOf<SeenRun?>(null) }
     var error by remember { mutableStateOf("") }
     var round by remember { mutableIntStateOf(0) }
@@ -305,6 +328,6 @@ private fun SeenRunScreen(person: Long, id: Long, state: AppState, actions: AppA
         }
     }
     RunDetails(found.run, shown, theirs, {}, actions::mapTile, {}, {}, onBack, {}, {}, {}, {}, modifier, readOnly = true) {
-        found.likes?.let { likes -> LikeButton(likes) { on -> actions.like(person, id, on) } }
+        found.likes?.let { likes -> LikeButton(likes) { on -> actions.like(person, id, on).also { answer -> answer.value?.let { onLiked(person, id, it) } } } }
     }
 }
