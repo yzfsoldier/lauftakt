@@ -6,13 +6,13 @@
 
 Lauftakt hilft, beim Laufen das Zieltempo zu halten. Die Uhr sendet Tempo, Schrittfrequenz und Puls live ans Handy, und das Handy
 spielt den passenden Takt über die Musik. Danach landet der Lauf im Verlauf, mit Karte, Diagrammen und Statistik. Wer möchte, gleicht
-alles mit einem selbst betriebenen Server ab und sieht es auch im Browser.
+alles mit einem selbst betriebenen Server ab, sieht es auch im Browser und teilt Läufe mit Freunden.
 
 <p align="center">
   <img src="docs/images/app-run.png" width="24%" alt="App während eines Laufs: Tempo 5:18, 12 Sekunden pro Kilometer zu schnell">
-  <img src="docs/images/app-history.png" width="24%" alt="Verlauf in der App mit Suche und Filtern">
-  <img src="docs/images/app-details.png" width="24%" alt="Seite eines Laufs in der App mit Karte und neuen Rekorden">
+  <img src="docs/images/app-details.png" width="24%" alt="Seite eines Laufs in der App mit Karte, Likes und neuen Rekorden">
   <img src="docs/images/app-statistics.png" width="24%" alt="Statistik in der App mit Wochenserie und Kalender">
+  <img src="docs/images/app-feed.png" width="24%" alt="Feed in der App mit dem Lauf einer Freundin und einem eigenen">
 </p>
 
 ## Was Lauftakt kann
@@ -23,6 +23,7 @@ alles mit einem selbst betriebenen Server ab und sieht es auch im Browser.
 - Pause, sobald man stehen bleibt oder die Uhr anhält
 
 **Danach**
+- Verlauf mit Suche, Filtern und einer kleinen Karte zu jedem Lauf
 - Karte mit Strecke in Tempofarben, Diagramme, Kilometerzeiten, Höhenprofil und Wetter
 - Statistik mit Wochenserie, Kalender, Kilometern pro Woche und Rekorden, die Serie auch als Widget
 - Bewertung, Notizen, Bilder, eigene Namen und Kilometerstand der Schuhe
@@ -33,16 +34,23 @@ alles mit einem selbst betriebenen Server ab und sieht es auch im Browser.
 - Weboberfläche für Verlauf, Laufseite und Statistik
 - Abgleich mit der App in beide Richtungen, Gelöschtes bleibt 30 Tage im Papierkorb
 - Läufe per Link teilen, 48 Stunden lang und ohne Konto zu öffnen
-- Anderen folgen und ihre freigegebenen Läufe ansehen; wer die eigenen sieht, legt jeder selbst fest
 - Mehrere Nutzer, Verwaltung und Anmeldung über OpenID Connect, etwa mit Authentik oder Keycloak
+
+**Mit Freunden**, ebenfalls über den eigenen Server
+- Anderen folgen, auf Wunsch nur nach Bestätigung, mit Hinweis per App oder E-Mail
+- Feed mit den eigenen Läufen und denen der Freunde
+- Läufe anderer mit „Gefällt mir“ markieren
+- Profil mit Bild und Bio; wer Läufe, Bild und Bio sieht, legt jeder selbst fest
 
 App und Weboberfläche gibt es auf Deutsch und Englisch.
 
-![Seite eines Laufs im Web mit Karte, neuen Rekorden und Kennzahlen](docs/images/web-run.png)
+![Feed im Web mit Läufen von Freunden und eigenen, jeweils mit Karte](docs/images/web-feed.png)
+
+![Seite eines Laufs im Web mit Karte, Likes, neuen Rekorden und Kennzahlen](docs/images/web-run.png)
 
 ![Statistik im Web mit Wochenserie, Kalender und Kilometern pro Woche](docs/images/web-statistics.png)
 
-<sub>Die Läufe auf den Bildern sind erfunden. Karten: © OpenStreetMap-Mitwirkende.</sub>
+<sub>Läufe und Personen auf den Bildern sind erfunden. Karten: © OpenStreetMap-Mitwirkende.</sub>
 
 ## So hängt es zusammen
 
@@ -55,7 +63,7 @@ flowchart LR
 ```
 
 Die App braucht weder Server noch Internet, um Läufe aufzuzeichnen und den Takt zu spielen. Nur KI-Berichte, die Karte von CARTO und
-die automatischen Updates kommen über den Server.
+die automatischen Updates kommen über den Server, ebenso alles rund um Freunde.
 
 ## Loslegen
 
@@ -71,7 +79,7 @@ nicht erprobt.
 
 | Seite | Inhalt |
 |---|---|
-| [App benutzen](docs/app.md) | Takt, Verlauf, Verbindung zur Uhr, Datensicherung, was ins Internet geht |
+| [App benutzen](docs/app.md) | Takt, Verlauf, Freunde, Verbindung zur Uhr, Datensicherung, was ins Internet geht |
 | [Server betreiben](docs/server.md) | Einrichten, alle Variablen, Anmeldedienst, Sichern und Wiederherstellen |
 | [Entwickeln](docs/development.md) | Bauen, testen, veröffentlichen, Aufbau des Codes |
 | [Entwurf des Servers](docs/server-plan.md) | Der ursprüngliche Plan mit den Gründen für die Technik |
