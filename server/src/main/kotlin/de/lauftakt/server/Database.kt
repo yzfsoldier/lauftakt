@@ -236,6 +236,21 @@ class Database(directory: Path) : Closeable {
                 "ALTER TABLE runs ADD COLUMN title TEXT NOT NULL DEFAULT ''",
                 "ALTER TABLE runs ADD COLUMN title_at INTEGER NOT NULL DEFAULT 0",
             ),
+            listOf(
+                // Datenschutz, siehe Privacy in handy/kern. Bestehende Konten beginnen mit der strengsten Einstellung.
+                "ALTER TABLE users ADD COLUMN run_audience TEXT NOT NULL DEFAULT 'me' CHECK (run_audience IN ('everyone', 'followers', 'me'))",
+                "ALTER TABLE users ADD COLUMN open_account INTEGER NOT NULL DEFAULT 0",
+                // Wer wem folgt; accepted = 0 ist eine offene Anfrage.
+                """CREATE TABLE follows (
+                    follower_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    followed_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    accepted INTEGER NOT NULL,
+                    created_at INTEGER NOT NULL,
+                    PRIMARY KEY (follower_id, followed_id),
+                    CHECK (follower_id <> followed_id)
+                ) STRICT, WITHOUT ROWID""",
+                "CREATE INDEX follows_by_followed ON follows(followed_id)",
+            ),
         )
     }
 }

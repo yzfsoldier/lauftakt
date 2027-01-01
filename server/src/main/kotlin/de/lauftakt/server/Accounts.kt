@@ -1,5 +1,7 @@
 package de.lauftakt.server
 
+import de.lauftakt.social.Audience
+import de.lauftakt.social.Privacy
 import de.lauftakt.tr
 import java.security.MessageDigest
 import java.sql.Connection
@@ -13,7 +15,7 @@ enum class Role { USER, ADMIN }
 
 /** [name] ist der Benutzername zum Anmelden, [real] der freiwillige echte Name. */
 data class User(val id: Long, val name: String, val role: Role, val timezone: String, val real: RealName = RealName(),
-    /** Wann das Profilbild zuletzt wechselte, 0 ohne Bild. */ val picture: Long = 0,
+    /** Wann das Profilbild zuletzt wechselte, 0 ohne Bild. */ val picture: Long = 0, val privacy: Privacy = Privacy(),
 ) {
     /** So wird der Nutzer angesprochen. */
     val shown: String get() = real.first.ifEmpty { name }
@@ -68,7 +70,7 @@ class Accounts(private val db: Database, private val clock: Clock = Clock.system
     /** Null bei falschen Angaben und gesperrten Konten, ohne den Grund zu verraten. */
     fun login(name: String, password: String): User? {
         val found = db.transaction {
-            query("SELECT id, name, role, timezone, password_hash, locked, first_name, last_name, picture_at FROM users WHERE name = ?", normalize(name)) {
+            query("SELECT id, name, role, timezone, password_hash, locked, first_name, last_name, picture_at, run_audience, open_account FROM users WHERE name = ?", normalize(name)) {
                 Triple(user(it), it.getString(5), it.getInt(6) != 0)
             }.singleOrNull()
         }
@@ -83,7 +85,7 @@ class Accounts(private val db: Database, private val clock: Clock = Clock.system
     /** Schlüssel für die App, erlaubt aus der Sitzung [browser]. Null, wenn diese inzwischen beendet oder das Konto gesperrt ist. */
     fun startAppSession(browser: Long, device: String): Pair<String, User>? = db.transaction {
         val (user, oidc) = query(
-            """SELECT u.id, u.name, u.role, u.timezone, s.oidc, u.first_name, u.last_name, u.picture_at FROM sessions s JOIN users u ON u.id = s.user_id
+            """SELECT u.id, u.name, u.role, u.timezone, s.oidc, u.first_name, u.last_name, u.picture_at, u.run_audience, u.open_account FROM sessions s JOIN users u ON u.id = s.user_id
                WHERE s.id = ? AND s.app = 0 AND s.expires_at > ? AND u.locked = 0""", browser, clock.millis(),
         ) { user(it) to (it.getInt(5) != 0) }.singleOrNull() ?: return@transaction null
         insertSession(user, device, oidc, app = true) to user
@@ -109,7 +111,7 @@ class Accounts(private val db: Database, private val clock: Clock = Clock.system
         val now = clock.millis()
         return db.transaction {
             val (session, lastSeen) = query(
-                """SELECT u.id, u.name, u.role, u.timezone, s.id, s.last_seen, s.oidc, u.first_name, u.last_name, u.picture_at FROM sessions s JOIN users u ON u.id = s.user_id
+                """SELECT u.id, u.name, u.role, u.timezone, s.id, s.last_seen, s.oidc, u.first_name, u.last_name, u.picture_at, u.run_audience, u.open_account FROM sessions s JOIN users u ON u.id = s.user_id
                    WHERE s.token_hash = ? AND s.app = ? AND s.expires_at > ? AND u.locked = 0""", digest(token), if (app) 1 else 0, now,
             ) { Session(it.getLong(5), user(it), false, it.getInt(7) != 0) to it.getLong(6) }.singleOrNull() ?: return@transaction null
             if (now - lastSeen < TOUCH_EVERY.toMillis()) return@transaction session
@@ -175,6 +177,15 @@ class Accounts(private val db: Database, private val clock: Clock = Clock.system
         return user.copy(timezone = timezone)
     }
 
+    /** Was fehlt, bleibt wie es ist: App und Browser schicken nur, was der Nutzer gerade geändert hat. */
+    fun changePrivacy(user: User, runs: Audience?, open: Boolean?): User = db.transaction {
+        if (runs != null) update("UPDATE users SET run_audience = ? WHERE id = ?", runs.key, user.id)
+        if (open != null) update("UPDATE users SET open_account = ? WHERE id = ?", if (open) 1 else 0, user.id)
+        // Einem offenen Konto darf jeder folgen, also auch, wer schon gefragt hat.
+        if (open == true) update("UPDATE follows SET accepted = 1 WHERE followed_id = ?", user.id)
+        query("SELECT id, name, role, timezone, first_name, last_name, picture_at, run_audience, open_account FROM users WHERE id = ?", user.id) { user(it) }.single()
+    }
+
     fun rename(user: User, real: RealName): User {
         db.transaction { update("UPDATE users SET first_name = ?, last_name = ? WHERE id = ?", real.first, real.last, user.id) }
         return user.copy(real = real)
@@ -211,9 +222,10 @@ class Accounts(private val db: Database, private val clock: Clock = Clock.system
             }
         }
 
-        /** Erwartet id, name, role und timezone als erste Spalten, dazu irgendwo first_name, last_name und picture_at. */
+        /** Erwartet id, name, role und timezone als erste Spalten, dazu irgendwo first_name, last_name, picture_at, run_audience und open_account. */
         fun user(row: java.sql.ResultSet) =
-            User(row.getLong(1), row.getString(2), Role.valueOf(row.getString(3).uppercase()), row.getString(4), RealName(row.getString("first_name"), row.getString("last_name")), row.getLong("picture_at"))
+            User(row.getLong(1), row.getString(2), Role.valueOf(row.getString(3).uppercase()), row.getString(4), RealName(row.getString("first_name"), row.getString("last_name")), row.getLong("picture_at"),
+                Privacy(Audience.of(row.getString("run_audience")) ?: Audience.ME, row.getInt("open_account") != 0))
 
         fun digest(token: String): String =
             HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(token.toByteArray()))

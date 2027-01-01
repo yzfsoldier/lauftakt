@@ -53,13 +53,20 @@ object PhotoStore {
         null
     }
 
+    /** Wie unten, aus dem Speicher. */
+    fun bitmap(jpeg: ByteArray, side: Int): Bitmap? = shrunk(side) { BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, it) }
+
+    private fun shrunk(side: Int, decode: (BitmapFactory.Options) -> Bitmap?): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        decode(bounds)
+        var sample = 1
+        while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= side) sample *= 2
+        return decode(BitmapFactory.Options().apply { inSampleSize = sample })
+    }
+
     /** Auf ungefähr [side] Pixel verkleinert, das spart bei Vorschaubildern viel Speicher. */
     fun bitmap(directory: File, photo: Photo, side: Int): Bitmap? {
         val path = folder(directory).file(photo).path
-        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(path, options)
-        var sample = 1
-        while (max(options.outWidth, options.outHeight) / (sample * 2) >= side) sample *= 2
-        return BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample })
+        return shrunk(side) { BitmapFactory.decodeFile(path, it) }
     }
 }

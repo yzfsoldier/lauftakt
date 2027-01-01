@@ -2,6 +2,8 @@ package de.lauftakt.sync
 
 import de.lauftakt.photo.Photo
 import de.lauftakt.Lang
+import de.lauftakt.social.Audience
+import de.lauftakt.social.Privacy
 import de.lauftakt.tr
 import org.json.JSONArray
 import org.json.JSONException
@@ -46,6 +48,7 @@ class RemoteState(
     /** null bei Servern vor 0.13, die der App kein Profil zeigen. */ val profile: RemoteProfile? = null,
     /** Bilder zu den Läufen; null bei Servern vor 0.20, die keine annehmen. */ val photos: Set<Photo>? = null, /** Dort gelöschte. */ val deletedPhotos: Set<Photo> = emptySet(),
     /** Beschreibungen nach Dateinamen des Bilds; null bei Servern vor 0.21. */ val captions: Map<String, SharedSetting>? = null,
+    /** Offene Anfragen zum Folgen; null bei Servern vor 0.25. */ val requests: Int? = null,
 )
 
 /** Freigabe eines Laufs. Ohne [url] ist er nicht geteilt. */
@@ -58,6 +61,7 @@ data class SharedLink(
 data class RemoteProfile(
     val name: String, val firstName: String = "", val lastName: String = "", /** Wechselt mit jedem neuen Bild, 0 ohne. */ val picture: Long = 0,
     /** Zeitzone für das Web, das Handy hat seine eigene. Leer bei Servern vor 0.14, dort ist sie hier nicht einstellbar. */ val timezone: String = "",
+    /** null bei Servern vor 0.25. */ val privacy: Privacy? = null,
 )
 
 /** Ein Lauf im Papierkorb; ab [until] ist er endgültig weg. */
@@ -104,7 +108,7 @@ open class ServerClient(private val address: String, private val token: String? 
                 answer.optJSONObject("places")?.let { o -> o.keys().asSequence().associateWith(o::getString) }.orEmpty(),
                 answer.settings("settings"),
                 answer.optBoolean("reports"), answer.text("updateKey"), answer.optBoolean("sharing"), answer.settings("shoes"), answer.optBoolean("trash"), answer.text("firstName").orEmpty(), answer.optJSONObject("profile")?.let(::profile),
-                answer.photos("photos"), answer.photos("deletedPhotos").orEmpty(), answer.settings("captions"))
+                answer.photos("photos"), answer.photos("deletedPhotos").orEmpty(), answer.settings("captions"), if (answer.has("requests")) answer.getInt("requests") else null)
         } catch (e: JSONException) {
             throw unsuitable(WRONG_ADDRESS)
         }
@@ -151,6 +155,10 @@ open class ServerClient(private val address: String, private val token: String? 
     open fun changeTimezone(timezone: String): RemoteProfile =
         profile(parse(call("POST", "/api/sync/profile/timezone", JSONObject().put("timezone", timezone).toString().toByteArray())))
 
+    /** Ändert nur, was nicht null ist. */
+    open fun changePrivacy(runs: Audience?, open: Boolean?): RemoteProfile =
+        profile(parse(call("POST", "/api/sync/profile/privacy", JSONObject().putOpt("runs", runs?.key).putOpt("open", open).toString().toByteArray())))
+
     /** JPEG. */
     open fun picture(): ByteArray = call("GET", "/api/sync/profile/picture").bytes
 
@@ -158,7 +166,46 @@ open class ServerClient(private val address: String, private val token: String? 
 
     open fun removePicture(): RemoteProfile = profile(parse(call("DELETE", "/api/sync/profile/picture")))
 
-    private fun profile(o: JSONObject) = RemoteProfile(o.optString("name"), o.optString("firstName"), o.optString("lastName"), o.optLong("picture"), o.optString("timezone"))
+    private fun profile(o: JSONObject) = RemoteProfile(o.optString("name"), o.optString("firstName"), o.optString("lastName"), o.optLong("picture"), o.optString("timezone"),
+        o.optJSONObject("privacy")?.let { p -> Audience.of(p.optString("runs"))?.let { Privacy(it, p.optBoolean("open")) } })
+
+    open fun people(): People = read("/api/sync/people") { o ->
+        fun list(name: String) = o.getJSONArray(name).let { a -> (0 until a.length()).map { person(a.getJSONObject(it)) } }
+        People(list("requests"), list("following"), list("followers"))
+    }
+
+    open fun findPeople(text: String): List<Person> = try {
+        val rows = JSONArray(call("GET", "/api/sync/people/search?text=${java.net.URLEncoder.encode(text, "UTF-8")}").body)
+        (0 until rows.length()).map { person(rows.getJSONObject(it)) }
+    } catch (e: JSONException) {
+        throw unsuitable(WRONG_ADDRESS)
+    }
+
+    open fun person(id: Long): PersonRuns = read("/api/sync/people/$id") { o ->
+        val rows = o.optJSONArray("runs")
+        PersonRuns(person(o.getJSONObject("person")), rows?.let { (0 until it.length()).map(it::getJSONObject) }?.map { SeenRow(it.getLong("id"), it.getString("name"), it.getInt("distanceM"), it.getLong("durationMs"), it.getInt("pace")) })
+    }
+
+    open fun changeFollow(id: Long, change: FollowChange) {
+        call(change.method, "/api/sync/people/$id/${change.path}", if (change.method == "POST") ByteArray(0) else null)
+    }
+
+    open fun seenRun(person: Long, run: Long): SeenRecording = read("/api/sync/people/$person/runs/$run") { o ->
+        val photos = o.getJSONArray("photos")
+        SeenRecording(o.getString("name"), o.text("weather"), (0 until photos.length()).map { i -> photos.getJSONObject(i).let { it.getString("id") to it.getString("caption") } }, o.getString("csv"))
+    }
+
+    /** JPEG. */
+    open fun seenPhoto(person: Long, photo: Photo): ByteArray = call("GET", "/api/sync/people/$person/runs/${photo.run}/photos/${photo.id}").bytes
+
+    private fun <T> read(path: String, build: (JSONObject) -> T): T {
+        val answer = parse(call("GET", path))
+        return try { build(answer) } catch (e: JSONException) { throw unsuitable(WRONG_ADDRESS) }
+    }
+
+    private fun person(o: JSONObject) = Person(
+        o.getLong("id"), o.getString("name"), o.getString("username"), o.optBoolean("open"), o.optBoolean("following"), o.optBoolean("requested"), o.optBoolean("followsMe"), o.optBoolean("asksMe"), o.optBoolean("visible"),
+    )
 
     /** Zuletzt Gelöschtes zuerst. */
     open fun trash(): List<TrashedRun> = try {

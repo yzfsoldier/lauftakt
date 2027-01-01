@@ -1,5 +1,7 @@
 package de.lauftakt.server
 
+import de.lauftakt.social.Audience
+import de.lauftakt.social.Privacy
 import de.lauftakt.tr
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
@@ -27,9 +29,15 @@ import kotlin.math.min
 internal val PICTURE_PATHS = listOf("/api/me/picture", "/api/sync/profile/picture")
 
 /** Profil für die App; [picture] wie in [User]. */
-@Serializable data class ProfileAnswer(val name: String, val firstName: String, val lastName: String, val picture: Long, /** Für die Anzeige im Web (ab 0.14). */ val timezone: String)
+@Serializable data class ProfileAnswer(val name: String, val firstName: String, val lastName: String, val picture: Long, /** Für die Anzeige im Web (ab 0.14). */ val timezone: String, /** Ab 0.25. */ val privacy: PrivacyAnswer)
 
-internal fun User.profile() = ProfileAnswer(name, real.first, real.last, picture, timezone)
+/** [runs] ist ein Schlüssel aus [Audience]. */
+@Serializable data class PrivacyAnswer(val runs: String, val open: Boolean)
+@Serializable data class PrivacyRequest(val runs: String? = null, val open: Boolean? = null)
+
+internal fun Privacy.answer() = PrivacyAnswer(runs.key, open)
+
+internal fun User.profile() = ProfileAnswer(name, real.first, real.last, picture, timezone, privacy.answer())
 
 /** Profilbilder. Sie liegen in der Datenbank und sind damit in jeder Kopie enthalten. */
 class Pictures(private val db: Database, private val clock: Clock = Clock.systemUTC()) {
@@ -104,6 +112,11 @@ internal inline fun <reified T : Any> Route.profile(path: String, accounts: Acco
     post("$path/timezone") {
         val request = call.receive<TimezoneRequest>()
         call.respond(answer(withContext(Dispatchers.IO) { accounts.changeTimezone(call.session.user, request.timezone) }))
+    }
+    post("$path/privacy") {
+        val request = call.receive<PrivacyRequest>()
+        val runs = request.runs?.let { Audience.of(it) ?: throw InvalidInput(tr("Diese Einstellung gibt es nicht.", "There is no such setting.")) }
+        call.respond(answer(withContext(Dispatchers.IO) { accounts.changePrivacy(call.session.user, runs, request.open) }))
     }
     get("$path/picture") {
         val image = withContext(Dispatchers.IO) { pictures.find(call.session.user.id) } ?: throw ApiError(HttpStatusCode.NotFound, tr("Es gibt kein Profilbild.", "There is no profile picture."))

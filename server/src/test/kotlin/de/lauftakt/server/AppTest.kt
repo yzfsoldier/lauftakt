@@ -4,6 +4,9 @@ import de.lauftakt.FitSamples
 import de.lauftakt.RunSamples
 import de.lauftakt.rating.Feeling
 import de.lauftakt.rating.RunRating
+import de.lauftakt.social.Audience
+import de.lauftakt.social.Privacy
+import de.lauftakt.sync.FollowChange
 import de.lauftakt.sync.RemoteRun
 import de.lauftakt.sync.ServerClient
 import de.lauftakt.sync.ServerException
@@ -98,6 +101,35 @@ class AppTest {
         val box = de.lauftakt.shoes.ShoeBox().save(de.lauftakt.shoes.Shoe("s", "Pegasus", "43", 5000), true, 1000)
         client.sendShoes(box.entries)
         assertEquals(box.entries, client.state().shoes)
+    }
+
+    @Test fun appFollowsPeopleAndOpensTheirRuns() {
+        val bert = accounts.createUser("bert", "nur zum testen", "Europe/Berlin", Role.USER)
+        val (client, _) = connect()
+        val (theirs, _) = connect(bert)
+        val csv = de.lauftakt.RunSamples.file(900, 1_000_000)
+        client.upload(csv.toByteArray())
+        client.nameRun(1_000_000, de.lauftakt.sync.SharedSetting("Runde & mehr", 1000))
+        client.changePrivacy(Audience.FOLLOWERS, null)
+        assertEquals(0, client.state().requests)
+        val found = theirs.findPeople("ann").single()
+        assertEquals(de.lauftakt.sync.Person(anna.id, "anna", "anna"), found)
+        assertEquals(emptyList<Any>(), theirs.findPeople("ä&b=c"))
+        theirs.changeFollow(anna.id, FollowChange.FOLLOW)
+        assertTrue(theirs.people().following.single().requested)
+        assertNull(theirs.person(anna.id).runs)
+        assertEquals(ServerException.Problem.REJECTED, problem { theirs.seenRun(anna.id, 1_000_000) })
+        assertEquals(1, client.state().requests)
+        client.changeFollow(bert.id, FollowChange.ACCEPT)
+        assertEquals("bert", client.people().followers.single().username)
+        val row = theirs.person(anna.id).runs!!.single()
+        assertEquals("Runde & mehr" to 900, row.name to row.distanceM)
+        val seen = theirs.seenRun(anna.id, row.id)
+        assertEquals("Runde & mehr", seen.name)
+        assertEquals(de.lauftakt.history.RunParser.parse(csv.lineSequence()), de.lauftakt.history.RunParser.parse(seen.csv.lineSequence()))
+        assertEquals("die eigenen bleiben leer", 0, theirs.state().runs.size)
+        client.changeFollow(bert.id, FollowChange.REMOVE)
+        assertNull(theirs.person(anna.id).runs)
     }
 
     @Test fun appNamesRuns() {
@@ -301,7 +333,10 @@ class AppTest {
     @Test fun profileIsTheSameInAppAndBrowser() {
         val (client, _) = connect()
         val session = accounts.startSession(anna, "Firefox")
-        assertEquals(de.lauftakt.sync.RemoteProfile("anna", timezone = "Europe/Berlin"), client.state().profile)
+        assertEquals(de.lauftakt.sync.RemoteProfile("anna", timezone = "Europe/Berlin", privacy = Privacy()), client.state().profile)
+        assertEquals(Privacy(Audience.EVERYONE), client.changePrivacy(Audience.EVERYONE, null).privacy)
+        assertEquals(Privacy(Audience.EVERYONE, open = true), client.changePrivacy(null, true).privacy)
+        assertTrue("\"privacy\":{\"runs\":\"everyone\",\"open\":true}" in browser(session, "/api/me").body())
         assertEquals("Asia/Tokyo", client.changeTimezone("Asia/Tokyo").timezone)
         assertTrue("\"timezone\":\"Asia/Tokyo\"" in browser(session, "/api/me").body())
         assertEquals(ServerException.Problem.REJECTED, problem { client.changeTimezone("Mond/Krater") })

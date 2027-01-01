@@ -63,7 +63,7 @@ import java.time.Clock
 @Serializable data class RealNameRequest(val firstName: String, val lastName: String)
 /** [confirmation] ist das Passwort oder, wenn es keines gibt, der eigene Name. */
 @Serializable data class LeaveRequest(val confirmation: String)
-@Serializable data class UserAnswer(/** Benutzername */ val name: String, val admin: Boolean, val timezone: String, /** Leer ohne Angabe. */ val firstName: String, val lastName: String, /** Wie in [User]. */ val picture: Long)
+@Serializable data class UserAnswer(/** Benutzername */ val name: String, val admin: Boolean, val timezone: String, /** Leer ohne Angabe. */ val firstName: String, val lastName: String, /** Wie in [User]. */ val picture: Long, val privacy: PrivacyAnswer)
 @Serializable data class DeviceAnswer(val id: Long, val name: String, val createdAt: Long, val lastSeen: Long, val current: Boolean)
 
 /** Antwort mit Fehler; die Meldung ist für den Nutzer bestimmt. */
@@ -89,6 +89,7 @@ fun Application.lauftakt(
     val codes = AppCodes(clock)
     val shares = Shares(runs.db, clock)
     val pictures = Pictures(runs.db, clock)
+    val people = People(runs.db, clock)
     surroundings.start()
     monitor.subscribe(ApplicationStopped) {
         surroundings.close()
@@ -136,13 +137,15 @@ fun Application.lauftakt(
             sharedPhoto(shares, runs)
             protected("App") {
                 install(LoginRequired) { this.accounts = accounts }
-                sync(config, accounts, runs, surroundings, reports)
+                sync(config, accounts, people, runs, surroundings, reports)
                 syncServices(runs, reports)
                 syncShoes(runs)
                 syncPhotos(runs)
                 shareRun("/sync/runs/{id}", config, shares)
                 trash("/sync/trash", runs)
                 profile("/sync/profile", accounts, pictures) { it.profile() }
+                people("/sync/people", people, runs)
+                seenRecording(people, runs)
             }
             protected("Browser") {
                 install(LoginRequired) {
@@ -157,6 +160,8 @@ fun Application.lauftakt(
                 runs(runs, surroundings, clock)
                 trash("/trash", runs)
                 profile("/me", accounts, pictures) { it.answer() }
+                people("/people", people, runs)
+                seenRun(people, runs)
                 services(runs, reports, clock)
                 shoes(runs)
                 photos(runs)
@@ -289,7 +294,7 @@ private fun Route.account(accounts: Accounts, administration: Administration, ru
     }
 }
 
-internal fun User.answer() = UserAnswer(name, role == Role.ADMIN, timezone, real.first, real.last, picture)
+internal fun User.answer() = UserAnswer(name, role == Role.ADMIN, timezone, real.first, real.last, picture, privacy.answer())
 
 internal fun tooMany(): Nothing =
     throw ApiError(HttpStatusCode.TooManyRequests, tr("Zu viele Versuche. Bitte warte 15 Minuten.", "Too many attempts. Please wait 15 minutes."))

@@ -57,11 +57,36 @@ Notizen, filtern nach Jahr und Länge. Herunterziehen gleicht mit dem Server ab.
 
 ## Profil und Schuhe
 
-Das Profil steht oben in den „Einstellungen“: Name, Bild, Ziel, Schrittfrequenz, Zeitzone und Schuhe. Name, Bild und Zeitzone liegen auf dem
-Server.
+Das Profil steht oben in den „Einstellungen“: Name, Bild, Privatsphäre, Ziel, Schrittfrequenz, Zeitzone und Schuhe. Name, Bild,
+Privatsphäre und Zeitzone liegen auf dem Server.
 
 Der aktive Schuh zählt jeden Lauf, der nach dem Aktivieren beginnt. Kilometer von früher trägt man beim Anlegen ein. Auf der Seite eines
 Laufs lässt sich ein anderer Schuh wählen.
+
+## Privatsphäre
+
+Im Profil stellt man ein, wer die eigenen Läufe sehen darf und wer einem folgen kann, in der App und im Web.
+
+| Einstellung | Auswahl |
+|---|---|
+| Wer kann meine Läufe sehen? | **Alle:** jeder mit einem Konto auf diesem Server. **Follower:** nur wer einem folgt. **Nur ich:** niemand sonst. |
+| Wer darf mir folgen? | **Offenes Konto:** jeder sofort. **Privates Konto:** nur nach Zustimmung. |
+
+Jedes Konto beginnt mit „Nur ich“ und „Privates Konto“. Geteilte Links funktionieren unabhängig davon.
+
+Wer deine Läufe sehen darf, sieht Strecke samt Start und Ziel, Messwerte, Wetter, Name und Bilder des Laufs. Bewertung, Notizen,
+KI-Bericht, Schuh und Rekorde siehst nur du. Vorname und Benutzername kann jeder mit einem Konto auf dem Server finden, den Nachnamen,
+das Profilbild und die E-Mail-Adresse nicht.
+
+## Freunde
+
+Der Bereich „Freunde“ erscheint in der App, sobald sie mit dem Server abgeglichen hat; im Web steht er in der Navigation.
+
+- **Finden:** nach Vorname oder Benutzername suchen, ab zwei Buchstaben.
+- **Folgen:** offenen Konten sofort, bei privaten geht eine Anfrage hinaus. Sie lässt sich zurückziehen.
+- **Anfragen:** Eine Zahl am Bereich zeigt, wie viele offen sind. Annehmen oder ablehnen. Die App erfährt beim Abgleich davon.
+- **Follower:** lassen sich jederzeit entfernen. Wer das Konto von „Privat“ auf „Offen“ stellt, nimmt damit alle offenen Anfragen an.
+- **Läufe ansehen:** Auf einen Namen tippen. Fremde Läufe bleiben auf dem Server und zählen nicht in die eigene Statistik.
 
 ## Mit dem eigenen Server verbinden
 

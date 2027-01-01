@@ -33,6 +33,7 @@ alles mit einem selbst betriebenen Server ab und sieht es auch im Browser.
 - Weboberfläche für Verlauf, Laufseite und Statistik
 - Abgleich mit der App in beide Richtungen, Gelöschtes bleibt 30 Tage im Papierkorb
 - Läufe per Link teilen, 48 Stunden lang und ohne Konto zu öffnen
+- Anderen folgen und ihre freigegebenen Läufe ansehen; wer die eigenen sieht, legt jeder selbst fest
 - Mehrere Nutzer, Verwaltung und Anmeldung über OpenID Connect, etwa mit Authentik oder Keycloak
 
 App und Weboberfläche gibt es auf Deutsch und Englisch.

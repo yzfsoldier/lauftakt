@@ -16,6 +16,11 @@ import de.lauftakt.place.PlaceStore
 import de.lauftakt.report.ReportException
 import de.lauftakt.report.ReportRunner
 import de.lauftakt.report.RunReport
+import de.lauftakt.social.Audience
+import de.lauftakt.social.Privacy
+import de.lauftakt.sync.FollowChange
+import de.lauftakt.sync.People
+import de.lauftakt.sync.Person
 import de.lauftakt.sync.RemoteProfile
 import de.lauftakt.sync.RemoteReport
 import de.lauftakt.sync.RemoteRun
@@ -75,6 +80,7 @@ class ServerSyncTest {
     private var theirCaptions: MutableMap<String, SharedSetting>? = mutableMapOf()
     private val theirDeletedPhotos = mutableSetOf<Photo>()
     private var reports = false
+    private var theirRequests: Int? = null
     private var updateKey: String? = null
     private val theirReports = mutableMapOf<Long, String>()
     /** Was der Server auf Nachfrage zu einem laufenden Bericht antwortet. */
@@ -86,7 +92,9 @@ class ServerSyncTest {
         private fun ask() { failure?.let { throw ServerException("Störung", it) } }
         override fun check() = ask()
         override fun login(code: String, verifier: String) = "geheim-$code" to user
-        override fun state(): RemoteState { ask(); assertEquals("geheim-c1", token); return RemoteState(user, remote.toMap(), deleted?.toSet(), mapKey, places, theirSettings?.toMap(), reports, updateKey, sharing = true, shoes = theirShoes?.toMap(), trash = true, firstName = firstName, profile = theirProfile, photos = theirPhotos?.keys?.toSet(), deletedPhotos = theirDeletedPhotos.toSet(), captions = theirCaptions?.toMap()) }
+        override fun state(): RemoteState { ask(); assertEquals("geheim-c1", token); return RemoteState(user, remote.toMap(), deleted?.toSet(), mapKey, places, theirSettings?.toMap(), reports, updateKey, sharing = true, shoes = theirShoes?.toMap(), trash = true, firstName = firstName, profile = theirProfile, photos = theirPhotos?.keys?.toSet(), deletedPhotos = theirDeletedPhotos.toSet(), captions = theirCaptions?.toMap(), requests = theirRequests) }
+        override fun people(): People { ask(); return People(requests = List(theirRequests!!) { Person(it + 2L, "P$it", "p$it") }) }
+        override fun changeFollow(id: Long, change: FollowChange) { ask(); log += "$change $id"; theirRequests = theirRequests!! - 1 }
         override fun sendCaptions(captions: Map<String, SharedSetting>) { log += "beschreibungen ${captions.size}"; theirCaptions!! += captions }
         override fun photo(photo: Photo): ByteArray { log += "bild holen ${photo.id}"; return theirPhotos!![photo]!! }
         override fun sendPhoto(photo: Photo, jpeg: ByteArray) {
@@ -119,6 +127,11 @@ class ServerSyncTest {
         override fun share(id: Long, hideEnds: Boolean): SharedLink { ask(); assertTrue("vorher hochgeladen", id in remote); log += "teilen $id"; return SharedLink("$id", hideEnds) }
         override fun unshare(id: Long) { ask(); log += "beenden $id" }
         override fun rename(firstName: String, lastName: String): RemoteProfile { ask(); return theirProfile!!.copy(firstName = firstName.trim(), lastName = lastName).also { theirProfile = it } }
+        override fun changePrivacy(runs: Audience?, open: Boolean?): RemoteProfile {
+            ask()
+            val old = theirProfile!!.privacy!!
+            return theirProfile!!.copy(privacy = Privacy(runs ?: old.runs, open ?: old.open)).also { theirProfile = it }
+        }
         override fun changeTimezone(timezone: String): RemoteProfile { ask(); return theirProfile!!.copy(timezone = timezone).also { theirProfile = it } }
         override fun picture(): ByteArray { ask(); log += "bild"; return theirPicture }
         override fun savePicture(image: ByteArray): RemoteProfile { ask(); theirPicture = image; return theirProfile!!.copy(picture = theirProfile!!.picture + 1).also { theirProfile = it } }
@@ -584,6 +597,24 @@ class ServerSyncTest {
         }
     }
 
+    @Test fun peopleAppearOnceTheServerKnowsThem() {
+        connect()
+        sync()
+        assertNull("ältere Server", state.requests)
+        theirRequests = 2
+        sync()
+        assertEquals(2, state.requests)
+        assertEquals("", runBlocking { ServerSync.changeFollow(context, 2, FollowChange.ACCEPT) })
+        assertEquals(1, runBlocking { ServerSync.people(context) }.value!!.requests.size)
+        assertEquals("gleich, ohne auf den nächsten Abgleich zu warten", 1, state.requests)
+        failure = ServerException.Problem.UNREACHABLE
+        assertEquals("Störung", runBlocking { ServerSync.people(context) }.error)
+        assertEquals("Störung", runBlocking { ServerSync.changeFollow(context, 2, FollowChange.ACCEPT) })
+        failure = ServerException.Problem.LOGGED_OUT
+        runBlocking { ServerSync.people(context) }
+        assertNull(state.requests)
+    }
+
     @Test fun profileIsEditedOnTheServer() {
         connect()
         sync()
@@ -596,6 +627,13 @@ class ServerSyncTest {
         assertEquals("Änni" to RemoteProfile("anna", "Änni"), state.user to state.profile)
         assertEquals("", runBlocking { ServerSync.changeTimezone(context, "Asia/Tokyo") })
         assertEquals("Asia/Tokyo", state.profile!!.timezone)
+        assertNull("Server vor 0.25", state.profile!!.privacy)
+        theirProfile = theirProfile!!.copy(privacy = Privacy())
+        sync()
+        assertEquals(Privacy(), state.profile!!.privacy)
+        assertEquals("", runBlocking { ServerSync.changePrivacy(context, Audience.FOLLOWERS, null) })
+        assertEquals("", runBlocking { ServerSync.changePrivacy(context, null, true) })
+        assertEquals(Privacy(Audience.FOLLOWERS, open = true), state.profile!!.privacy)
         failure = ServerException.Problem.UNREACHABLE
         assertEquals("Störung", runBlocking { ServerSync.rename(context, "X", "") })
         assertEquals("Änni", state.user)

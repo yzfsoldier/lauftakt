@@ -3,6 +3,7 @@
   import { api, type User } from './api'
   import Avatar from './Avatar.svelte'
   import { prepare } from './picture'
+  import Privacy from './Privacy.svelte'
   import RealName from './RealName.svelte'
   import { follow } from './router.svelte'
   import ShoeList from './ShoeList.svelte'
@@ -44,6 +45,7 @@
     </div>
   </section>
   <RealName {user} {load} {onchange} />
+  <Privacy {user} {load} {onchange} />
   <Training {load} />
   <ShoeList {load} />
   <Timezone {user} {load} {onchange} />

@@ -3,10 +3,10 @@
   import { onMount } from 'svelte'
   import { api, type ImportResult, type RunRow } from './api'
   import { filter, LENGTHS, resetFilter, select, year } from './filter.svelte'
-  import { dateTime, duration, km, month, pace } from './format'
+  import { km, month } from './format'
   import { follow } from './router.svelte'
+  import RunList from './RunList.svelte'
   import type { Load } from './session'
-  import WeatherIcon from './WeatherIcon.svelte'
 
   let { timezone, load }: { timezone: string; load: Load } = $props()
   /** Kürzere Aufzeichnungen sind meist Tests, wie in der App. */
@@ -116,21 +116,7 @@
   {#each months as [name, list] (name)}
     <section>
       <h2><span>{name}</span> <span class="soft">{count(list.length)} · {km(sum(list))} km</span></h2>
-      <ul>
-        {#each list as run (run.id)}
-          <li>
-            <a href="/runs/{run.id}" onclick={follow}>
-              <span class="name"><b>{run.name}</b> <span class="soft info">
-                {dateTime(run.id, timezone)}{run.symbol ? ` · ${run.symbol}` : ''}
-                {#if run.weather}<span class="weather"><WeatherIcon weather={run.weather} size={20} /> {Math.round(run.weather.temperature)} °C</span>{/if}
-              </span></span>
-              <span class="distance">{km(run.distanceM)} km</span>
-              <span class="soft time">{duration(run.durationMs)}</span>
-              <span class="soft pace">{pace(run.pace)} min/km</span>
-            </a>
-          </li>
-        {/each}
-      </ul>
+      <RunList runs={list} {timezone} href={(run) => `/runs/${run.id}`} />
     </section>
   {/each}
   {#if short}
@@ -155,23 +141,9 @@
   section { display: grid; gap: 12px; }
   section > h2 { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 0 4px; }
   h2 .soft { font-weight: 400; font-variant-numeric: tabular-nums; }
-  ul { overflow: hidden; border-radius: 20px; background: var(--panel); }
-  li + li { border-top: 1px solid var(--line); }
-  li a { display: grid; grid-template-columns: 1fr auto; gap: 2px 16px; align-items: center; padding: 14px 20px; color: inherit; text-decoration: none; font-variant-numeric: tabular-nums; }
-  li a:hover { background: var(--field); }
-  li a:focus-visible { outline-offset: -3px; }
-  .name { display: grid; grid-row: span 2; }
-  .info { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; }
-  .weather { display: inline-flex; align-items: center; gap: 5px; }
-  .distance { font-size: 22px; font-weight: 600; text-align: right; }
-  .time { display: none; }
-  .pace { text-align: right; }
   @media (min-width: 720px) {
-    li a { grid-template-columns: 1fr 7em 5em 7em; }
-    .name { grid-row: auto; }
     .filter { grid-template-columns: 1fr 9em 12em; }
     .filter:has(button) { grid-template-columns: 1fr 9em 12em auto; }
     .filter label:first-child, .filter button { grid-column: auto; }
-    .time { display: block; text-align: right; }
   }
 </style>

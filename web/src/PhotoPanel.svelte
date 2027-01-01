@@ -5,7 +5,7 @@
   import { shrink } from './picture'
   import type { Load } from './session'
 
-  let { id, photos: first, load, token }: { id: string; photos: Photo[]; load: Load; /** Geteilter Lauf, nur zum Ansehen. */ token?: string } = $props()
+  let { id, photos: first, load, base }: { id: string; photos: Photo[]; load: Load; /** Adresse eines fremden Laufs; dann nur zum Ansehen. */ base?: string } = $props()
   let photos = $state.raw(untrack(() => first))
   let input = $state<HTMLInputElement>()
   let viewer = $state<HTMLDialogElement>()
@@ -17,7 +17,7 @@
   let caption = $state('')
   let busy = $state(false)
   let viewError = $state('')
-  const address = ({ id: photo }: Photo) => `/api/${token ? `shared/${encodeURIComponent(token)}` : `runs/${id}`}/photos/${photo}`
+  const address = ({ id: photo }: Photo) => `/api/${base ?? `runs/${id}`}/photos/${photo}`
   const label = (i: number) => tr(`Bild ${i + 1} von ${photos.length}`, `Picture ${i + 1} of ${photos.length}`)
 
   async function add() {
@@ -103,7 +103,7 @@
   {/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if progress}<p class="soft" role="status">{progress}</p>{/if}
-  {#if !token}
+  {#if !base}
   <input bind:this={input} type="file" accept="image/*" multiple hidden onchange={add} />
   <button class="add" onclick={() => input?.click()} disabled={!!progress}>{tr('Bilder hinzufügen', 'Add pictures')}</button>
   {/if}
@@ -132,7 +132,7 @@
           <span>{shown + 1} / {photos.length}</span>
           <button onclick={() => turn(1)} aria-label={tr('Nächstes Bild', 'Next picture')}>→</button>
         {/if}
-        {#if !token}
+        {#if !base}
           <button onclick={describe}>{tr('Beschreiben', 'Describe')}</button>
           <button onclick={() => (asking = true)}>{tr('Löschen', 'Delete')}</button>
         {/if}

@@ -38,6 +38,8 @@ import de.lauftakt.rating.RatingStore
 import de.lauftakt.rating.RunRating
 import de.lauftakt.report.ReportRunner
 import de.lauftakt.report.ReportService
+import de.lauftakt.social.Audience
+import de.lauftakt.sync.FollowChange
 import de.lauftakt.ui.AppActions
 import de.lauftakt.ui.AppState
 import de.lauftakt.ui.LauftaktApp
@@ -299,9 +301,16 @@ class MainActivity : ComponentActivity(), AppActions {
     override suspend fun unshareRun(id: Long) = ServerSync.unshare(this, id)
     override suspend fun saveName(firstName: String, lastName: String) = ServerSync.rename(this, firstName, lastName)
     override suspend fun saveTimezone(timezone: String) = ServerSync.changeTimezone(this, timezone)
+    override suspend fun savePrivacy(runs: Audience?, open: Boolean?) = ServerSync.changePrivacy(this, runs, open)
     override suspend fun savePicture(picture: Uri) = ServerSync.savePicture(this, picture)
     override suspend fun removePicture() = ServerSync.removePicture(this)
     override suspend fun profilePicture(version: Long): ImageBitmap? = ServerSync.picture(this, version)?.asImageBitmap()
+    override suspend fun people() = ServerSync.people(this)
+    override suspend fun findPeople(text: String) = ServerSync.findPeople(this, text)
+    override suspend fun person(id: Long) = ServerSync.person(this, id)
+    override suspend fun changeFollow(id: Long, change: FollowChange) = ServerSync.changeFollow(this, id, change)
+    override suspend fun seenRun(person: Long, run: Long) = ServerSync.seenRun(this, person, run)
+    override suspend fun seenPhoto(person: Long, photo: Photo, side: Int): ImageBitmap? = ServerSync.seenPhoto(this, person, photo, side)?.asImageBitmap()
     override suspend fun trash() = ServerSync.trash(this)
     override suspend fun restoreRun(id: Long) = ServerSync.restore(this, id)
     override suspend fun purgeRun(id: Long) = ServerSync.purge(this, id)

@@ -211,7 +211,12 @@ private fun RunList(
 }
 
 @Composable
-private fun RunRow(run: RunRecord, name: String, weather: Weather?, rating: RunRating?, onClick: () -> Unit) {
+private fun RunRow(run: RunRecord, name: String, weather: Weather?, rating: RunRating?, onClick: () -> Unit) =
+    RunCard(name, listOfNotNull(formatDate(run.startedAtMs), rating?.feeling?.symbol).joinToString(" · "), run.distanceM, run.durationMs, run.paceSeconds, { if (weather != null) WeatherBadge(run, weather, 28.dp) }, onClick)
+
+/** Zeile für einen eigenen oder fremden Lauf. */
+@Composable
+internal fun RunCard(name: String, info: String, distanceM: Int, durationMs: Long, paceSeconds: Int, badge: @Composable () -> Unit = {}, onClick: () -> Unit) {
     val shape = RoundedCornerShape(20.dp)
     Surface(
         Modifier.fillMaxWidth().clip(shape).clickable(onClick = onClick), shape,
@@ -221,25 +226,26 @@ private fun RunRow(run: RunRecord, name: String, weather: Weather?, rating: RunR
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(name, style = MaterialTheme.typography.titleMedium)
-                    Label(listOfNotNull(formatDate(run.startedAtMs), rating?.feeling?.symbol).joinToString(" · "))
+                    Label(info)
                 }
-                if (weather != null) WeatherBadge(run, weather, 28.dp)
+                badge()
             }
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom,
             ) {
-                Text("${formatKm(run.distanceM)} km", style = numberStyle(28))
-                Label("${formatDuration(run.durationMs)}   ${formatPace(run.paceSeconds)} min/km")
+                Text("${formatKm(distanceM)} km", style = numberStyle(28))
+                Label("${formatDuration(durationMs)}   ${formatPace(paceSeconds)} min/km")
             }
         }
     }
 }
 
+/** Laufseite. [readOnly] zeigt den Lauf eines anderen Kontos: nur ansehen, ohne alles Persönliche. */
 @Composable
-private fun RunDetails(
+internal fun RunDetails(
     run: RunRecord, state: AppState, actions: AppActions, onRate: (RunRating) -> Unit, onTile: suspend (MapSource, MapTile) -> ImageBitmap?, onReport: () -> Unit, onShoe: (String?) -> Unit, onBack: () -> Unit, onExport: () -> Unit, onShare: () -> Unit, onRename: (String) -> Unit,
-    onDelete: () -> Unit, modifier: Modifier,
+    onDelete: () -> Unit, modifier: Modifier, readOnly: Boolean = false,
 ) {
     var confirming by rememberSaveable { mutableStateOf(false) }
     if (confirming) DeleteDialog(run, state.server.twoWay, onDelete) { confirming = false }
@@ -254,12 +260,12 @@ private fun RunDetails(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onBack) { Icon(painterResource(R.drawable.ic_back), tr("Zurück zum Verlauf", "Back to the history")) }
+                IconButton(onBack) { Icon(painterResource(R.drawable.ic_back), if (readOnly) tr("Zurück", "Back") else tr("Zurück zum Verlauf", "Back to the history")) }
                 RunTitle(name, run, state.weather[run.id], Modifier.weight(1f))
-                RunMenu(onExport, onShare.takeIf { state.server.sharing }, { renaming = true }) { confirming = true }
+                if (!readOnly) RunMenu(onExport, onShare.takeIf { state.server.sharing }, { renaming = true }) { confirming = true }
             }
             renamePanel()
-            RunContent(run, state, actions, onRate, onReport, onShoe)
+            RunContent(run, state, actions, onRate, onReport, onShoe, readOnly)
         }
         return
     }
@@ -298,7 +304,7 @@ private fun RunDetails(
                         Label(tr("Ring: Start, Punkt: Ziel.", "Ring: start, dot: finish.") + if (wind != null) tr(" Pfeil: Windrichtung.", " Arrow: wind direction.") else "")
                         if (incomplete) Label(tr("Die Karte ist unvollständig. Öffne den Lauf mit Internetverbindung noch einmal.", "The map is incomplete. Open the run once more while online."))
                     }
-                    RunContent(run, state, actions, onRate, onReport, onShoe)
+                    RunContent(run, state, actions, onRate, onReport, onShoe, readOnly)
                 }
             }
         }
@@ -314,13 +320,13 @@ private fun RunDetails(
         ) {
             val plate = if (covered) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.9f)
             Surface(shape = CircleShape, color = plate) {
-                IconButton(onBack) { Icon(painterResource(R.drawable.ic_back), tr("Zurück zum Verlauf", "Back to the history")) }
+                IconButton(onBack) { Icon(painterResource(R.drawable.ic_back), if (readOnly) tr("Zurück", "Back") else tr("Zurück zum Verlauf", "Back to the history")) }
             }
             Text(
                 if (covered) name else "", Modifier.weight(1f),
                 style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            Surface(shape = CircleShape, color = plate) { RunMenu(onExport, onShare.takeIf { state.server.sharing }, { renaming = true }) { confirming = true } }
+            if (!readOnly) Surface(shape = CircleShape, color = plate) { RunMenu(onExport, onShare.takeIf { state.server.sharing }, { renaming = true }) { confirming = true } }
         }
     }
 }
@@ -353,8 +359,8 @@ private val SHEET_CORNER = 24.dp
 
 /** Alles zu einem Lauf unterhalb von Datum und Karte. */
 @Composable
-private fun RunContent(run: RunRecord, state: AppState, actions: AppActions, onRate: (RunRating) -> Unit, onReport: () -> Unit, onShoe: (String?) -> Unit) {
-    NewRecordsPanel(run, state.history)
+private fun RunContent(run: RunRecord, state: AppState, actions: AppActions, onRate: (RunRating) -> Unit, onReport: () -> Unit, onShoe: (String?) -> Unit, readOnly: Boolean) {
+    if (!readOnly) NewRecordsPanel(run, state.history)
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Metric(tr("Distanz", "Distance"), formatKm(run.distanceM), "km", Modifier.weight(1f))
         Metric(tr("Laufzeit", "Time"), formatDuration(run.durationMs), "", Modifier.weight(1f))
@@ -369,10 +375,12 @@ private fun RunContent(run: RunRecord, state: AppState, actions: AppActions, onR
             Metric(tr("Anstieg", "Ascent"), run.ascentM?.toString() ?: "–", "m", Modifier.weight(1f))
         }
     }
-    RatingPanel(state.ratings[run.id], onRate)
-    PhotoPanel(run.id, state.photos[run.id].orEmpty(), state.captions, actions)
-    ReportPanel(run.id, state, onReport)
-    RunShoePanel(run.id, state.shoes, onShoe)
+    if (!readOnly) RatingPanel(state.ratings[run.id], onRate)
+    PhotoPanel(run.id, state.photos[run.id].orEmpty(), state.captions, actions, readOnly)
+    if (!readOnly) {
+        ReportPanel(run.id, state, onReport)
+        RunShoePanel(run.id, state.shoes, onShoe)
+    }
     Panel {
         Text(tr("Tempoverlauf", "Pace over distance"), style = MaterialTheme.typography.titleMedium)
         PaceChart(run.points, run.paceSeconds.toFloat())

@@ -71,7 +71,8 @@ import de.lauftakt.tr
 
 /** Urkunden, Siegerfotos und was es unterwegs zu sehen gab. */
 @Composable
-internal fun PhotoPanel(runId: Long, photos: List<Photo>, captions: Map<Photo, String>, actions: AppActions) {
+internal fun PhotoPanel(runId: Long, photos: List<Photo>, captions: Map<Photo, String>, actions: AppActions, /** Nur ansehen. */ readOnly: Boolean = false) {
+    if (readOnly && photos.isEmpty()) return
     var shown by rememberSaveable(runId) { mutableStateOf<Int?>(null) }
     val picker = rememberLauncherForActivityResult(PickMultipleVisualMedia(Photo.MAX_PER_RUN)) { uris: List<Uri> -> if (uris.isNotEmpty()) actions.addPhotos(runId, uris) }
     Panel {
@@ -89,16 +90,16 @@ internal fun PhotoPanel(runId: Long, photos: List<Photo>, captions: Map<Photo, S
                 }
             }
         }
-        FilledTonalButton({ picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }, enabled = photos.size < Photo.MAX_PER_RUN) { Text(tr("Bilder hinzufügen", "Add pictures")) }
+        if (!readOnly) FilledTonalButton({ picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }, enabled = photos.size < Photo.MAX_PER_RUN) { Text(tr("Bilder hinzufügen", "Add pictures")) }
     }
     val first = shown
     LaunchedEffect(photos.isEmpty()) { if (photos.isEmpty()) shown = null }
-    if (first != null && photos.isNotEmpty()) Dialog({ shown = null }, DialogProperties(usePlatformDefaultWidth = false)) { PhotoViewer(photos, captions, first, actions) { shown = null } }
+    if (first != null && photos.isNotEmpty()) Dialog({ shown = null }, DialogProperties(usePlatformDefaultWidth = false)) { PhotoViewer(photos, captions, first, actions, readOnly) { shown = null } }
 }
 
 /** Alle Bilder des Laufs über den ganzen Bildschirm, zum Wischen und Vergrößern. */
 @Composable
-internal fun PhotoViewer(photos: List<Photo>, captions: Map<Photo, String>, first: Int, actions: AppActions, onClose: () -> Unit) {
+internal fun PhotoViewer(photos: List<Photo>, captions: Map<Photo, String>, first: Int, actions: AppActions, readOnly: Boolean = false, onClose: () -> Unit) {
     val pager = rememberPagerState(first.coerceIn(photos.indices)) { photos.size }
     var asking by remember { mutableStateOf(false) }
     var zoomed by remember { mutableStateOf(false) }
@@ -122,8 +123,8 @@ internal fun PhotoViewer(photos: List<Photo>, captions: Map<Photo, String>, firs
         if (!editing) Row(Modifier.fillMaxWidth().padding(8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             TextButton(onClose) { Text(tr("Schließen", "Close"), color = Color.White) }
             Text("${photos.indexOf(current) + 1} / ${photos.size}", color = Color.White)
-            TextButton({ editing = true }) { Text(tr("Beschreiben", "Describe"), color = Color.White) }
-            TextButton({ asking = true }) { Text(tr("Löschen", "Delete"), color = Color.White) }
+            if (!readOnly) TextButton({ editing = true }) { Text(tr("Beschreiben", "Describe"), color = Color.White) }
+            if (!readOnly) TextButton({ asking = true }) { Text(tr("Löschen", "Delete"), color = Color.White) }
         }
     }
     if (asking) AlertDialog(

@@ -1,5 +1,7 @@
 package de.lauftakt
 
+import de.lauftakt.social.Audience
+import de.lauftakt.social.Privacy
 import de.lauftakt.sync.RemoteProfile
 import android.content.Context
 import android.net.Uri
@@ -66,11 +68,14 @@ internal class ServerAccount(context: Context, private val vault: Vault) {
     val shownName: String get() = prefs.getString("vorname", "").orEmpty().ifEmpty { user }
     /** Zuletzt vom Server erhalten; null, wenn er kein Profil kennt. */
     val profile: RemoteProfile?
-        get() = if (confirmed && prefs.contains("profil_bild")) RemoteProfile(user, prefs.getString("vorname", "").orEmpty(), prefs.getString("nachname", "").orEmpty(), prefs.getLong("profil_bild", 0), prefs.getString("zeitzone", "").orEmpty()) else null
+        get() = if (confirmed && prefs.contains("profil_bild")) RemoteProfile(user, prefs.getString("vorname", "").orEmpty(), prefs.getString("nachname", "").orEmpty(), prefs.getLong("profil_bild", 0), prefs.getString("zeitzone", "").orEmpty(),
+            prefs.getString("run_audience", null)?.let(Audience::of)?.let { Privacy(it, prefs.getBoolean("open_account", false)) }) else null
 
     /** Server vor 0.13 kennen nur den Vornamen. */
     fun setProfile(profile: RemoteProfile?, firstName: String = profile?.firstName.orEmpty()) = prefs.edit().apply {
         putString("vorname", firstName)
+        val privacy = profile?.privacy
+        if (privacy == null) remove("run_audience").remove("open_account") else putString("run_audience", privacy.runs.key).putBoolean("open_account", privacy.open)
         if (profile == null) remove("nachname").remove("profil_bild").remove("zeitzone") else putString("nachname", profile.lastName).putLong("profil_bild", profile.picture).putString("zeitzone", profile.timezone)
     }.apply()
     val connected: Boolean get() = prefs.contains("schluessel")
@@ -108,6 +113,11 @@ internal class ServerAccount(context: Context, private val vault: Vault) {
     var trash: Boolean
         get() = confirmed && prefs.getBoolean("papierkorb", false)
         set(value) = prefs.edit().putBoolean("papierkorb", value).apply()
+
+    /** Offene Anfragen zum Folgen; null, wenn der Server keine anderen Leute zeigt. */
+    var requests: Int?
+        get() = if (confirmed && prefs.contains("follow_requests")) prefs.getInt("follow_requests", 0) else null
+        set(value) = prefs.edit().apply { if (value == null) remove("follow_requests") else putInt("follow_requests", value) }.apply()
 
     /** Der Server kann Läufe per Link teilen. */
     var sharing: Boolean

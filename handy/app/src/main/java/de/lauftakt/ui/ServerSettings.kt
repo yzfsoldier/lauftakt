@@ -35,6 +35,7 @@ data class ServerState(
     /** Der Server kann Läufe per Link teilen. */ val sharing: Boolean = false,
     /** Der Server zeigt der App seinen Papierkorb. */ val trash: Boolean = false,
     /** null, solange der Server der App kein Profil zeigt. */ val profile: RemoteProfile? = null,
+    /** Offene Anfragen zum Folgen; null: Es gibt den Bereich „Freunde“ nicht. */ val requests: Int? = null,
 )
 
 @Composable

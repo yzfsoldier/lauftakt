@@ -12,9 +12,12 @@ import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import de.lauftakt.history.NameStore
+import de.lauftakt.history.RunParser
 import de.lauftakt.photo.PhotoStore
 import de.lauftakt.history.RunRepository
 import de.lauftakt.map.TileClient
+import de.lauftakt.photo.Photo
+import de.lauftakt.social.Audience
 import de.lauftakt.sync.RemoteProfile
 import de.lauftakt.sync.ServerClient
 import de.lauftakt.sync.ServerException
@@ -24,15 +27,22 @@ import de.lauftakt.rating.RatingStore
 import de.lauftakt.report.ReportException
 import de.lauftakt.report.ReportRunner
 import de.lauftakt.report.RunReport
+import de.lauftakt.sync.FollowChange
+import de.lauftakt.sync.People
+import de.lauftakt.sync.Person
+import de.lauftakt.sync.PersonRuns
 import de.lauftakt.sync.Step
 import de.lauftakt.sync.SyncMemory
 import de.lauftakt.sync.Syncer
+import de.lauftakt.ui.Answer
+import de.lauftakt.ui.SeenRun
 import de.lauftakt.weather.WeatherStore
 import de.lauftakt.ui.ServerState
 import de.lauftakt.ui.ShareResult
 import de.lauftakt.update.Updater
 import de.lauftakt.ui.SyncPreview
 import de.lauftakt.ui.TrashResult
+import de.lauftakt.weather.Weather
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -68,7 +78,7 @@ object ServerSync {
     internal fun state(context: Context): ServerState {
         val account = account(context)
         return ServerState(
-            account.address.removePrefix("https://"), account.shownName.takeIf { account.connected }, account.confirmed, account.twoWay, busy, status, preview, backup(context).exists(), account.sharing, account.trash && account.twoWay, account.profile,
+            account.address.removePrefix("https://"), account.shownName.takeIf { account.connected }, account.confirmed, account.twoWay, busy, status, preview, backup(context).exists(), account.sharing, account.trash && account.twoWay, account.profile, account.requests,
         )
     }
 
@@ -292,6 +302,8 @@ object ServerSync {
 
     internal suspend fun changeTimezone(context: Context, timezone: String): String = changeProfile(context) { it.changeTimezone(timezone) }
 
+    internal suspend fun changePrivacy(context: Context, runs: Audience?, open: Boolean?): String = changeProfile(context) { it.changePrivacy(runs, open) }
+
     internal suspend fun savePicture(context: Context, picture: Uri): String {
         val image = withContext(Dispatchers.IO) { ProfilePicture.prepare(context, picture) }
             ?: return tr("Dieses Bild ist nicht lesbar. Bitte nimm ein anderes.", "This picture cannot be read. Please use another one.")
@@ -310,6 +322,27 @@ object ServerSync {
     internal suspend fun picture(context: Context, version: Long): Bitmap? =
         withContext(Dispatchers.IO) { ProfilePicture.load(context, version) }
             ?: ask(context) { client, _ -> client.picture() }.first?.let { withContext(Dispatchers.IO) { ProfilePicture.store(context, version, it) } }
+
+    internal suspend fun people(context: Context): Answer<People> = answer(context) { it.people() }.also { it.value?.let { found -> account(context).requests = found.requests.size } }
+
+    internal suspend fun findPeople(context: Context, text: String): Answer<List<Person>> = answer(context) { it.findPeople(text) }
+
+    internal suspend fun person(context: Context, id: Long): Answer<PersonRuns> = answer(context) { it.person(id) }
+
+    internal suspend fun changeFollow(context: Context, id: Long, change: FollowChange): String = answer(context) { it.changeFollow(id, change) }.error
+
+    internal suspend fun seenRun(context: Context, person: Long, run: Long): Answer<SeenRun> = answer(context) { client ->
+        val found = client.seenRun(person, run)
+        val record = RunParser.parse(found.csv.lineSequence()) ?: throw ServerException(tr("Diese Aufzeichnung ist nicht lesbar.", "This recording cannot be read."), Problem.REJECTED)
+        val photos = found.photos.mapNotNull { (id, caption) -> Photo.of(record.id, id)?.let { it to caption } }
+        SeenRun(record, found.name, found.weather?.let(Weather::fromJson), photos.map { it.first }, photos.filter { it.second.isNotEmpty() }.toMap())
+    }
+
+    /** Bleibt nicht auf dem Handy liegen. */
+    internal suspend fun seenPhoto(context: Context, person: Long, photo: Photo, side: Int): Bitmap? =
+        answer(context) { it.seenPhoto(person, photo) }.value?.let { withContext(Dispatchers.Default) { PhotoStore.bitmap(it, side) } }
+
+    private suspend fun <T : Any> answer(context: Context, action: (ServerClient) -> T): Answer<T> = ask(context) { client, _ -> action(client) }.let { (value, error) -> Answer(value, error) }
 
     /** Fragt den Server außerhalb des Abgleichs. Ohne Ergebnis steht an zweiter Stelle der Grund. */
     private suspend fun <T : Any> ask(context: Context, action: (ServerClient, sync: () -> Unit) -> T): Pair<T?, String> {
@@ -390,6 +423,7 @@ object ServerSync {
                 account.updateKey = it.updateKey.orEmpty()
                 account.sharing = it.sharing
                 account.trash = it.trash
+                account.requests = it.requests
                 account.setProfile(it.profile, it.firstName)
                 if (it.updateKey != null) Settings(app).forgetOldUpdateKey()
             },

@@ -18,8 +18,8 @@
   import type { Load } from './session'
   import WeatherPanel from './WeatherPanel.svelte'
 
-  let { id, timezone, load, shared, token }: {
-    id: string; timezone: string; load: Load; /** Schon geladen und ohne alles, was nur der Besitzer sehen und tun darf. */ shared?: SharedRun; /** Aus dem Link des geteilten Laufs. */ token?: string
+  let { id, timezone, load, shared, base, back }: {
+    id: string; timezone: string; load: Load; /** Schon geladen und ohne alles, was nur der Besitzer sehen und tun darf. */ shared?: SharedRun; /** Adresse des fremden Laufs, für seine Bilder. */ base?: string; /** Wohin es von einem fremden Lauf zurückgeht. */ back?: { href: string; label: string }
   } = $props()
   // svelte-ignore state_referenced_locally
   let run = $state.raw<Run | undefined>(shared?.run)
@@ -84,7 +84,8 @@
 </script>
 
 <main>
-  {#if !shared}<a class="back" href="/" onclick={follow}>{tr('← Verlauf', '← History')}</a>{/if}
+  {#if back}<a class="back" href={back.href} onclick={follow}>{back.label}</a>
+  {:else if !shared}<a class="back" href="/" onclick={follow}>{tr('← Verlauf', '← History')}</a>{/if}
   {#if error}
     <p class="error" role="alert">{error}</p>
   {:else if !run}
@@ -162,7 +163,7 @@
         {/if}
       </div>
       <div class="stack">
-        {#if !shared || run.photos.length}<PhotoPanel {id} photos={run.photos} {load} {token} />{/if}
+        {#if !shared || run.photos.length}<PhotoPanel {id} photos={run.photos} {load} {base} />{/if}
         {#if !shared}
           <RatingPanel {id} rating={run.rating} {load} onsaved={reload} />
           <ReportPanel {id} {load} />

@@ -12,6 +12,11 @@ import de.lauftakt.map.MapTile
 import de.lauftakt.rating.RunRating
 import de.lauftakt.report.ReportRunner
 import de.lauftakt.report.RunReport
+import de.lauftakt.social.Audience
+import de.lauftakt.sync.FollowChange
+import de.lauftakt.sync.People
+import de.lauftakt.sync.Person
+import de.lauftakt.sync.PersonRuns
 import de.lauftakt.weather.Weather
 
 /** Alles, was die Oberfläche anzeigt. Sie kennt weder den Dienst noch das Garmin-SDK. */
@@ -162,10 +167,20 @@ interface AppActions {
     /** Ändern das Profil auf dem Server. Leer, wenn es geklappt hat, sonst der Grund. */
     suspend fun saveName(firstName: String, lastName: String): String
     suspend fun saveTimezone(timezone: String): String
+    /** Ändert nur, was nicht null ist. */
+    suspend fun savePrivacy(runs: Audience? = null, open: Boolean? = null): String
     suspend fun savePicture(picture: Uri): String
     suspend fun removePicture(): String
     /** Null, wenn das Bild gerade nicht zu bekommen ist. */
     suspend fun profilePicture(version: Long): ImageBitmap?
+    suspend fun people(): Answer<People>
+    suspend fun findPeople(text: String): Answer<List<Person>>
+    suspend fun person(id: Long): Answer<PersonRuns>
+    /** Leer, wenn es geklappt hat, sonst der Grund. */
+    suspend fun changeFollow(id: Long, change: FollowChange): String
+    suspend fun seenRun(person: Long, run: Long): Answer<SeenRun>
+    /** Verkleinert wie [photo]. */
+    suspend fun seenPhoto(person: Long, photo: Photo, side: Int): ImageBitmap?
     /** Papierkorb auf dem Server. Auch die beiden anderen liefern danach seinen neuen Inhalt. */
     suspend fun trash(): TrashResult
     suspend fun restoreRun(id: Long): TrashResult

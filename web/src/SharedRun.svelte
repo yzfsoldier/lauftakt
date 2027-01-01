@@ -21,7 +21,7 @@
 
 <header><span class="brand"><img src="/icon.svg" alt="" width="32" height="32" /> Lauftakt</span><LanguageChoice small /></header>
 {#if shared}
-  <RunPage id={String(shared.run.id)} timezone={shared.timezone} {shared} {token} load={(action) => action()} />
+  <RunPage id={String(shared.run.id)} timezone={shared.timezone} {shared} base={`shared/${encodeURIComponent(token)}`} load={(action) => action()} />
 {:else}
   <main>
     {#if error}<p class="error" role="alert">{error}</p>{:else}<p class="soft">{tr('Lauf wird geladen …', 'Loading run …')}</p>{/if}

@@ -53,6 +53,12 @@ import de.lauftakt.rating.Feeling
 import de.lauftakt.rating.RunRating
 import de.lauftakt.report.ReportRunner
 import de.lauftakt.report.RunReport
+import de.lauftakt.social.Audience
+import de.lauftakt.social.Privacy
+import de.lauftakt.sync.FollowChange
+import de.lauftakt.sync.People
+import de.lauftakt.sync.Person
+import de.lauftakt.sync.PersonRuns
 import de.lauftakt.ui.AppActions
 import de.lauftakt.ui.AppState
 import de.lauftakt.ui.LauftaktApp
@@ -64,7 +70,10 @@ import de.lauftakt.ui.SettingsState
 import de.lauftakt.ui.formatKm
 import de.lauftakt.ui.ShareResult
 import de.lauftakt.sync.RemoteProfile
+import de.lauftakt.sync.SeenRow
 import de.lauftakt.sync.SharedLink
+import de.lauftakt.ui.Answer
+import de.lauftakt.ui.SeenRun
 import de.lauftakt.weather.Sky
 import de.lauftakt.ui.StatsScreen
 import de.lauftakt.ui.UpdateState
@@ -138,9 +147,20 @@ class ScreenTest {
         override suspend fun unshareRun(id: Long): ShareResult { calls += "unshare"; link = SharedLink(hours = 48); return ShareResult(link) }
         override suspend fun saveName(firstName: String, lastName: String): String { calls += "name $firstName $lastName"; return shareError }
         override suspend fun saveTimezone(timezone: String): String { calls += "zone $timezone"; return shareError }
+        override suspend fun savePrivacy(runs: Audience?, open: Boolean?): String { calls += "privacy $runs $open"; return shareError }
         override suspend fun savePicture(picture: android.net.Uri) = ""
         override suspend fun removePicture(): String { calls += "remove picture"; return "" }
         override suspend fun profilePicture(version: Long): ImageBitmap? = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { eraseColor(0xff3377aa.toInt()) }.asImageBitmap()
+        override suspend fun people() = Answer(people.takeIf { shareError.isEmpty() }, shareError)
+        override suspend fun findPeople(text: String) = Answer(listOf(CARLA).filter { text in it.username })
+        override suspend fun person(id: Long) = Answer(PersonRuns(BERT, seenRuns))
+        override suspend fun changeFollow(id: Long, change: FollowChange): String { calls += "$change $id"; return "" }
+        override suspend fun seenRun(person: Long, run: Long): Answer<SeenRun> {
+            val record = RunParser.parse(RunSamples.sensorRun().lineSequence())!!
+            val photo = de.lauftakt.photo.Photo(record.id, "1-0123456789abcdef")
+            return Answer(SeenRun(record, "Berts Runde", null, listOf(photo), mapOf(photo to "Oben angekommen")))
+        }
+        override suspend fun seenPhoto(person: Long, photo: de.lauftakt.photo.Photo, side: Int): ImageBitmap? { calls += "theirs $person"; return Bitmap.createBitmap(160, 120, Bitmap.Config.ARGB_8888).apply { eraseColor(0xff3377aa.toInt()) }.asImageBitmap() }
         override suspend fun trash(): TrashResult = TrashResult(trashed.takeIf { shareError.isEmpty() }, shareError)
         override suspend fun restoreRun(id: Long): TrashResult { calls += "restore run $id"; trashed = trashed.filter { it.id != id }; return trash() }
         override suspend fun purgeRun(id: Long): TrashResult { calls += "purge run $id"; trashed = trashed.filter { it.id != id }; return trash() }
@@ -164,6 +184,8 @@ class ScreenTest {
     private var tileImage: (MapTile) -> ImageBitmap? = { null }
     private var link = SharedLink(hours = 48)
     private var shareError = ""
+    private var people = People(requests = listOf(CARLA), following = listOf(BERT))
+    private var seenRuns: List<SeenRow>? = listOf(SeenRow(1_798_638_120_000, "Berts Runde", 5210, 1_700_000, 326))
     private var trashed = listOf(TrashedRun(1_798_638_120_000, "Nachmittagslauf", 5210, 1_801_230_000_000), TrashedRun(1_798_400_000_000, "Morgenlauf", 10_030, 1_800_990_000_000))
     private val idle = AppState(
         Phase.STANDBY, "Bereit, wartet auf Lauf mit Forerunner 570 (verbunden)", 330,
@@ -754,6 +776,85 @@ class ScreenTest {
         assertEquals(listOf("name Anna Berg", "name Anna Berg", "remove picture"), calls.filter { "name" in it || "picture" in it })
     }
 
+    @Test @Config(qualifiers = "w360dp-h1000dp-xhdpi") fun peopleAreFoundFollowedAndSeen() {
+        var state by mutableStateOf(idle.copy(server = ServerState("lauf.example.de", "anna", confirmed = true, twoWay = true)))
+        compose.setContent { LauftaktTheme(false) { LauftaktApp(state, actions) } }
+        // Server vor 0.25
+        compose.onNodeWithText("Freunde").assertDoesNotExist()
+        state = state.copy(server = state.server.copy(requests = 1))
+        compose.onNodeWithContentDescription("1 Anfrage", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Freunde").performClick()
+        compose.onNodeWithText("Möchten dir folgen").assertIsDisplayed()
+        compose.onNodeWithText("Noch keine.").assertIsDisplayed()
+        save("leute")
+        compose.onNodeWithText("Annehmen").performClick()
+        compose.onNodeWithText("Ablehnen").performClick()
+        people = People()
+        compose.onNodeWithText("Vorname oder Benutzername").performTextInput("carl")
+        compose.mainClock.advanceTimeBy(1000)
+        compose.onNodeWithText("Folgen anfragen").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("carl").performTextReplacement("xyz")
+        compose.mainClock.advanceTimeBy(1000)
+        compose.onNodeWithText("Niemanden gefunden.").assertIsDisplayed()
+        compose.onNodeWithText("Noch niemandem.").assertIsDisplayed()
+        assertEquals(listOf("ACCEPT 3", "REMOVE 3", "FOLLOW 3"), calls.filter { it.endsWith(" 3") })
+    }
+
+    @Test @Config(qualifiers = "w360dp-h3000dp-xhdpi") fun runsOfOthersAreReadOnly() {
+        val own = RunParser.parse(RunSamples.sensorRun().lineSequence())!!
+        show(idle.copy(server = ServerState("lauf.example.de", "anna", confirmed = true, twoWay = true, sharing = true, requests = 0), history = listOf(own), ratings = mapOf(own.id to RunRating(7, note = "Meine Notiz"))), dark = false)
+        compose.onNodeWithText("Freunde").performClick()
+        compose.onNodeWithText("Bert").performClick()
+        compose.onNodeWithText("@bert · folgt dir").assertIsDisplayed()
+        save("leute_person")
+        compose.onNodeWithText("Berts Runde").performClick()
+        compose.onNodeWithText("1,80").assertExists()
+        compose.onNodeWithText("Pulsverlauf").assertExists()
+        compose.onNodeWithText("Oben angekommen").assertExists()
+        for (own in listOf("Meine Notiz", "Deine Bewertung", "KI-Bericht", "Schuh", "Bilder hinzufügen")) compose.onNodeWithText(own, substring = true).assertDoesNotExist()
+        compose.onNodeWithContentDescription("Weitere Optionen").assertDoesNotExist()
+        save("leute_lauf")
+        compose.onNodeWithContentDescription("Bild 1 von 1").performClick()
+        compose.onNodeWithText("Schließen").assertExists()
+        compose.onNodeWithText("Beschreiben").assertDoesNotExist()
+        compose.onNodeWithText("Löschen").assertDoesNotExist()
+        compose.onNodeWithText("Schließen").performClick()
+        assertTrue("theirs 2" in calls)
+        seenRuns = null
+        compose.onNodeWithContentDescription("Zurück").performClick()
+        compose.onNodeWithText("Diese Läufe sind privat.").assertIsDisplayed()
+        compose.onNodeWithText("Nicht mehr folgen").performClick()
+        compose.onNodeWithContentDescription("Zurück zu den Freunden").performClick()
+        compose.onNodeWithText("Du folgst").assertIsDisplayed()
+        assertEquals("UNFOLLOW 2", calls.last { "FOLLOW" in it })
+    }
+
+    @Test @Config(qualifiers = "w360dp-h1900dp-xhdpi") fun privacyAppliesAtOnce() {
+        var state by mutableStateOf(idle.copy(server = ServerState("lauf.example.de", "anna", confirmed = true, twoWay = true, profile = RemoteProfile("anna"))))
+        compose.setContent { LauftaktTheme(false) { LauftaktApp(state, actions) } }
+        compose.onNodeWithText("Einstellungen").performClick()
+        compose.onNodeWithText("Öffnen").performClick()
+        // Server vor 0.25
+        compose.onNodeWithText("Privatsphäre").assertDoesNotExist()
+        fun show(privacy: Privacy) { state = state.copy(server = state.server.copy(profile = RemoteProfile("anna", privacy = privacy))) }
+        show(Privacy())
+        compose.onNodeWithText("Nur ich").assertIsSelected().performClick()
+        compose.onNodeWithText("Privates Konto").assertIsSelected()
+        compose.onNodeWithText("Follower").performClick()
+        compose.onNodeWithText("Offenes Konto").performClick()
+        shareError = "Der Server ist gerade nicht erreichbar."
+        compose.onNodeWithText("Alle").performClick()
+        compose.onNodeWithText(shareError).assertIsDisplayed()
+        compose.onNodeWithText("Nur ich").assertIsSelected()
+        compose.onNodeWithText("Dein Konto ist offen", substring = true).assertDoesNotExist()
+        show(Privacy(Audience.FOLLOWERS, open = true))
+        compose.onNodeWithText("Follower").assertIsSelected()
+        compose.onNodeWithText("Dein Konto ist offen", substring = true).assertIsDisplayed()
+        save("privatsphaere")
+        assertEquals(listOf("privacy FOLLOWERS null", "privacy null true", "privacy EVERYONE null"), calls.filter { "privacy" in it })
+    }
+
     @Test @Config(qualifiers = "w360dp-h2200dp-xhdpi") fun timezoneOfTheAccountCanBeChanged() {
         var state by mutableStateOf(idle.copy(server = ServerState("lauf.example.de", "anna", confirmed = true, twoWay = true, profile = RemoteProfile("anna"))))
         compose.setContent { LauftaktTheme(false) { LauftaktApp(state, actions) } }
@@ -846,7 +947,7 @@ class ScreenTest {
         compose.onNodeWithText("Schuh hinzufügen").assertDoesNotExist()
         compose.onNodeWithText("Öffnen").performClick()
         compose.onNodeWithText("Dein Name").assertDoesNotExist()
-        compose.onNodeWithText("Profilbild und Name kommen dazu", substring = true).assertExists()
+        compose.onNodeWithText("Profilbild, Name und Privatsphäre kommen dazu", substring = true).assertExists()
         save("profil_ohne_server")
         compose.onNodeWithText("Schuh hinzufügen").performScrollTo().performClick()
         compose.onNodeWithText("Speichern").assertIsNotEnabled()
@@ -1268,5 +1369,10 @@ class ScreenTest {
         show(running)
         save("lauf-grosse-schrift")
         compose.onNodeWithText("Stopp").assertIsDisplayed()
+    }
+
+    private companion object {
+        val BERT = Person(2, "Bert", "bert", following = true, followsMe = true, visible = true)
+        val CARLA = Person(3, "Carla", "carla", asksMe = true)
     }
 }

@@ -13,7 +13,9 @@ export interface Administration {
   backupAt: number | null
 }
 /** [name] ist der Benutzername zum Anmelden; Vor- und Nachname sind leer, wenn nicht angegeben. */
-export interface User { name: string; admin: boolean; timezone: string; firstName: string; lastName: string; /** Wechselt mit jedem neuen Profilbild, 0 ohne. */ picture: number }
+export interface User { name: string; admin: boolean; timezone: string; firstName: string; lastName: string; /** Wechselt mit jedem neuen Profilbild, 0 ohne. */ picture: number; privacy: Privacy }
+export type Audience = 'everyone' | 'followers' | 'me'
+export interface Privacy { runs: Audience; /** Jeder darf folgen, sonst nur nach Zustimmung. */ open: boolean }
 /** So wird jemand angesprochen. */
 export const shown = (user: { name: string; firstName: string }) => user.firstName || user.name
 export interface Device { id: number; name: string; createdAt: number; lastSeen: number; current: boolean }
@@ -87,6 +89,14 @@ export interface CalendarDay { day: number; /** Mit Wochentag und Zahl der Läuf
 export interface Calendar { title: string; summary: string; weekdays: string[]; blanks: number; days: CalendarDay[]; hasEarlier: boolean }
 export interface MapSource { url: string; attribution: string; attributionUrl: string }
 export interface ImportResult { added: number; completed: number; known: number; unreadable: number; otherSports: number; ratings: number; trashed: number }
+/** Ein anderes Konto aus meiner Sicht, siehe PersonAnswer im Server. */
+export interface Person {
+  id: number; name: string; username: string; /** Folgen geht ohne Zustimmung. */ open: boolean; following: boolean; /** Ich habe angefragt. */ requested: boolean
+  followsMe: boolean; /** Möchte mir folgen. */ asksMe: boolean; /** Ich darf die Läufe sehen. */ visible: boolean
+}
+export interface People { requests: Person[]; /** Auch offene Anfragen. */ following: Person[]; followers: Person[] }
+export interface PersonRuns { person: Person; /** Null, wenn ich sie nicht sehen darf. */ runs: RunRow[] | null; timezone: string }
+export interface SeenRun { person: Person; run: Run; timezone: string }
 export interface TrashRow { run: RunRow; deletedAt: number; until: number }
 
 /** Die Meldung ist für den Nutzer bestimmt. */

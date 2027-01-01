@@ -3,7 +3,7 @@
   import Account from './Account.svelte'
   import Admin from './Admin.svelte'
   import { appRequest } from './appRequest'
-  import { api, ApiError, message, type Status, type User } from './api'
+  import { api, ApiError, message, type People as PeopleAnswer, type Status, type User } from './api'
   import ConnectApp from './ConnectApp.svelte'
   import ConfirmEmail from './ConfirmEmail.svelte'
   import LanguageChoice from './LanguageChoice.svelte'
@@ -11,12 +11,15 @@
   import Invite from './Invite.svelte'
   import Login from './Login.svelte'
   import MailRequest from './MailRequest.svelte'
+  import People from './People.svelte'
+  import PersonPage from './PersonPage.svelte'
   import Profile from './Profile.svelte'
   import ResetPassword from './ResetPassword.svelte'
   import { resetFilter } from './filter.svelte'
   import { follow, go, route } from './router.svelte'
   import RunPage from './RunPage.svelte'
   import { loader } from './session'
+  import SeenRun from './SeenRun.svelte'
   import Setup from './Setup.svelte'
   import SharedRun from './SharedRun.svelte'
   import Statistics from './Statistics.svelte'
@@ -75,8 +78,17 @@
   }
   const request = loader(leave)
   const run = $derived(/^\/runs\/(\d+)$/.exec(route.path)?.[1])
-  const links = [['/', tr('Verlauf', 'History')], ['/statistics', tr('Statistik', 'Statistics')], ['/account', tr('Konto', 'Account')]]
-  const current = (href: string) => (href === route.path || (href === '/' && (run || route.path === '/trash')) || (href === '/account' && ['/admin', '/profile'].includes(route.path)) ? 'page' : undefined)
+  const person = $derived(/^\/friends\/(\d+)(?:\/runs\/(\d+))?$/.exec(route.path))
+  /** Offene Anfragen zum Folgen. */
+  let requests = $state(0)
+  const signedIn = $derived(!!user)
+  $effect(() => {
+    requests = 0
+    // Ohne diese Zahl geht es auch, Fehler melden die Seiten selbst.
+    if (signedIn) void request(async () => void (requests = (await api<PeopleAnswer>('GET', '/people')).requests.length), () => {})
+  })
+  const links = [['/', tr('Verlauf', 'History')], ['/statistics', tr('Statistik', 'Statistics')], ['/friends', tr('Freunde', 'Friends')], ['/account', tr('Konto', 'Account')]]
+  const current = (href: string) => (href === route.path || (href === '/' && (run || route.path === '/trash')) || (href === '/friends' && person) || (href === '/account' && ['/admin', '/profile'].includes(route.path)) ? 'page' : undefined)
 
   /** Geteilter Lauf, auch ohne Konto sichtbar. */
   const shared = /^\/shared\/([^/]+)$/.exec(location.pathname)?.[1]
@@ -94,7 +106,7 @@
   <header>
     <a class="brand" href="/" onclick={follow}><img src="/icon.svg" alt="" width="32" height="32" /> <span>Lauftakt</span></a>
     <nav>
-      {#each links as [href, label] (href)}<a {href} onclick={follow} aria-current={current(href)}>{label}</a>{/each}
+      {#each links as [href, label] (href)}<a {href} onclick={follow} aria-current={current(href)}>{label}{#if href === '/friends' && requests}<span class="count" aria-label={requests === 1 ? tr('1 Anfrage', '1 request') : tr(`${requests} Anfragen`, `${requests} requests`)}>{requests}</span>{/if}</a>{/each}
     </nav>
   </header>
   {#if notice}<p class="notice error" role="alert">{notice}</p>{/if}
@@ -102,6 +114,12 @@
     {#key run}<RunPage id={run} timezone={user.timezone} load={request} />{/key}
   {:else if route.path === '/statistics'}
     <Statistics timezone={user.timezone} load={request} />
+  {:else if person?.[2]}
+    {#key route.path}<SeenRun person={person[1]} id={person[2]} load={request} />{/key}
+  {:else if person}
+    {#key route.path}<PersonPage id={person[1]} load={request} />{/key}
+  {:else if route.path === '/friends'}
+    <People load={request} onrequests={(count) => (requests = count)} />
   {:else if route.path === '/trash'}
     <Trash timezone={user.timezone} load={request} />
   {:else if route.path === '/account'}
@@ -147,11 +165,14 @@
   nav { display: flex; gap: 4px; }
   nav a { display: flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 22px; color: var(--soft); text-decoration: none; font-weight: 600; }
   nav a[aria-current] { background: var(--field); color: var(--ink); }
+  .count { margin-left: 6px; padding: 0 7px; border-radius: 10px; background: var(--accent); color: var(--on-accent); font-size: 13px; line-height: 20px; }
   .brand { display: flex; align-items: center; gap: 12px; color: inherit; font-size: 20px; font-weight: 700; text-decoration: none; }
   .notice { max-width: 1120px; margin: 0 auto; padding: 0 16px; }
   .entry { max-width: 432px; padding-top: clamp(32px, 12vh, 120px); }
   @media (max-width: 480px) {
     header .brand span { display: none; }
-    nav a { padding: 0 12px; }
+    nav { gap: 0; }
+    nav a { position: relative; padding: 0 10px; font-size: 15px; }
+    .count { position: absolute; top: 0; right: 0; }
   }
 </style>
