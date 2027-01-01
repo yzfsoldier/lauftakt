@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Baut und prüft die App und veröffentlicht sie als Release im privaten Repository.
+# Baut und prüft die App und veröffentlicht sie als Release auf GitHub.
 # Die App findet sie dort und aktualisiert sich selbst. Aufruf: ./veroeffentlichen.sh ["Was ist neu"]
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -14,7 +14,6 @@ commit=$(git rev-parse HEAD)
 [[ -z "$(git status --porcelain)" ]] || fail "Es gibt nicht committete Änderungen."
 git fetch -q --tags
 [[ -n "$(git branch -r --contains "$commit")" ]] || fail "Der Stand ist noch nicht auf GitHub."
-[[ "$(gh repo view --json isPrivate -q .isPrivate)" == true ]] || fail "Das Repository ist nicht privat."
 last=$(gh release list --limit 1 --json tagName -q '.[0].tagName // ""')
 if [[ -n "$last" ]]; then
     [[ "$last" != "v$name" ]] || fail "Version $name ist schon veröffentlicht."

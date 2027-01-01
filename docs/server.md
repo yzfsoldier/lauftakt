@@ -6,11 +6,15 @@ Ein Docker-Container mit Weboberfläche, Datenbank und allen Läufen in einem Or
 
 ## Einrichten
 
-**Image herunterladen dürfen:** Es liegt privat auf GitHub. Einmal anmelden, mit einem GitHub-Token (classic), das nur `read:packages` darf:
+**Image:** Das fertige Image auf GitHub ist nicht öffentlich. Wer Zugriff hat, meldet sich einmal mit seinem GitHub-Namen an, als Passwort
+dient ein GitHub-Token (classic), das nur `read:packages` darf:
 
 ```bash
-docker login ghcr.io -u yzfsoldier
+docker login ghcr.io -u NAME
 ```
+
+Alle anderen laden das Projekt mit `git clone https://github.com/yzfsoldier/lauftakt.git` und bauen das Image im Ordner `deploy/` selbst. Dazu
+unten `docker compose up -d --build` verwenden.
 
 **Mit Docker Compose:** `deploy/compose.yaml` und `deploy/.env.example` in einen Ordner auf dem Server kopieren, dann dort:
 
@@ -34,7 +38,7 @@ etwa zu `/mnt/user/appdata/lauftakt`. Die Variablen kommen über „Add another 
 - Er sollte Uploads bis 1 GB erlauben, bei nginx mit `client_max_body_size 1g;`.
 - Verlangt er selbst eine Anmeldung, muss er `/api` für die App ohne sie durchlassen, für geteilte Läufe auch `/shared`, `/assets` und `/icon.svg`.
 
-**Aktualisieren:** `docker compose pull`, dann `docker compose up -d`.
+**Aktualisieren:** `docker compose pull`, dann `docker compose up -d`. Selbst gebaut: `git pull`, dann `docker compose up -d --build`.
 
 ## Variablen
 
@@ -108,9 +112,10 @@ Beispiele für `OIDC_ISSUER`:
 
 ### Updates der App
 
-Die Releases liegen in einem privaten Repository. Auf GitHub unter „Settings“ → „Developer settings“ → „Fine-grained tokens“ einen Schlüssel nur für
-dieses Repository und nur mit „Contents: Read-only“ erstellen und als `LAUFTAKT_UPDATE_KEY` eintragen. Jede verbundene App bekommt ihn beim
-Abgleich. Ihre Nutzer könnten damit auch den Quellcode lesen.
+Mit einem GitHub-Schlüssel sucht die App selbst nach neuen Releases. Auf GitHub unter „Settings“ → „Developer settings“ → „Fine-grained tokens“
+einen Schlüssel mit „Public repositories“ und ohne weitere Rechte erstellen und als `LAUFTAKT_UPDATE_KEY` eintragen. Jede verbundene App bekommt
+ihn beim Abgleich, deshalb sollte er nichts anderes dürfen. Ohne ihn lädt man neue Versionen von Hand aus dem
+[neuesten Release](https://github.com/yzfsoldier/lauftakt/releases/latest).
 
 ## Nutzer und Konten
 
