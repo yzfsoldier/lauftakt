@@ -345,6 +345,16 @@ stattdessen `OIDC_NEUE_KONTEN`.
 - Die Anmeldung mit Passwort lässt sich in der Verwaltung ausschalten. Fällt Authentik aus, schaltet sie dieser Befehl im
   Container wieder ein: `lauftakt passwort-anmeldung an`
 
+**Schuhe** (ab Server 0.9 und App 0.40): In der App unter „Einstellungen“, im Web unter „Konto“. Jeder Schuh hat Modell, Größe und die
+Kilometer, die man schon vor Lauftakt damit gelaufen ist.
+
+- Der aktive Schuh zählt jeden Lauf, der nach dem Aktivieren beginnt, auch wenn er erst später von der Uhr kommt. Frühere Läufe zählen
+  nicht von selbst mit.
+- Auf der Seite eines Laufs lässt sich ein anderer Schuh oder keiner wählen.
+- Der Kilometerstand wird aus den Läufen berechnet und nicht hochgezählt. Er stimmt deshalb auch, wenn ein Lauf gelöscht wird.
+- Schuhe gleichen sich mit dem Server ab, je Angabe gilt die spätere Änderung. Auch die Datensicherung enthält sie. In geteilten Läufen
+  erscheinen sie nicht.
+
 **Läufe teilen** (ab Server 0.8 und App 0.39): Im Web unten auf der Seite eines Laufs, in der App über das ⋮-Menü → „Link teilen“. Wer
 den Link hat, sieht den Lauf ohne Konto: Karte, Diagramme, Puls und alle übrigen Werte samt Wetter, aber weder Bewertung,
 Notizen und KI-Bericht noch den Namen des Kontos.
@@ -402,6 +412,7 @@ Datenbank unter `sicherung/` im Datenordner an und behält die letzten 14. Wann 
   Protokollnummer auf beiden Seiten erhöhen.
 - `SyncPlan.kt` in `handy/kern` enthält alle Regeln des Abgleichs. Gelöscht wird nur nach einer ausdrücklichen Marke
   (`SyncMemory.kt` auf dem Handy, `deleted_at` und die Tabelle `removed` auf dem Server).
+- `Shoes.kt` speichert die Schuhe. Die Regeln stehen in `ShoeBox.kt` im gemeinsamen Code, damit App und Server gleich zählen.
 - `Shares.kt` enthält die Freigaben. `/api/shared` ist ohne Anmeldung offen; was neu in `RunAnswer` kommt, sieht auch der Empfänger
   eines Links.
 - `Surroundings.kt` holt Wetter und Orte nach, `Reports.kt` erstellt Berichte, `ServiceApi.kt` enthält die Adressen dazu. Beide

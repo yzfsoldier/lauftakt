@@ -1,5 +1,7 @@
 package de.lauftakt.ui
 
+import de.lauftakt.shoes.ShoeBox
+import de.lauftakt.shoes.Shoe
 import de.lauftakt.history.RunRecord
 import androidx.compose.ui.graphics.ImageBitmap
 import de.lauftakt.map.MapSource
@@ -31,6 +33,7 @@ data class AppState(
     val places: Map<String, String> = emptyMap(),
     /** Eigene Bewertungen nach Kennung des Laufs. */
     val ratings: Map<Long, RunRating> = emptyMap(),
+    val shoes: ShoeBox = ShoeBox(),
     /** Lauf, der im Verlauf erscheinen soll, etwa nach dem Tippen auf eine Benachrichtigung. */
     val openRun: Long? = null,
     val diagnostics: List<Pair<String, String>> = emptyList(),
@@ -144,6 +147,11 @@ interface AppActions {
     fun sendLink(url: String)
     /** Eine leere Bewertung entfernt die vorhandene. */
     fun saveRating(id: Long, rating: RunRating)
+    /** Legt den Schuh an oder ändert ihn. [active]: Er gilt für neue Läufe. */
+    fun saveShoe(shoe: Shoe, active: Boolean)
+    fun deleteShoe(id: String)
+    /** Ordnet den Lauf einem Schuh zu, null heißt ohne. */
+    fun chooseShoe(runId: Long, shoe: String?)
     fun createReport(run: RunRecord)
     fun openRun(id: Long)
     fun runOpened()

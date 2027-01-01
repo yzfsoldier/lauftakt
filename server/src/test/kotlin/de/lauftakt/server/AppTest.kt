@@ -92,6 +92,14 @@ class AppTest {
 
     private fun problem(action: () -> Unit) = assertThrows(ServerException::class.java) { action() }.problem
 
+    @Test fun appSyncsShoes() {
+        val (client, _) = connect()
+        assertEquals(emptyMap<String, Any>(), client.state().shoes)
+        val box = de.lauftakt.shoes.ShoeBox().save(de.lauftakt.shoes.Shoe("s", "Pegasus", "43", 5000), true, 1000)
+        client.sendShoes(box.entries)
+        assertEquals(box.entries, client.state().shoes)
+    }
+
     @Test fun appSharesRuns() {
         val (client, _) = connect()
         client.upload(de.lauftakt.RunSamples.file(900, 1_000_000).toByteArray())

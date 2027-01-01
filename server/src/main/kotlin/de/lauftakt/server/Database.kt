@@ -207,6 +207,16 @@ class Database(directory: Path) : Closeable {
                     FOREIGN KEY (user_id, run_id) REFERENCES runs(user_id, id) ON DELETE CASCADE
                 ) STRICT, WITHOUT ROWID""",
             ),
+            listOf(
+                // Schuhe und zu welchen Läufen sie gehören, siehe ShoeBox in handy/kern.
+                """CREATE TABLE shoes (
+                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    name TEXT NOT NULL,
+                    value TEXT NOT NULL,
+                    changed_at INTEGER NOT NULL,
+                    PRIMARY KEY (user_id, name)
+                ) STRICT, WITHOUT ROWID""",
+            ),
         )
     }
 }

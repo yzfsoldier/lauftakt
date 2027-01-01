@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
@@ -26,6 +27,8 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
+import de.lauftakt.shoes.ShoeBox
+import de.lauftakt.shoes.Shoe
 import de.lauftakt.history.GarminRun
 import de.lauftakt.history.RunParser
 import de.lauftakt.history.RunRecord
@@ -44,6 +47,7 @@ import de.lauftakt.ui.Phase
 import de.lauftakt.ui.RunState
 import de.lauftakt.ui.ServerState
 import de.lauftakt.ui.SettingsState
+import de.lauftakt.ui.formatKm
 import de.lauftakt.ui.ShareResult
 import de.lauftakt.sync.SharedLink
 import de.lauftakt.weather.Sky
@@ -117,6 +121,9 @@ class ScreenTest {
         }
         override suspend fun unshareRun(id: Long): ShareResult { calls += "unshare"; link = SharedLink(); return ShareResult(link) }
         override fun sendLink(url: String) { calls += "send $url" }
+        override fun saveShoe(shoe: Shoe, active: Boolean) { calls += "shoe ${shoe.label} ${shoe.startM} $active" }
+        override fun deleteShoe(id: String) { calls += "delete shoe $id" }
+        override fun chooseShoe(runId: Long, shoe: String?) { calls += "choose $shoe" }
         override fun saveRating(id: Long, rating: RunRating) { calls += "rate $rating" }
         override fun openRun(id: Long) { calls += "open $id" }
         override fun runOpened() { calls += "opened" }
@@ -678,6 +685,47 @@ class ScreenTest {
         compose.onNodeWithText("Link erstellen").assertIsDisplayed()
         val sent = "send https://lauf.example.de/geteilt/abc"
         assertEquals(listOf("share true", "share false", sent, sent, "share true", "unshare"), calls.filter { "sh" in it || "send" in it })
+    }
+
+    @Test @Config(qualifiers = "w360dp-h800dp-xhdpi") fun shoesAreManagedInSettings() {
+        val run = RunParser.parse(RunSamples.sensorRun().lineSequence())!!
+        var state by mutableStateOf(idle.copy(history = listOf(run)))
+        compose.setContent { LauftaktTheme(false) { LauftaktApp(state, actions) } }
+        compose.onNodeWithText("Einstellungen").performClick()
+        compose.onNodeWithText("Schuh hinzufügen").performScrollTo().performClick()
+        compose.onNodeWithText("Speichern").assertIsNotEnabled()
+        compose.onNodeWithText("Modell").performTextInput("Pegasus 41")
+        compose.onNodeWithText("Größe").performTextInput("43")
+        compose.onNodeWithText("Schon gelaufene Kilometer").performTextInput("viel")
+        compose.onNodeWithText("Speichern").assertIsNotEnabled()
+        compose.onNodeWithText("Schon gelaufene Kilometer").performTextReplacement("412,5")
+        compose.onNodeWithText("Speichern").performScrollTo().performClick()
+        assertEquals("shoe Pegasus 41, Größe 43 412500 true", calls.last { "shoe" in it })
+        state = state.copy(shoes = ShoeBox().save(Shoe("s", "Pegasus 41", "43", 412_500), true, 1).save(Shoe("n", "Novablast"), false, 2))
+        compose.onNodeWithText("Größe 43 · ${formatKm(412_500 + run.distanceM)} km").performScrollTo().assertIsDisplayed()
+        save("schuhe")
+        compose.onNodeWithText("Pegasus 41").performClick()
+        compose.onNodeWithText("412,50").assertExists()
+        save("schuh_bearbeiten")
+        compose.onNodeWithText("Löschen").performScrollTo().performClick()
+        compose.onNodeWithText("Schuh löschen?").assertIsDisplayed()
+        compose.onAllNodesWithText("Löschen")[1].performClick()
+        assertEquals("delete shoe s", calls.last { "shoe" in it })
+    }
+
+    @Test @Config(qualifiers = "w360dp-h800dp-xhdpi") fun runShowsItsShoe() {
+        val run = RunParser.parse(RunSamples.sensorRun().lineSequence())!!
+        var state by mutableStateOf(idle.copy(history = listOf(run), openRun = run.id, settings = SettingsState(map = false)))
+        compose.setContent { LauftaktTheme(false) { LauftaktApp(state, actions) } }
+        compose.onNodeWithText("Schuh ändern").assertDoesNotExist()
+        state = state.copy(shoes = ShoeBox().save(Shoe("s", "Pegasus 41", "43"), true, 1).save(Shoe("n", "Novablast"), false, 2))
+        compose.onNodeWithText("Pegasus 41, Größe 43").performScrollTo().assertIsDisplayed()
+        save("lauf_schuh")
+        compose.onNodeWithText("Schuh ändern").performClick()
+        compose.onNodeWithText("Novablast").performClick()
+        compose.onNodeWithText("Schuh ändern").performClick()
+        compose.onNodeWithText("Ohne Schuh").performClick()
+        assertEquals(listOf("choose n", "choose null"), calls.filter { "choose" in it })
     }
 
     @Test fun pullingTheHistoryDownSyncs() {

@@ -4,6 +4,7 @@
   import { follow } from './router.svelte'
   import type { Load } from './session'
   import SharedList from './SharedList.svelte'
+  import ShoeList from './ShoeList.svelte'
   import Timezone from './Timezone.svelte'
   import Training from './Training.svelte'
 
@@ -109,6 +110,7 @@
     </section>
   {/if}
   <Training load={request} />
+  <ShoeList load={request} />
   <SharedList timezone={user.timezone} load={request} />
   <Timezone {user} load={request} {onchange} />
   <section class="panel">

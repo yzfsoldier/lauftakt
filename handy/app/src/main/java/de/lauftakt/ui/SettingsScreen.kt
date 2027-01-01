@@ -90,6 +90,7 @@ fun SettingsScreen(state: AppState, actions: AppActions, modifier: Modifier = Mo
                 "Schrittfrequenz", settings.usualCadence.toString(), "Schritte/min", 36, actions::changeCadence,
             )
         }
+        ShoeSettings(state, actions)
         Panel {
             Text("Wetter", style = MaterialTheme.typography.titleMedium)
             SwitchRow(

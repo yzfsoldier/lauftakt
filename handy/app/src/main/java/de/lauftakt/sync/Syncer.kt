@@ -1,6 +1,7 @@
 package de.lauftakt.sync
 
 import android.util.Log
+import de.lauftakt.shoes.ShoeStore
 import de.lauftakt.history.RunRepository
 import de.lauftakt.rating.RatingStore
 import de.lauftakt.rating.RunRating
@@ -110,6 +111,12 @@ class Syncer(
         if (newer.isNotEmpty()) client.sendSettings(newer)
         if (twoWay) for ((name, setting) in theirs) {
             if (name !in newer && ours[name]?.value != setting.value && settings.take(name, setting)) result = result.copy(extras = true)
+        }
+        remote.shoes?.let { shoes ->
+            val mine = ShoeStore.read(directory).entries
+            val later = mine.filter { (key, it) -> shoes[key].let { other -> other == null || it.value != other.value && it.at > other.at } }
+            if (later.isNotEmpty()) client.sendShoes(later)
+            if (twoWay && ShoeStore.merge(directory, shoes)) result = result.copy(extras = true)
         }
         return result
     }

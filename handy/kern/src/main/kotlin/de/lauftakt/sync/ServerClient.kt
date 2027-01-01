@@ -35,6 +35,7 @@ class RemoteState(
     /** Der Server kann Berichte erstellen. */ val reports: Boolean = false,
     /** Schlüssel für Updates der App, falls der Server einen hat. */ val updateKey: String? = null,
     /** Der Server kann Läufe per Link teilen (ab 0.8). */ val sharing: Boolean = false,
+    /** Einträge von ShoeBox; null bei Servern vor 0.9. */ val shoes: Map<String, SharedSetting>? = null,
 )
 
 /** Freigabe eines Laufs. Ohne [url] ist er nicht geteilt. */
@@ -78,11 +79,15 @@ open class ServerClient(private val address: String, private val token: String? 
                 run.getLong("id") to RemoteRun(run.text("hash"), run.text("rating"), run.optLong("ratingAt"), run.text("weather"), run.optLong("reportAt"))
             }, answer.optJSONArray("deleted")?.let { ids -> (0 until ids.length()).mapTo(mutableSetOf(), ids::getLong) }, answer.text("mapKey"),
                 answer.optJSONObject("places")?.let { o -> o.keys().asSequence().associateWith(o::getString) }.orEmpty(),
-                answer.optJSONObject("settings")?.let { o -> o.keys().asSequence().associateWith { name -> o.getJSONObject(name).let { SharedSetting(it.getString("value"), it.getLong("at")) } } },
-                answer.optBoolean("reports"), answer.text("updateKey"), answer.optBoolean("sharing"))
+                answer.settings("settings"),
+                answer.optBoolean("reports"), answer.text("updateKey"), answer.optBoolean("sharing"), answer.settings("shoes"))
         } catch (e: JSONException) {
             throw unsuitable(WRONG_ADDRESS)
         }
+    }
+
+    private fun JSONObject.settings(name: String): Map<String, SharedSetting>? = optJSONObject(name)?.let { o ->
+        o.keys().asSequence().associateWith { key -> o.getJSONObject(key).let { SharedSetting(it.getString("value"), it.getLong("at")) } }
     }
 
     /** [restore] holt einen dort gelöschten Lauf zurück. */
@@ -134,10 +139,15 @@ open class ServerClient(private val address: String, private val token: String? 
 
     private fun link(answer: Answer) = parse(answer).let { SharedLink(it.text("url"), it.optBoolean("hideEnds", true)) }
 
-    open fun sendSettings(settings: Map<String, SharedSetting>) {
+    open fun sendSettings(settings: Map<String, SharedSetting>) = put("/api/sync/settings", settings)
+
+    /** Einträge von ShoeBox. */
+    open fun sendShoes(entries: Map<String, SharedSetting>) = put("/api/sync/shoes", entries)
+
+    private fun put(path: String, settings: Map<String, SharedSetting>) {
         val body = JSONObject()
         for ((name, setting) in settings) body.put(name, JSONObject().put("value", setting.value).put("at", setting.at))
-        call("PUT", "/api/sync/settings", body.toString().toByteArray())
+        call("PUT", path, body.toString().toByteArray())
     }
 
     open fun logout() {

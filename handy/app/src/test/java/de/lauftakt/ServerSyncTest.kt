@@ -3,6 +3,9 @@ package de.lauftakt
 import android.app.job.JobScheduler
 import android.net.Uri
 import android.os.Looper
+import de.lauftakt.shoes.ShoeStore
+import de.lauftakt.shoes.ShoeBox
+import de.lauftakt.shoes.Shoe
 import de.lauftakt.history.RunRepository
 import de.lauftakt.rating.RatingStore
 import de.lauftakt.rating.RunRating
@@ -57,6 +60,7 @@ class ServerSyncTest {
     private var mapKey: String? = null
     private var places = emptyMap<String, String>()
     private var theirSettings: MutableMap<String, SharedSetting>? = mutableMapOf()
+    private var theirShoes: MutableMap<String, SharedSetting>? = mutableMapOf()
     private var reports = false
     private var updateKey: String? = null
     private val theirReports = mutableMapOf<Long, String>()
@@ -69,7 +73,7 @@ class ServerSyncTest {
         private fun ask() { failure?.let { throw ServerException("Störung", it) } }
         override fun check() = ask()
         override fun login(code: String, verifier: String) = "geheim-$code" to user
-        override fun state(): RemoteState { ask(); assertEquals("geheim-c1", token); return RemoteState(user, remote.toMap(), deleted?.toSet(), mapKey, places, theirSettings?.toMap(), reports, updateKey, sharing = true) }
+        override fun state(): RemoteState { ask(); assertEquals("geheim-c1", token); return RemoteState(user, remote.toMap(), deleted?.toSet(), mapKey, places, theirSettings?.toMap(), reports, updateKey, sharing = true, shoes = theirShoes?.toMap()) }
         override fun upload(csv: ByteArray, restore: Boolean): Uploaded {
             ask()
             val id = csv.decodeToString().lines()[1].substringBefore(',').toLong()
@@ -88,6 +92,7 @@ class ServerSyncTest {
         override fun sendReport(id: Long, json: String, at: Long) { log += "bericht $id"; putReport(id, json, at) }
         override fun startReport(id: Long) { ask(); log += "erstellen $id"; progress += RemoteReport(null, 0, true, null) }
         override fun sendSettings(settings: Map<String, SharedSetting>) { log += "einstellungen ${settings.keys.sorted()}"; theirSettings!! += settings }
+        override fun sendShoes(entries: Map<String, SharedSetting>) { log += "schuhe ${entries.size}"; theirShoes!! += entries }
         override fun sharedLink(id: Long): SharedLink { ask(); return SharedLink() }
         override fun share(id: Long, hideEnds: Boolean): SharedLink { ask(); assertTrue("vorher hochgeladen", id in remote); log += "teilen $id"; return SharedLink("$id", hideEnds) }
         override fun unshare(id: Long) { ask(); log += "beenden $id" }
@@ -396,6 +401,29 @@ class ServerSyncTest {
         assertEquals("Das Modell schläft.", failing.get(20, TimeUnit.SECONDS))
         act { ServerSync.logout(context) }
         assertFalse(ServerSync.reports(context))
+    }
+
+    @Test fun shoesMeetOnBothSides() {
+        fun change(change: (ShoeBox, Long) -> ShoeBox) = ShoeStore.change(directory, change)
+        change { box, now -> box.save(Shoe("h", "Handy"), true, now) }
+        val web = ShoeBox().save(Shoe("w", "Web", startM = 5000), false, 1000)
+        theirShoes!! += web.entries
+        connect()
+        assertEquals(setOf("h", "w"), ShoeStore.read(directory).shoes.map { it.id }.toSet())
+        assertEquals(theirShoes, ShoeStore.read(directory).entries)
+        log.clear()
+        sync()
+        assertEquals("nichts mehr zu tun", emptyList<String>(), log)
+        val changes = ServerSync.changes
+        theirShoes!! += ShoeBox(theirShoes!!.toMap()).save(Shoe("w", "Web"), true, System.currentTimeMillis() + 5).entries
+        sync()
+        assertEquals("w", ShoeStore.read(directory).active?.id)
+        assertEquals(changes + 1, ServerSync.changes)
+        // Ältere Server kennen keine Schuhe.
+        theirShoes = null
+        change { box, now -> box.delete("w", now) }
+        sync()
+        assertEquals(emptyList<String>(), log)
     }
 
     @Test fun sharingUploadsFirst() {

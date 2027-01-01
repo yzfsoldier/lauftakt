@@ -9,6 +9,7 @@
   import RouteMap from './RouteMap.svelte'
   import { follow, go } from './router.svelte'
   import RunChart from './RunChart.svelte'
+  import RunShoePanel from './RunShoePanel.svelte'
   import SharePanel from './SharePanel.svelte'
   import type { Load } from './session'
   import WeatherPanel from './WeatherPanel.svelte'
@@ -37,10 +38,10 @@
     busy = false
   }
 
-  /** Nur die Bewertung, damit Karte und Diagramme stehen bleiben. */
+  /** Nur Bewertung und Schuh, damit Karte und Diagramme stehen bleiben. */
   const reload = async () => {
-    const { rating } = await api<Run>('GET', `/runs/${id}`)
-    if (run) run = { ...run, rating }
+    const { rating, shoe } = await api<Run>('GET', `/runs/${id}`)
+    if (run) run = { ...run, rating, shoe }
   }
 
   onMount(() => void (shared || load(async () => {
@@ -159,6 +160,7 @@
         {#if !shared}
           <RatingPanel {id} rating={run.rating} {load} onsaved={reload} />
           <ReportPanel {id} {load} />
+          <RunShoePanel {id} shoe={run.shoe} {load} onsaved={reload} />
         {/if}
         {#if run.weather}<WeatherPanel weather={run.weather} />{/if}
         {#if run.onTarget !== null && run.tooFast !== null && run.targetPace !== null}

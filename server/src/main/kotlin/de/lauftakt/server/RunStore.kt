@@ -33,6 +33,7 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import kotlin.concurrent.withLock
+import de.lauftakt.shoes.ShoeBox
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.slf4j.LoggerFactory
@@ -82,6 +83,8 @@ data class ImportResult(
 class RunStore(internal val db: Database, private val directory: Path, private val clock: Clock = Clock.systemUTC()) {
     /** Je Nutzer ein Import zur Zeit, sonst könnten doppelte Läufe entstehen. */
     private val locks = ConcurrentHashMap<Long, ReentrantLock>()
+
+    val shoes = ShoeStore(db, clock)
 
     /** Neueste zuerst. */
     fun list(userId: Long): List<StoredRun> = db.transaction { stored(userId) }.filter { it.deletedAt == null }
@@ -199,6 +202,7 @@ class RunStore(internal val db: Database, private val directory: Path, private v
                 }
                 run.rating?.let { add("bewertung_$id.json", it.toJson().toByteArray()) }
             }
+            shoes.box(userId).takeIf { it.entries.isNotEmpty() }?.let { add(ShoeBox.FILE, it.toJson().toByteArray()) }
             // Eine unvollständige Sicherung soll auffallen.
             if (missing.isNotEmpty()) add("FEHLENDE_LAEUFE.txt", missing.joinToString("\n", "Diese Aufzeichnungen fehlen auf dem Server:\n").toByteArray())
         }
@@ -359,6 +363,10 @@ class RunStore(internal val db: Database, private val directory: Path, private v
                     val entry = zip.nextEntry ?: break
                     if (entry.isDirectory) continue
                     if (++files > MAX_FILES || bytes > MAX_UNPACKED) throw InvalidInput("Das ZIP enthält zu viele oder zu große Dateien.")
+                    if (entry.name == ShoeBox.FILE) {
+                        ShoeBox.parse(zip.readNBytes(MAX_SHOES).decodeToString())?.let { shoes.merge(userId, it) }
+                        continue
+                    }
                     val rated = RATING_FILE.matchEntire(entry.name.substringAfterLast('/'))?.groupValues?.get(1)?.toLongOrNull()
                     if (rated == null) bytes += add(zip)
                     else RunRating.fromJson(zip.readNBytes(MAX_RATING).decodeToString())?.let { ratings[rated] = it }
@@ -490,6 +498,7 @@ class RunStore(internal val db: Database, private val directory: Path, private v
                     userId, oldId, userId, record.id,
                 )
                 update("UPDATE shares SET run_id = ? WHERE user_id = ? AND run_id = ?", record.id, userId, oldId)
+                update("UPDATE OR IGNORE shoes SET name = ? WHERE user_id = ? AND name = ?", ShoeBox.runKey(record.id), userId, ShoeBox.runKey(oldId))
                 update("DELETE FROM runs WHERE user_id = ? AND id = ?", userId, oldId)
                 // Auch Geräte, die ihn schon geholt haben, sollen das Doppel loswerden.
                 markRemoved(userId, oldId)
@@ -570,6 +579,7 @@ class RunStore(internal val db: Database, private val directory: Path, private v
         /** Gegend aus den Kennzahlen. */
         private const val CELL = "json_extract(summary, '$.cell')"
         private const val MAX_RATING = 64 * 1024
+        private const val MAX_SHOES = 4_000_000
         private val LATEST = Instant.parse("2100-01-01T00:00:00Z").toEpochMilli()
         /** Wie RatingStore in der App. */
         private val EXPORT_NAME = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss")

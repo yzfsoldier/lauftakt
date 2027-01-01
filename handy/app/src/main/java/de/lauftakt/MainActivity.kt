@@ -20,6 +20,9 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import de.lauftakt.shoes.ShoeStore
+import de.lauftakt.shoes.ShoeBox
+import de.lauftakt.shoes.Shoe
 import de.lauftakt.history.RunRecord
 import de.lauftakt.history.RunRepository
 import androidx.compose.ui.graphics.ImageBitmap
@@ -376,6 +379,15 @@ class MainActivity : ComponentActivity(), AppActions {
         null
     }
 
+    override fun saveShoe(shoe: Shoe, active: Boolean) = changeShoes { box, now -> box.save(shoe, active, now) }
+    override fun deleteShoe(id: String) = changeShoes { box, now -> box.delete(id, now) }
+    override fun chooseShoe(runId: Long, shoe: String?) = changeShoes { box, now -> box.assign(runId, shoe, now) }
+
+    private fun changeShoes(change: (ShoeBox, Long) -> ShoeBox) = changeHistory(upload = true) {
+        ShoeStore.change(RunRepository.directory(this), change)
+        null
+    }
+
     override fun createReport(run: RunRecord) {
         ReportRunner.start(applicationContext, RunRepository.directory(this), run.id, ServerSync.reporter(this, run.id))
         refresh()
@@ -410,6 +422,7 @@ class MainActivity : ComponentActivity(), AppActions {
                 PlaceStore.load(RunRepository.directory(this@MainActivity))
                 PlaceStore.prune(RunRepository.directory(this@MainActivity), loaded)
                 RatingStore.load(RunRepository.directory(this@MainActivity))
+                ShoeStore.load(RunRepository.directory(this@MainActivity))
                 message to loaded
             }
             history = loaded

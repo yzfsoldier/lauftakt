@@ -130,6 +130,7 @@ fun Application.lauftakt(
                 install(LoginRequired) { this.accounts = accounts }
                 sync(config, accounts, runs, surroundings, reports)
                 syncServices(runs, reports)
+                syncShoes(runs)
                 shareRun("/sync/runs/{id}", config, shares)
             }
             protected("Browser") {
@@ -144,6 +145,7 @@ fun Application.lauftakt(
                 administration(config, administration, runs, letters)
                 runs(runs, surroundings, clock)
                 services(runs, reports, clock)
+                shoes(runs)
                 shareRun("/runs/{id}", config, shares)
                 ownShares(config, shares, runs)
                 // null heißt: Karte ausgeschaltet

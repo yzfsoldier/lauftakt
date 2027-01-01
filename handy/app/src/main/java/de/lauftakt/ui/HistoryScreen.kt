@@ -97,7 +97,7 @@ fun HistoryScreen(state: AppState, actions: AppActions, modifier: Modifier = Mod
         var sharing by rememberSaveable(record.id) { mutableStateOf(false) }
         if (sharing) ShareDialog(record.id, record.points.count { it.latitude != null } > 1, actions) { sharing = false }
         RunDetails(
-            record, state, onRate = { actions.saveRating(record.id, it) }, onTile = actions::mapTile, onReport = { actions.createReport(record) }, onBack = { selected = null }, onExport = { actions.exportRun(record) }, onShare = { sharing = true },
+            record, state, onRate = { actions.saveRating(record.id, it) }, onTile = actions::mapTile, onReport = { actions.createReport(record) }, onShoe = { actions.chooseShoe(record.id, it) }, onBack = { selected = null }, onExport = { actions.exportRun(record) }, onShare = { sharing = true },
             onDelete = {
                 selected = null
                 actions.deleteRun(record.id)
@@ -224,7 +224,7 @@ private fun RunRow(run: RunRecord, name: String, weather: Weather?, rating: RunR
 
 @Composable
 private fun RunDetails(
-    run: RunRecord, state: AppState, onRate: (RunRating) -> Unit, onTile: suspend (MapSource, MapTile) -> ImageBitmap?, onReport: () -> Unit, onBack: () -> Unit, onExport: () -> Unit, onShare: () -> Unit,
+    run: RunRecord, state: AppState, onRate: (RunRating) -> Unit, onTile: suspend (MapSource, MapTile) -> ImageBitmap?, onReport: () -> Unit, onShoe: (String?) -> Unit, onBack: () -> Unit, onExport: () -> Unit, onShare: () -> Unit,
     onDelete: () -> Unit, modifier: Modifier,
 ) {
     var confirming by rememberSaveable { mutableStateOf(false) }
@@ -242,7 +242,7 @@ private fun RunDetails(
                 RunTitle(name, run, state.weather[run.id], Modifier.weight(1f))
                 RunMenu(onExport, onShare.takeIf { state.server.sharing }) { confirming = true }
             }
-            RunContent(run, state, onRate, onReport)
+            RunContent(run, state, onRate, onReport, onShoe)
         }
         return
     }
@@ -280,7 +280,7 @@ private fun RunDetails(
                         Label("Ring: Start, Punkt: Ziel." + if (wind != null) " Pfeil: Windrichtung." else "")
                         if (incomplete) Label("Die Karte ist unvollständig. Öffne den Lauf mit Internetverbindung noch einmal.")
                     }
-                    RunContent(run, state, onRate, onReport)
+                    RunContent(run, state, onRate, onReport, onShoe)
                 }
             }
         }
@@ -335,7 +335,7 @@ private val SHEET_CORNER = 24.dp
 
 /** Alles zu einem Lauf unterhalb von Datum und Karte. */
 @Composable
-private fun RunContent(run: RunRecord, state: AppState, onRate: (RunRating) -> Unit, onReport: () -> Unit) {
+private fun RunContent(run: RunRecord, state: AppState, onRate: (RunRating) -> Unit, onReport: () -> Unit, onShoe: (String?) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Metric("Distanz", formatKm(run.distanceM), "km", Modifier.weight(1f))
         Metric("Laufzeit", formatDuration(run.durationMs), "", Modifier.weight(1f))
@@ -352,6 +352,7 @@ private fun RunContent(run: RunRecord, state: AppState, onRate: (RunRating) -> U
     }
     RatingPanel(state.ratings[run.id], onRate)
     ReportPanel(run.id, state, onReport)
+    RunShoePanel(run.id, state.shoes, onShoe)
     Panel {
         Text("Tempoverlauf", style = MaterialTheme.typography.titleMedium)
         PaceChart(run.points, run.paceSeconds.toFloat())

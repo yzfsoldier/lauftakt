@@ -36,6 +36,9 @@ export interface ReportState {
   report: { summary: string; points: { title: string; text: string }[]; suggestions: { text: string; reason: string }[]; model: string; unknownNumbers: string[] } | null
 }
 /** Null heißt: noch nicht festgelegt, beim Speichern unverändert. */
+/** [distanceM] enthält [startM], was schon vor Lauftakt gelaufen war. */
+export interface Shoe { id: string; model: string; size: string; startM: number; distanceM: number; runs: number; active: boolean }
+export interface RunShoe { id: string; label: string }
 export interface TrainingValues { goal: string | null; pace: number | null; cadence: number | null; reports: boolean }
 
 type Series = (number | null)[]
@@ -53,7 +56,7 @@ export interface Run {
   maxHeartRate: number | null; ascentM: number | null; descentM: number | null; calories: number | null; powerW: number | null
   trainingEffect: number | null; targetPace: number | null; onTarget: number | null; tooFast: number | null; tolerance: number
   firstHalfPace: number; secondHalfPace: number; pauses: number; pausedMs: number; contactMs: number | null
-  oscillationCm: number | null; stepM: number | null; splits: { label: string; pace: number }[]; rating: Rating | null; weather: Weather | null; course: Course
+  oscillationCm: number | null; stepM: number | null; splits: { label: string; pace: number }[]; rating: Rating | null; weather: Weather | null; course: Course; shoe: RunShoe | null
 }
 
 export interface Summary {

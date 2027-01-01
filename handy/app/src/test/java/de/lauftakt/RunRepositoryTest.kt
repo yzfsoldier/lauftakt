@@ -6,6 +6,8 @@ import android.content.ContentValues
 import android.database.MatrixCursor
 import android.net.Uri
 import android.provider.MediaStore
+import de.lauftakt.shoes.ShoeStore
+import de.lauftakt.shoes.Shoe
 import de.lauftakt.history.RunRepository
 import de.lauftakt.rating.Feeling
 import de.lauftakt.rating.RatingStore
@@ -106,6 +108,21 @@ class RunRepositoryTest {
         val backup = picked("backup2.zip", zip.toByteArray())
         assertEquals(RunRepository.ImportResult(2, 0, 0), repository().import(listOf(backup), null))
         assertEquals(before, repository().load(null))
+    }
+
+    @Test fun backupContainsShoes() {
+        download(1, "lauftakt_a.csv", RunSamples.file(900, 1000))
+        repository().load(null)
+        ShoeStore.change(directory) { box, now -> box.save(Shoe("s", "Pegasus", "43", 5000), true, now) }
+        val before = ShoeStore.read(directory).entries
+        val target = Uri.parse("content://dokumente/backup.zip")
+        val zip = ByteArrayOutputStream()
+        shadowOf(resolver).registerOutputStream(target, zip)
+        assertEquals(1, repository().exportAll(target, null))
+        files.clear()
+        directory.deleteRecursively()
+        assertEquals(RunRepository.ImportResult(1, 0, 0), repository().import(listOf(picked("backup2.zip", zip.toByteArray())), null))
+        assertEquals(before, ShoeStore.read(directory).entries)
     }
 
     @Test fun backupContainsRatings() {

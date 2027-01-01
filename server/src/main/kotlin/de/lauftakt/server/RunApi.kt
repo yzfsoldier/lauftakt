@@ -57,6 +57,7 @@ data class RunAnswer(
     val targetPace: Int?, val onTarget: Float?, val tooFast: Float?, val tolerance: Float, val firstHalfPace: Int, val secondHalfPace: Int,
     val pauses: Int, val pausedMs: Long, val contactMs: Int?, val oscillationCm: Float?, val stepM: Float?,
     val splits: List<SplitAnswer>, val rating: RatingAnswer?, val weather: WeatherAnswer?, val course: Course,
+    /** Nur für den Besitzer, nicht in geteilten Läufen. */ val shoe: RunShoe?,
 )
 
 @Serializable
@@ -122,6 +123,7 @@ internal fun Route.runs(store: RunStore, surroundings: Surroundings, clock: Cloc
         val user = call.session.user
         call.respond(call.onRun { userId, id ->
             store.find(userId, id)?.let { stored -> store.load(userId, id)?.first?.answer(stored, store.places(userId), ZoneId.of(user.timezone)) }
+                ?.copy(shoe = store.shoes.box(userId).of(id)?.let { RunShoe(it.id, it.label) })
         })
     }
     delete("/runs/{id}") { call.done(store::delete) }
@@ -163,7 +165,7 @@ internal fun RunRecord.answer(stored: StoredRun, places: Map<String, String>, zo
     contactMs, oscillationCm.finite(), stepM.finite(), splits.map { SplitAnswer(it.label, it.paceSeconds) },
     stored.rating?.let { RatingAnswer(it.effort, it.effort?.let(RunRating::effortLabel), it.feeling?.label, it.feeling?.symbol, it.feeling?.let { f -> f.ordinal + 1 }, it.note) },
     stored.weatherAnswer(this),
-    course(points),
+    course(points), shoe = null,
 )
 
 private fun course(points: List<RunPoint>) = Course(

@@ -7,6 +7,8 @@ import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
 import android.util.Log
+import de.lauftakt.shoes.ShoeStore
+import de.lauftakt.shoes.ShoeBox
 import de.lauftakt.rating.RatingStore
 import de.lauftakt.rating.RunRating
 import de.lauftakt.sync.Syncer
@@ -66,7 +68,8 @@ class RunRepository(private val resolver: ContentResolver, private val directory
                         while (true) {
                             val entry = zip.nextEntry ?: break
                             val rated = RatingStore.runId(entry.name)
-                            if (rated != null) addRating(zip, rated)
+                            if (entry.name == ShoeBox.FILE) addShoes(zip)
+                            else if (rated != null) addRating(zip, rated)
                             else if (!entry.isDirectory) tally.add(zip)
                         }
                     }
@@ -150,6 +153,16 @@ class RunRepository(private val resolver: ContentResolver, private val directory
         }
     }
 
+    private fun addShoes(input: InputStream) {
+        val temp = File(directory, "import.tmp")
+        try {
+            copy(input, temp)
+            ShoeBox.parse(temp.readText())?.let { ShoeStore.merge(directory, it) }
+        } finally {
+            temp.delete()
+        }
+    }
+
     /** Schreibt einen Lauf als CSV in die vom Nutzer gewählte Datei. */
     @Synchronized
     fun export(id: Long, target: Uri, recording: String?) {
@@ -175,6 +188,12 @@ class RunRepository(private val resolver: ContentResolver, private val directory
                 rating.inputStream().use { it.copyTo(zip) }
                 zip.closeEntry()
             }
+        }
+        val shoes = ShoeStore.read(directory)
+        if (shoes.entries.isNotEmpty()) {
+            zip.putNextEntry(ZipEntry(ShoeBox.FILE))
+            zip.write(shoes.toJson().toByteArray())
+            zip.closeEntry()
         }
         runs.size
     }

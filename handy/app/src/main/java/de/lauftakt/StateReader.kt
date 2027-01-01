@@ -3,6 +3,7 @@ package de.lauftakt
 import android.content.Context
 import android.os.PowerManager
 import android.os.SystemClock
+import de.lauftakt.shoes.ShoeStore
 import de.lauftakt.place.PlaceStore
 import de.lauftakt.rating.RatingStore
 import de.lauftakt.report.ReportRunner
@@ -58,6 +59,7 @@ internal class StateReader(private val context: Context, private val settings: S
             weather = WeatherStore.weather,
             places = PlaceStore.places,
             ratings = RatingStore.ratings,
+            shoes = ShoeStore.box,
             diagnostics = diagnostics(now),
             receiving = WatchService.receiving(),
             realtime = LiveLink.active?.let { realtime(it, now) },
