@@ -226,7 +226,7 @@ class RunTest {
         assertEquals(listOf(record.distanceM, record.paceSeconds, record.heartRate, record.ascentM), listOf(answer.distanceM, answer.pace, answer.heartRate, answer.ascentM))
         assertEquals(record.points.map { it.pace }, answer.course.pace)
         assertTrue(answer.course.slope[10]!! > 0 && answer.course.slope.let { it[it.size - 10]!! } < 0)
-        for (path in listOf("/api/runs", "/api/runs/${row.id}", "/api/stats?period=week", "/api/calendar", "/api/map")) assertEquals(path, HttpStatusCode.Unauthorized, read(path, null).status)
+        for (path in listOf("/api/runs", "/api/runs/${row.id}", "/api/stats?period=week", "/api/calendar", "/api/weekly?weeks=12", "/api/map")) assertEquals(path, HttpStatusCode.Unauthorized, read(path, null).status)
         for (id in listOf("${row.id}", "0", "x")) assertEquals(HttpStatusCode.NotFound, read("/api/runs/$id", cookie(bert)).status)
         assertEquals("[]", read("/api/runs", cookie(bert)).bodyAsText())
     }
@@ -252,6 +252,10 @@ class RunTest {
             for (id in ids() - newest) assertEquals("$id", emptyList<NewRecordAnswer>(), records(id))
             val token = Shares(db).start(anna.id, newest, true)!!.token
             assertTrue("nicht für Fremde", "\"records\":[]" in read("/api/shared/$token", null).bodyAsText())
+            val weekly = Json.decodeFromString<WeeklyAnswer>(read("/api/weekly?weeks=12", cookie).bodyAsText())
+            assertEquals(12, weekly.weeks.size)
+            assertEquals("in Berlin schon die neue Woche", listOf(4000, 0, 0, 0, 5000), weekly.weeks.takeLast(5).map { it.distanceM })
+            for (bad in listOf("", "?weeks=13", "?weeks=x")) assertEquals(bad, HttpStatusCode.BadRequest, read("/api/weekly$bad", cookie).status)
             suspend fun calendar(query: String) = Json.decodeFromString<CalendarAnswer>(read("/api/calendar$query", cookie).bodyAsText())
             val month = calendar("")
             assertEquals("Dezember 2026", month.title)

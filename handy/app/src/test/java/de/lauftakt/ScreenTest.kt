@@ -20,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.doubleClick
@@ -1092,6 +1093,23 @@ class ScreenTest {
         compose.onNodeWithText("Neuer Rekord").assertIsDisplayed()
         state = state.copy(openRun = runs[2].id)
         compose.onNodeWithText("Rekord", substring = true).assertDoesNotExist()
+    }
+
+    @Test @Config(qualifiers = "w360dp-h800dp-xhdpi") fun weeklyChartShowsTheWeeks() {
+        val today = LocalDate.of(2026, 12, 30)
+        val runs = (0L..40).filter { it % 7 != 3L }.map { RunSamples.on(today.minusWeeks(it), 3000 + (it * 37 % 11).toInt() * 900) }
+        compose.setContent { LauftaktTheme(false) { Surface(color = MaterialTheme.colorScheme.background) { de.lauftakt.ui.StatsScreen(idle.copy(history = runs), actions, today = today) } } }
+        val chart = compose.onNodeWithContentDescription("Diagramm Kilometer pro Woche")
+        compose.onNodeWithText("Gestrichelt: Diese Woche läuft noch.", substring = true).performScrollTo()
+        chart.performTouchInput { click(centerRight) }
+        compose.onNodeWithText("28. Dez. – 3. Jan.: 3,00 km").assertIsDisplayed()
+        save("wochen-12")
+        chart.performTouchInput { swipe(center, center.copy(x = left + 300f)) }
+        compose.onNodeWithText("28. Dez. – 3. Jan.: 3,00 km").assertDoesNotExist()
+        compose.onNodeWithText("52 Wochen").performScrollTo().performClick()
+        compose.onNodeWithText("Tippe auf das Diagramm für Details.").assertExists()
+        compose.onNodeWithText("Gestrichelt: Diese Woche läuft noch.", substring = true).performScrollTo()
+        save("wochen-52")
     }
 
     @Test @Config(qualifiers = "w360dp-h800dp-xhdpi") fun calendarShowsActiveDays() {

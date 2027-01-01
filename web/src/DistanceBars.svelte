@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tr } from './lang'
   import type { Bucket } from './api'
+  import { distanceAxis } from './chart'
   import { km, pace } from './format'
 
   let { buckets }: { buckets: Bucket[] } = $props()
@@ -15,10 +16,7 @@
     picked = null
   })
 
-  const highest = $derived(Math.max(...buckets.map((b) => b.summary.distanceM)) / 1000)
-  const step = $derived([1, 2, 5, 10, 20, 50, 100, 200, 500, 1000].find((s) => highest / s <= 4) ?? 2000)
-  const top = $derived(Math.max(Math.ceil(highest / step), 1) * step)
-  const ticks = $derived(Array.from({ length: top / step + 1 }, (_, i) => i * step))
+  const { top, ticks } = $derived(distanceAxis(Math.max(...buckets.map((b) => b.summary.distanceM)) / 1000))
   const slot = $derived((width - LEFT) / buckets.length)
   const bar = $derived(Math.max(1, Math.min(slot - 2, slot * 0.7, 40)))
   const y = (value: number) => BASE - (value / top) * (BASE - TOP)

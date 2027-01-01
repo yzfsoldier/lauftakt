@@ -5,7 +5,7 @@ plugins {
     application
 }
 
-version = "0.22"
+version = "0.23"
 
 // Die App baut dieselben Module mit einer anderen Kotlin-Version, die Ergebnisse dürfen sich nicht mischen.
 subprojects { layout.buildDirectory = rootProject.layout.buildDirectory.dir(name) }

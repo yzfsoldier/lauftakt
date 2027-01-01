@@ -8,6 +8,7 @@
   import { recordName, recordValue } from './records'
   import { follow } from './router.svelte'
   import type { Load } from './session'
+  import WeeklyChart from './WeeklyChart.svelte'
 
   let { timezone, load }: { timezone: string; load: Load } = $props()
   const PERIODS = { week: tr('Woche', 'Week'), month: tr('Monat', 'Month'), year: tr('Jahr', 'Year'), total: tr('Gesamt', 'Total') }
@@ -49,6 +50,7 @@
       </div>
       <CalendarView {timezone} {load} />
     </section>
+    <WeeklyChart {load} />
   {/if}
   <div class="periods" role="group" aria-label={tr('Zeitraum', 'Period')}>
     {#each Object.entries(PERIODS) as [key, label] (key)}

@@ -101,6 +101,23 @@ class StatisticsTest {
         assertEquals("Kein Lauf in diesem Monat", statistics.calendar(0, LocalDate.of(2027, 2, 3), runs).summary)
     }
 
+    @Test fun weeklyDistanceEndsWithThisWeek() {
+        val weekly = statistics.weekly(12, today, runs)
+        assertEquals(listOf(0, 0, 0, 0, 4000, 0, 0, 0, 0, 5000, 5000, 16_000), weekly.weeks.map { it.distanceM })
+        assertEquals("28. Dez. – 3. Jan.", weekly.weeks.last().name)
+        assertEquals(listOf("28. Dez.", 2), weekly.weeks.last().let { listOf(it.label, it.runs) })
+        // Seit dem ersten Lauf, ohne die laufende Woche: 14 km in 7 Wochen.
+        assertEquals(2000, weekly.averageM)
+        assertTrue(weekly.hint.startsWith("Im Schnitt 2,00 km pro Woche."))
+        assertEquals("mehr als 12 Wochen gibt es noch nicht", listOf(12), weekly.ranges)
+        val old = runs + RunSamples.on(today.minusWeeks(29), 3000)
+        assertEquals(listOf(12, 26, 52), statistics.weekly(12, today, old).ranges)
+        assertEquals(26, statistics.weekly(26, today, old).weeks.size)
+        assertEquals("beginnt mit dem ersten Lauf", listOf(30, 3000), statistics.weekly(52, today, old).weeks.let { listOf(it.size, it.first().distanceM) })
+        assertEquals(12, statistics.weekly(12, today, emptyList()).weeks.size)
+        assertNull(statistics.weekly(12, today, listOf(runs.first())).averageM)
+    }
+
     @Test fun recordsFindFastestLongestAndStreak() {
         val records = statistics.records(runs).associateBy { it.kind }
         fun value(kind: Record.Kind) = records.getValue(kind).value

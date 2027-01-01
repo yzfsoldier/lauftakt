@@ -28,14 +28,18 @@ import kotlin.math.ceil
 
 private val STEPS = listOf(1, 2, 5, 10, 20, 50, 100, 200, 500, 1000)
 
+/** Schrittweite und oberes Ende einer Achse in Kilometern, die bei 0 beginnt. */
+internal fun distanceAxis(highest: Float): Pair<Int, Int> {
+    val step = STEPS.firstOrNull { highest / it <= 4 } ?: 2000
+    return step to maxOf(ceil(highest / step).toInt(), 1) * step
+}
+
 /** Distanz je Tag, Monat oder Jahr. Tippen zeigt die Werte eines Balkens. */
 @Composable
 fun DistanceBars(buckets: List<Bucket>) {
     var picked by remember(buckets) { mutableStateOf<Int?>(null) }
     Label(picked?.let { describe(buckets[it]) } ?: tr("Kilometer. Tippe auf einen Balken für Details.", "Kilometres. Tap a bar for details."))
-    val highest = buckets.maxOf { it.summary.distanceM } / 1000f
-    val step = STEPS.firstOrNull { highest / it <= 4 } ?: 2000
-    val top = maxOf(ceil(highest / step).toInt(), 1) * step
+    val (step, top) = distanceAxis(buckets.maxOf { it.summary.distanceM } / 1000f)
     val bar = MaterialTheme.colorScheme.primary
     val grid = MaterialTheme.colorScheme.outlineVariant
     val text = MaterialTheme.typography.labelMedium.copy(

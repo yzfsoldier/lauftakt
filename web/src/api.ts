@@ -79,6 +79,9 @@ export interface Stats {
   title: string; summary: Summary; weeks: number; previous: string; previousDistanceM: number | null; hasEarlier: boolean
   buckets: Bucket[]; records: RunningRecord[]; streak: Streak
 }
+export interface Week { label: string; name: string; distanceM: number; runs: number }
+/** Die laufende Woche steht zuletzt. */
+export interface Weekly { weeks: Week[]; hint: string; ranges: number[] }
 export interface CalendarDay { day: number; /** Mit Wochentag und Zahl der Läufe. */ name: string; today: boolean; runs: RunRow[] }
 /** [blanks]: leere Felder vor dem Ersten. */
 export interface Calendar { title: string; summary: string; weekdays: string[]; blanks: number; days: CalendarDay[]; hasEarlier: boolean }

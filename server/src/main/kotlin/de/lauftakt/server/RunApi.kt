@@ -10,6 +10,7 @@ import de.lauftakt.rating.RunRating
 import de.lauftakt.stats.Period
 import de.lauftakt.stats.Record
 import de.lauftakt.stats.Statistics
+import de.lauftakt.stats.WeeklyDistance
 import de.lauftakt.stats.Summary
 import io.ktor.http.ContentDisposition
 import io.ktor.http.ContentType
@@ -86,6 +87,9 @@ data class StatsAnswer(
     val buckets: List<BucketAnswer>, val records: List<RecordAnswer>, /** Hängt nicht vom Zeitraum ab. */ val streak: StreakAnswer,
 )
 
+@Serializable data class WeekAnswer(val label: String, val name: String, val distanceM: Int, val runs: Int)
+@Serializable data class WeeklyAnswer(val weeks: List<WeekAnswer>, val hint: String, val ranges: List<Int>)
+
 @Serializable data class CalendarDayAnswer(val day: Int, val name: String, val today: Boolean, val runs: List<RunRow>)
 @Serializable data class CalendarAnswer(val title: String, val summary: String, val weekdays: List<String>, val blanks: Int, val days: List<CalendarDayAnswer>, val hasEarlier: Boolean)
 
@@ -160,6 +164,14 @@ internal fun Route.runs(store: RunStore, surroundings: Surroundings, clock: Cloc
     get("/calendar") {
         val user = call.session.user
         call.respond(withContext(Dispatchers.IO) { calendar(store, user.id, call.offset(), ZoneId.of(user.timezone), clock) })
+    }
+    get("/weekly") {
+        val user = call.session.user
+        val zone = ZoneId.of(user.timezone)
+        val count = call.request.queryParameters["weeks"]?.toIntOrNull()?.takeIf { it in WeeklyDistance.RANGES } ?: throw noPeriod()
+        val runs = withContext(Dispatchers.IO) { store.counted(user.id) }
+        val weekly = Statistics(zone).weekly(count, LocalDate.now(clock.withZone(zone)), runs)
+        call.respond(WeeklyAnswer(weekly.weeks.map { WeekAnswer(it.label, it.name, it.distanceM, it.runs) }, weekly.hint, weekly.ranges))
     }
     get("/stats") {
         val user = call.session.user

@@ -20,6 +20,13 @@ export function axis(values: number[], include: number[], steps: number[]): Axis
   return { min, max, ticks }
 }
 
+/** Achse in Kilometern, die bei 0 beginnt. */
+export function distanceAxis(highest: number): { top: number; ticks: number[] } {
+  const step = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000].find((s) => highest / s <= 4) ?? 2000
+  const top = Math.max(Math.ceil(highest / step), 1) * step
+  return { top, ticks: Array.from({ length: top / step + 1 }, (_, i) => i * step) }
+}
+
 export const ALTITUDE_STEPS = [5, 10, 20, 50, 100, 200, 500]
 
 export const known = (values: (number | null)[]) => values.filter((v): v is number => v !== null)

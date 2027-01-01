@@ -78,6 +78,20 @@ data class CalendarMonth(
     }
 }
 
+/** [label] steht unter dem Diagramm, [name] beim Ablesen. */
+data class WeekDistance(val label: String, val name: String, val distanceM: Int, val runs: Int)
+
+/** Kilometer je Kalenderwoche, die laufende Woche zuletzt. */
+data class WeeklyDistance(
+    val weeks: List<WeekDistance>, /** Schnitt der abgeschlossenen Wochen seit dem ersten Lauf, null ohne welche. */ val averageM: Int?,
+    /** Zeiträume in Wochen, die bei diesem Verlauf etwas Neues zeigen. */ val ranges: List<Int>,
+) {
+    val hint: String get() = (averageM?.let { tr("Im Schnitt ${"%.2f".format(Lang.current.locale, it / 1000.0)} km pro Woche. ", "${"%.2f".format(Lang.current.locale, it / 1000.0)} km per week on average. ") } ?: "") +
+        tr("Gestrichelt: Diese Woche läuft noch.", "Dashed: this week is not over yet.")
+
+    companion object { val RANGES = listOf(12, 26, 52) }
+}
+
 /** Reine Berechnungen über den Verlauf. [zone] bestimmt, an welchem Tag ein Lauf begann. */
 class Statistics(private val zone: ZoneId) {
     fun date(run: RunRecord): LocalDate =
@@ -110,6 +124,21 @@ class Statistics(private val zone: ZoneId) {
                 CalendarDay(day, "${day.format(dayName)}: $count", found)
             }.toList(),
             runs.any { date(it) < span.start },
+        )
+    }
+
+    /** Die letzten [count] Wochen. Vor dem ersten Lauf beginnt das Diagramm nur, wenn es sonst zu kurz wäre. */
+    fun weekly(count: Int, today: LocalDate, runs: List<RunRecord>): WeeklyDistance {
+        val now = monday(today)
+        val byWeek = runs.groupBy { monday(date(it)) }
+        val first = byWeek.keys.minOrNull() ?: now
+        val known = ChronoUnit.WEEKS.between(first, now).toInt() + 1
+        val starts = (known.coerceIn(minOf(count, WeeklyDistance.RANGES.first()), count) - 1 downTo 0).map { now.minusWeeks(it.toLong()) }
+        fun meters(start: LocalDate) = byWeek[start].orEmpty().sumOf { it.distanceM }
+        return WeeklyDistance(
+            starts.map { WeekDistance(it.format(day), title(Period.WEEK, Span(it, it.plusWeeks(1))), meters(it), byWeek[it].orEmpty().size) },
+            starts.filter { it >= first && it < now }.takeIf { it.isNotEmpty() }?.map(::meters)?.average()?.roundToInt(),
+            WeeklyDistance.RANGES.filterIndexed { i, _ -> i == 0 || known > WeeklyDistance.RANGES[i - 1] },
         )
     }
 
