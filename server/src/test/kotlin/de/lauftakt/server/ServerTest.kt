@@ -78,7 +78,7 @@ class ServerTest {
         assertEquals(HttpStatusCode.Forbidden, send("/api/setup", setup("falsch")).status)
         assertFalse(accounts.hasUsers())
         val done = send("/api/setup", setup())
-        assertEquals("""{"name":"jörg","admin":true,"timezone":"Europe/Berlin"}""", done.bodyAsText())
+        assertEquals("""{"name":"jörg","admin":true,"timezone":"Europe/Berlin","firstName":"","lastName":""}""", done.bodyAsText())
         assertEquals(HttpStatusCode.OK, read("/api/me", cookie(done)).status)
         assertEquals(HttpStatusCode.Conflict, send("/api/setup", setup(name = "zweiter")).status)
         assertNull(accounts.createFirstAdmin("zweiter", PASSWORD, "UTC"))
@@ -177,6 +177,22 @@ class ServerTest {
         db.transaction { update("UPDATE users SET locked = 1") }
         assertNull(accounts.session(used))
         assertNull(accounts.login("anna", PASSWORD))
+    }
+
+    @Test fun realNameIsOptionalAndOnlyForDisplay() = server {
+        val cookie = cookie(send("/api/setup", setup().dropLast(1) + ""","firstName":" Jörg ","lastName":"von  Berg"}"""))
+        assertTrue(""""name":"jörg",""" in read("/api/me", cookie).bodyAsText())
+        assertTrue(""""firstName":"Jörg","lastName":"von Berg"""" in read("/api/me", cookie).bodyAsText())
+        fun name(first: String, last: String = "") = """{"firstName":"$first","lastName":"$last"}"""
+        assertEquals(HttpStatusCode.Unauthorized, send("/api/me/name", name("X")).status)
+        for (bad in listOf("x".repeat(61), "a\\u0000b")) assertEquals(HttpStatusCode.UnprocessableEntity, send("/api/me/name", name(bad), cookie).status)
+        assertTrue(""""firstName":"Jo"""" in send("/api/me/name", name("Jo"), cookie).bodyAsText())
+        assertEquals("anmelden geht nur mit dem Benutzernamen", HttpStatusCode.Unauthorized, send("/api/login", login("Jo")).status)
+        assertTrue(""""firstName":"Jo","lastName":""""" in send("/api/login", login("jörg")).bodyAsText())
+        send("/api/admin/invites", "{}", cookie)
+        assertTrue(""""createdBy":"Jo"""" in read("/api/admin", cookie).bodyAsText())
+        assertTrue(""""firstName":""""" in send("/api/me/name", name(" "), cookie).bodyAsText())
+        assertTrue(""""createdBy":"jörg"""" in read("/api/admin", cookie).bodyAsText())
     }
 
     @Test fun timezoneCanBeChanged() = server {

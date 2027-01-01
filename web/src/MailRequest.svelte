@@ -39,7 +39,7 @@
     </p>
   {:else}
     {#if purpose === 'password'}
-      <label>{tr('Name oder E-Mail-Adresse', 'Name or email address')} <input bind:value name="username" autocomplete="username" autocapitalize="none" required maxlength="254" /></label>
+      <label>{tr('Benutzername oder E-Mail-Adresse', 'Username or email address')} <input bind:value name="username" autocomplete="username" autocapitalize="none" required maxlength="254" /></label>
     {:else}
       <label>
         {tr('E-Mail-Adresse', 'Email address')}

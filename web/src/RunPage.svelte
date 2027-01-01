@@ -187,7 +187,7 @@
       </div>
     </div>
     {#if !shared}
-    <SharePanel {id} {located} {load} />
+    <SharePanel {timezone} {id} {located} {load} />
     <section class="panel remove">
       {#if asking}
         <p>{tr('Der Lauf verschwindet auch auf dem Handy. Im Papierkorb lässt er sich 30 Tage lang wiederherstellen.', 'The run also disappears from your phone. You can restore it from the trash for 30 days.')}</p>

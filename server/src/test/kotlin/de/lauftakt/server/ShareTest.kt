@@ -28,6 +28,11 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.nio.file.Files
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
 
 class ShareTest {
     @get:Rule val folder = TemporaryFolder()
@@ -35,7 +40,13 @@ class ShareTest {
     private val db by lazy { Database(data) }
     private val accounts by lazy { Accounts(db) }
     private val store by lazy { RunStore(db, data) }
-    private val shares by lazy { Shares(db) }
+    private var now = Instant.parse("2026-12-31T12:00:00Z")
+    private val clock = object : Clock() {
+        override fun getZone(): ZoneId = ZoneOffset.UTC
+        override fun withZone(zone: ZoneId) = this
+        override fun instant() = now
+    }
+    private val shares by lazy { Shares(db, clock) }
     private lateinit var anna: User
     private lateinit var bert: User
     private var run = 0L
@@ -125,6 +136,28 @@ class ShareTest {
             share(anna, """{"hideEnds":false}""")
             assertTrue(points(open(url).bodyAsText()) > hidden)
         }
+    }
+
+    @Test fun linkExpiresAfter48Hours() {
+        val share = shares.start(anna.id, run, true)!!
+        assertEquals(now.plus(Duration.ofHours(48)).toEpochMilli(), share.until)
+        now += Duration.ofHours(47)
+        // Die Karte zu ändern verlängert nicht.
+        assertEquals(share.token to share.until, shares.start(anna.id, run, false)!!.let { it.token to it.until })
+        shares.purgeOld()
+        assertNotNull(shares.open(share.token))
+        now += Duration.ofHours(1)
+        fun rows() = db.transaction { query("SELECT 1 FROM shares") {} }.size
+        assertEquals("gilt auch vor dem Aufräumen nicht mehr", 1, rows())
+        assertNull(shares.open(share.token))
+        assertNull(shares.find(anna.id, run))
+        assertEquals(emptyList<Share>(), shares.list(anna.id))
+        val fresh = shares.start(anna.id, run, true)!!
+        assertNotEquals(share.token, fresh.token)
+        assertEquals(now.plus(Duration.ofHours(48)).toEpochMilli(), fresh.until)
+        now += Duration.ofHours(48)
+        shares.purgeOld()
+        assertEquals(0, rows())
     }
 
     @Test fun sharingEndsWithTheRunAndPausesWithTheAccount() {

@@ -2,12 +2,15 @@
   import { tr } from './lang'
   import { onMount } from 'svelte'
   import { api, message, type User } from './api'
+  import NameFields from './NameFields.svelte'
 
   /** [open]: Registrierung ohne E-Mail, also auch ohne Link. */
   let { open = false, onenter }: { open?: boolean; onenter: (user: User) => void } = $props()
   const token = location.hash.slice(1)
   let checked = $state(false)
   const valid = $derived(open || checked)
+  let first = $state('')
+  let last = $state('')
   let name = $state('')
   let password = $state('')
   let error = $state('')
@@ -29,7 +32,8 @@
     error = ''
     try {
       const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
-      onenter(await (open ? api<User>('POST', '/register', { name, password, timezone }) : api<User>('POST', '/invite/accept', { token, name, password, timezone })))
+      const account = { name, password, timezone, firstName: first, lastName: last }
+      onenter(await (open ? api<User>('POST', '/register', account) : api<User>('POST', '/invite/accept', { token, ...account })))
     } catch (e) {
       error = message(e)
     } finally {
@@ -41,8 +45,9 @@
 <form class="panel" onsubmit={submit}>
   <h1>{tr('Konto anlegen', 'Create account')}</h1>
   {#if valid}
-    <p class="soft">{tr('Wähle einen Namen und ein Passwort. Andere Nutzer sehen deine Läufe nicht.', 'Choose a name and a password. Other users cannot see your runs.')}</p>
-    <label>{tr('Name', 'Name')} <input bind:value={name} name="username" autocomplete="username" autocapitalize="none" required minlength="2" maxlength="40" /></label>
+    <p class="soft">{tr('Wähle einen Benutzernamen und ein Passwort. Andere Nutzer sehen deine Läufe nicht.', 'Choose a username and a password. Other users cannot see your runs.')}</p>
+    <NameFields bind:first bind:last />
+    <label>{tr('Benutzername', 'Username')} <input bind:value={name} name="username" autocomplete="username" autocapitalize="none" required minlength="2" maxlength="40" /></label>
     <label>
       {tr('Passwort', 'Password')}
       <input bind:value={password} name="password" type="password" autocomplete="new-password" required minlength="10" maxlength="200" />

@@ -46,10 +46,12 @@ private fun serve(config: Config) {
         log.info("{} {}", tr("Noch kein Konto vorhanden. Zum Einrichten ${config.origin} öffnen und diesen Code eingeben:", "There is no account yet. To set up the server, open ${config.origin} and enter this code:"), setupCode)
     }
     log.info("Lauftakt-Server {} für {} auf Port {}", VERSION, config.origin, config.port)
-    // Beim Start und danach zweimal am Tag.
+    // Beim Start und danach stündlich.
+    val shares = Shares(db)
     Executors.newSingleThreadScheduledExecutor { Thread(it, "papierkorb").apply { isDaemon = true } }.scheduleWithFixedDelay({
         try { runs.purgeOld() } catch (e: Exception) { log.warn("Papierkorb nicht geleert", e) }
-    }, 0, 12, TimeUnit.HOURS)
+        try { shares.purgeOld() } catch (e: Exception) { log.warn("Abgelaufene Links nicht gelöscht", e) }
+    }, 0, 1, TimeUnit.HOURS)
     val backup = Backup(db, config.data)
     Executors.newSingleThreadScheduledExecutor { Thread(it, "sicherung").apply { isDaemon = true } }.scheduleWithFixedDelay({
         try { backup.createIfDue() } catch (e: Exception) { log.error("Datenbank nicht gesichert", e) }

@@ -20,6 +20,7 @@ import java.time.Clock
 @Serializable data class ManagedUserAnswer(
     val id: Long, val name: String, val admin: Boolean, val locked: Boolean, val self: Boolean, val createdAt: Long, val lastSeen: Long?,
     val devices: Int, val bytes: Long, val hasPassword: Boolean, val linked: Boolean, val email: String?,
+    val firstName: String, val lastName: String,
 )
 @Serializable data class InviteAnswer(val id: Long, val createdBy: String, val expiresAt: Long, val email: String?)
 @Serializable data class LogAnswer(val at: Long, val actor: String, val action: String)
@@ -35,7 +36,7 @@ import java.time.Clock
 /** Ohne [url], wenn der Link per Mail hinausging. */
 @Serializable data class NewInviteAnswer(val url: String? = null)
 @Serializable data class InviteRequest(val token: String)
-@Serializable data class AcceptRequest(val token: String, val name: String, val password: String, val timezone: String)
+@Serializable data class AcceptRequest(val token: String, val name: String, val password: String, val timezone: String, val firstName: String = "", val lastName: String = "")
 
 /** Nur nach [LoginRequired]. Die Rolle kommt bei jeder Anfrage frisch aus der Datenbank. */
 private val AdminRequired = createRouteScopedPlugin("AdminRequired") {
@@ -63,6 +64,7 @@ internal fun Route.administration(config: Config, administration: Administration
                         ManagedUserAnswer(
                             it.user.id, it.user.name, it.user.role == Role.ADMIN, it.locked, it.user.id == session.user.id, it.createdAt, it.lastSeen,
                             it.devices, runs.size(it.user.id), it.hasPassword, it.linked, it.email,
+                            it.user.real.first, it.user.real.last,
                         )
                     },
                     administration.invites().map { InviteAnswer(it.id, it.createdBy, it.expiresAt, it.email) },
@@ -99,7 +101,7 @@ internal fun Route.administration(config: Config, administration: Administration
             val token = administration.invite(admin, email)
             if (email == null || letters == null) return@withContext NewInviteAnswer("${config.origin}/einladung#$token")
             try {
-                mailing { letters.invite(email, admin.name, token) }
+                mailing { letters.invite(email, admin.shown, token) }
             } catch (e: ApiError) {
                 administration.dropInvite(token)
                 throw e
@@ -139,7 +141,8 @@ internal fun Route.invites(config: Config, accounts: Accounts, administration: A
         if (!attempts.allow(call.address())) tooMany()
         withContext(Dispatchers.IO) {
             administration.requirePasswords(config)
-            val user = administration.acceptInvite(request.token, request.name, request.password, request.timezone) ?: gone()
+            val real = RealName.of(request.firstName, request.lastName)
+            val user = administration.acceptInvite(request.token, request.name, request.password, request.timezone)?.let { accounts.rename(it, real) } ?: gone()
             cookies.set(call, accounts.startSession(user, call.device()))
             call.respond(user.answer())
         }

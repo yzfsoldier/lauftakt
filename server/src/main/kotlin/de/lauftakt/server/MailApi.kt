@@ -20,45 +20,60 @@ import java.time.Clock
 @Serializable data class EmailRequest(val email: String)
 @Serializable data class ChangeEmailRequest(val email: String, val password: String)
 @Serializable data class TokenRequest(val token: String)
-@Serializable data class RegisterRequest(val name: String, val password: String, val timezone: String)
+@Serializable data class RegisterRequest(val name: String, val password: String, val timezone: String, val firstName: String = "", val lastName: String = "")
 
 private val log = LoggerFactory.getLogger("de.lauftakt.server.MailApi")
 
 /** Schlüssel stehen in Links immer hinter #, damit sie in keinem Log landen. */
 internal class Letters(private val mailer: Mailer, private val origin: String) {
-    fun invite(to: String, from: String, token: String) = mailer.send(
-        to, tr("Einladung zu Lauftakt", "Invitation to Lauftakt"),
-        tr("Hallo,\n\n$from lädt dich zu Lauftakt ein. Über diesen Link legst du dein Konto an:\n\n$origin/einladung#$token\n\nEr gilt einmal und 7 Tage lang.", "Hello,\n\n$from invites you to Lauftakt. Use this link to create your account:\n\n$origin/einladung#$token\n\nIt works once and for 7 days."),
-    )
+    private val hello get() = tr("Hallo,", "Hello,")
+    private fun hello(name: String) = tr("Hallo $name,", "Hello $name,")
 
-    fun register(to: String, token: String) = mailer.send(
-        to, tr("Dein Konto bei Lauftakt", "Your Lauftakt account"),
-        tr("Hallo,\n\nüber diesen Link legst du dein Konto an:\n\n$origin/einladung#$token\n\nEr gilt einmal und 24 Stunden lang. ", "Hello,\n\nuse this link to create your account:\n\n$origin/einladung#$token\n\nIt works once and for 24 hours. ") +
+    fun invite(to: String, from: String, token: String) = mailer.send(to, Letter(
+        tr("Einladung zu Lauftakt", "Invitation to Lauftakt"), hello,
+        tr("$from lädt dich zu Lauftakt ein. Über diesen Link legst du dein Konto an:", "$from invites you to Lauftakt. Use this link to create your account:"),
+        tr("Konto anlegen", "Create account") to "$origin/einladung#$token",
+        listOf(tr("Der Link gilt einmal und 7 Tage lang.", "The link works once and for 7 days.")),
+    ))
+
+    fun register(to: String, token: String) = mailer.send(to, Letter(
+        tr("Dein Konto bei Lauftakt", "Your Lauftakt account"), hello,
+        tr("über diesen Link legst du dein Konto an:", "use this link to create your account:"),
+        tr("Konto anlegen", "Create account") to "$origin/einladung#$token",
+        listOf(
+            tr("Der Link gilt einmal und 24 Stunden lang.", "The link works once and for 24 hours."),
             tr("Wenn du kein Konto anlegen wolltest, kannst du diese Mail ignorieren.", "If you did not want to create an account, you can ignore this email."),
-    )
+        ),
+    ))
 
-    fun alreadyRegistered(to: String) = mailer.send(
-        to, tr("Dein Konto bei Lauftakt", "Your Lauftakt account"),
-        tr("Hallo,\n\nmit dieser Adresse sollte ein Konto angelegt werden, es gibt aber schon eines. Anmelden kannst du dich hier:\n\n$origin\n\n", "Hello,\n\nsomeone tried to create an account with this address, but there already is one. You can sign in here:\n\n$origin\n\n") +
-            tr("Falls du das Passwort vergessen hast, setze es dort zurück.", "If you have forgotten your password, you can reset it there."),
-    )
+    fun alreadyRegistered(to: String) = mailer.send(to, Letter(
+        tr("Dein Konto bei Lauftakt", "Your Lauftakt account"), hello,
+        tr("mit dieser Adresse sollte ein Konto angelegt werden, es gibt aber schon eines. Anmelden kannst du dich hier:", "someone tried to create an account with this address, but there already is one. You can sign in here:"),
+        tr("Anmelden", "Sign in") to origin,
+        listOf(tr("Falls du das Passwort vergessen hast, setze es dort zurück.", "If you have forgotten your password, you can reset it there.")),
+    ))
 
-    fun reset(to: String, name: String, token: String) = mailer.send(
-        to, tr("Passwort zurücksetzen", "Reset your password"),
-        tr("Hallo $name,\n\nüber diesen Link vergibst du ein neues Passwort:\n\n$origin/passwort#$token\n\nEr gilt einmal und eine Stunde lang. ", "Hello $name,\n\nuse this link to choose a new password:\n\n$origin/passwort#$token\n\nIt works once and for one hour. ") +
+    fun reset(to: String, user: User, token: String) = mailer.send(to, Letter(
+        tr("Passwort zurücksetzen", "Reset your password"), hello(user.shown),
+        tr("über diesen Link vergibst du ein neues Passwort:", "use this link to choose a new password:"),
+        tr("Neues Passwort vergeben", "Choose a new password") to "$origin/passwort#$token",
+        listOf(
+            tr("Der Link gilt einmal und eine Stunde lang. Dein Benutzername ist ${user.name}.", "The link works once and for one hour. Your username is ${user.name}."),
             tr("Wenn du das nicht angefordert hast, kannst du diese Mail ignorieren. Dein Passwort bleibt dann, wie es ist.", "If you did not ask for this, you can ignore this email. Your password then stays as it is."),
-    )
+        ),
+    ))
 
-    fun confirm(to: String, name: String, token: String) = mailer.send(
-        to, tr("E-Mail-Adresse bestätigen", "Confirm your email address"),
-        tr("Hallo $name,\n\nbestätige mit diesem Link, dass die Adresse zu deinem Konto gehören soll:\n\n$origin/bestaetigen#$token\n\n", "Hello $name,\n\nuse this link to confirm that this address should belong to your account:\n\n$origin/bestaetigen#$token\n\n") +
-            tr("Er gilt 24 Stunden lang. Wenn du das nicht warst, kannst du diese Mail ignorieren.", "It works for 24 hours. If this was not you, you can ignore this email."),
-    )
+    fun confirm(to: String, name: String, token: String) = mailer.send(to, Letter(
+        tr("E-Mail-Adresse bestätigen", "Confirm your email address"), hello(name),
+        tr("bestätige mit diesem Link, dass die Adresse zu deinem Konto gehören soll:", "use this link to confirm that this address should belong to your account:"),
+        tr("Adresse bestätigen", "Confirm address") to "$origin/bestaetigen#$token",
+        listOf(tr("Der Link gilt 24 Stunden lang. Wenn du das nicht warst, kannst du diese Mail ignorieren.", "The link works for 24 hours. If this was not you, you can ignore this email.")),
+    ))
 
-    fun changed(to: String, name: String) = mailer.send(
-        to, tr("Deine E-Mail-Adresse wurde geändert", "Your email address has been changed"),
-        tr("Hallo $name,\n\nzu deinem Konto gehört jetzt eine andere E-Mail-Adresse. Wenn du das nicht warst, wende dich bitte gleich an den Admin.", "Hello $name,\n\nyour account now has a different email address. If this was not you, please contact the admin right away."),
-    )
+    fun changed(to: String, name: String) = mailer.send(to, Letter(
+        tr("Deine E-Mail-Adresse wurde geändert", "Your email address has been changed"), hello(name),
+        tr("zu deinem Konto gehört jetzt eine andere E-Mail-Adresse. Wenn du das nicht warst, wende dich bitte gleich an den Admin.", "your account now has a different email address. If this was not you, please contact the admin right away."),
+    ))
 }
 
 /** Ohne Anmeldung erreichbar. Die Antworten verraten nicht, ob es ein Konto gibt. */
@@ -78,7 +93,7 @@ internal fun Route.recovery(config: Config, accounts: Accounts, administration: 
             val name = Accounts.normalize(call.receive<ForgotRequest>().name).take(254)
             if (!byAddress.allow(call.address()) || !byTarget.allow("passwort $name")) tooMany()
             withContext(Dispatchers.IO) { administration.requirePasswords(config) }
-            later { recovery.forgot(name)?.let { (user, email, token) -> letters.reset(email, user.name, token) } }
+            later { recovery.forgot(name)?.let { (user, email, token) -> letters.reset(email, user, token) } }
             call.respond(HttpStatusCode.NoContent)
         }
         post("/password/reset") {
@@ -95,7 +110,7 @@ internal fun Route.recovery(config: Config, accounts: Accounts, administration: 
             val request = call.receive<TokenRequest>()
             if (!byAddress.allow(call.address())) tooMany()
             val (user, old) = withContext(Dispatchers.IO) { recovery.confirmEmail(request.token) } ?: gone()
-            if (old != null) later { letters.changed(old, user.name) }
+            if (old != null) later { letters.changed(old, user.shown) }
             call.respond(HttpStatusCode.NoContent)
         }
     }
@@ -117,10 +132,11 @@ internal fun Route.recovery(config: Config, accounts: Accounts, administration: 
             post("/register") {
                 val request = call.receive<RegisterRequest>()
                 Accounts.checkNew(request.name, request.password, request.timezone)
+                val real = RealName.of(request.firstName, request.lastName)
                 if (!registrations.allow(call.address())) tooMany()
                 check()
                 withContext(Dispatchers.IO) {
-                    val user = administration.register(request.name, request.password, request.timezone)
+                    val user = accounts.rename(administration.register(request.name, request.password, request.timezone), real)
                     cookies.set(call, accounts.startSession(user, call.device()))
                     call.respond(user.answer())
                 }
@@ -140,7 +156,7 @@ internal fun Route.ownEmail(accounts: Accounts, recovery: Recovery, letters: Let
         if (!attempts.allow("${user.id}")) tooMany()
         withContext(Dispatchers.IO) {
             if (!accounts.knowsPassword(user, request.password)) throw ApiError(HttpStatusCode.UnprocessableEntity, tr("Das Passwort stimmt nicht.", "The password is wrong."))
-            if (email == null) recovery.removeEmail(user) else mailing { letters.confirm(email, user.name, recovery.changeEmail(user, email)) }
+            if (email == null) recovery.removeEmail(user) else mailing { letters.confirm(email, user.shown, recovery.changeEmail(user, email)) }
         }
         call.respond(HttpStatusCode.NoContent)
     }

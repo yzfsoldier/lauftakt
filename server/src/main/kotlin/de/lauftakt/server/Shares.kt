@@ -11,7 +11,9 @@ import io.ktor.server.routing.post
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import java.sql.Connection
 import java.time.Clock
+import java.time.Duration
 import java.time.ZoneId
 import kotlin.math.PI
 import kotlin.math.cos
@@ -21,15 +23,18 @@ internal const val SHARED_PAGE = "/geteilt"
 internal const val SHARED_API = "/api/shared"
 
 /** Ein Lauf, den jeder mit dem Link sehen darf. */
-class Share(val userId: Long, val runId: Long, val token: String, /** Start und Ziel fehlen auf der Karte. */ val hideEnds: Boolean, val zone: ZoneId)
+class Share(val userId: Long, val runId: Long, val token: String, /** Start und Ziel fehlen auf der Karte. */ val hideEnds: Boolean, val zone: ZoneId, /** Dann verfällt der Link. */ val until: Long)
 
 /** [url] ist null, wenn der Lauf nicht geteilt ist. */
-@Serializable data class ShareAnswer(val url: String? = null, val hideEnds: Boolean = true)
+@Serializable data class ShareAnswer(
+    val url: String? = null, val hideEnds: Boolean = true, /** Ablauf des Links in Millisekunden. */ val until: Long? = null,
+    /** So lange gilt ein neuer Link. */ val hours: Long = Shares.LIFETIME.toHours(),
+)
 @Serializable data class ShareRequest(val hideEnds: Boolean = true)
-@Serializable data class ShareRow(val run: RunRow, val url: String, val hideEnds: Boolean)
+@Serializable data class ShareRow(val run: RunRow, val url: String, val hideEnds: Boolean, val until: Long)
 @Serializable data class SharedRunAnswer(val run: RunAnswer, val timezone: String, val map: MapSource?)
 
-/** Links zu einzelnen Läufen. Der Schlüssel steht im Klartext in der Datenbank, damit der Nutzer seinen Link wieder abrufen kann. */
+/** Links zu einzelnen Läufen, gültig für [LIFETIME]. Der Schlüssel steht im Klartext in der Datenbank, damit der Nutzer seinen Link wieder abrufen kann. */
 class Shares(private val db: Database, private val clock: Clock = Clock.systemUTC()) {
     fun find(userId: Long, runId: Long): Share? = list(userId).find { it.runId == runId }
 
@@ -38,16 +43,23 @@ class Shares(private val db: Database, private val clock: Clock = Clock.systemUT
     /** Nur solange es den Lauf gibt und das Konto nicht gesperrt ist. */
     fun open(token: String): Share? = select("s.token = ? AND u.locked = 0", token).singleOrNull()
 
+    /** Abgelaufene Links gelten schon vorher nicht mehr, hier verschwinden sie auch aus der Datenbank. */
+    fun purgeOld() = db.transaction { deleteOld() }
+
+    private fun Connection.deleteOld() = update("DELETE FROM shares WHERE created_at <= ?", clock.millis() - LIFETIME.toMillis())
+
     private fun select(where: String, value: Any) = db.transaction {
         query(
-            """SELECT s.user_id, s.run_id, s.token, s.hide_ends, u.timezone FROM shares s JOIN users u ON u.id = s.user_id
-               JOIN runs r ON r.user_id = s.user_id AND r.id = s.run_id WHERE $where AND r.deleted_at IS NULL ORDER BY s.run_id DESC""", value,
-        ) { Share(it.getLong(1), it.getLong(2), it.getString(3), it.getInt(4) != 0, ZoneId.of(it.getString(5))) }
+            """SELECT s.user_id, s.run_id, s.token, s.hide_ends, u.timezone, s.created_at FROM shares s JOIN users u ON u.id = s.user_id
+               JOIN runs r ON r.user_id = s.user_id AND r.id = s.run_id WHERE $where AND r.deleted_at IS NULL AND s.created_at > ? ORDER BY s.run_id DESC""",
+            value, clock.millis() - LIFETIME.toMillis(),
+        ) { Share(it.getLong(1), it.getLong(2), it.getString(3), it.getInt(4) != 0, ZoneId.of(it.getString(5)), it.getLong(6) + LIFETIME.toMillis()) }
     }
 
-    /** Ein schon vorhandener Link bleibt gleich. Null, wenn dieser Nutzer den Lauf nicht hat. */
+    /** Ein schon vorhandener Link bleibt gleich und gilt dadurch nicht länger. Null, wenn dieser Nutzer den Lauf nicht hat. */
     fun start(userId: Long, runId: Long, hideEnds: Boolean): Share? {
         db.transaction {
+            deleteOld()
             update(
                 """INSERT INTO shares (user_id, run_id, token, hide_ends, created_at)
                    SELECT user_id, id, ?, ?, ? FROM runs WHERE user_id = ? AND id = ? AND deleted_at IS NULL
@@ -62,9 +74,13 @@ class Shares(private val db: Database, private val clock: Clock = Clock.systemUT
     fun end(userId: Long, runId: Long) {
         db.transaction { update("DELETE FROM shares WHERE user_id = ? AND run_id = ?", userId, runId) }
     }
+
+    companion object {
+        val LIFETIME: Duration = Duration.ofHours(48)
+    }
 }
 
-private fun Share?.answer(config: Config) = if (this == null) ShareAnswer() else ShareAnswer(url(config), hideEnds)
+private fun Share?.answer(config: Config) = if (this == null) ShareAnswer() else ShareAnswer(url(config), hideEnds, until)
 private fun Share.url(config: Config) = "${config.origin}$SHARED_PAGE/$token"
 
 /** Für Browser und App gleich; [path] ist die Adresse des Laufs, der Zweig darüber prüft die Anmeldung. */
@@ -85,7 +101,7 @@ internal fun Route.ownShares(config: Config, shares: Shares, store: RunStore) = 
     call.respond(
         withContext(Dispatchers.IO) {
             val places = store.places(user.id)
-            shares.list(user.id).mapNotNull { share -> store.find(user.id, share.runId)?.let { ShareRow(it.row(places, ZoneId.of(user.timezone)), share.url(config), share.hideEnds) } }
+            shares.list(user.id).mapNotNull { share -> store.find(user.id, share.runId)?.let { ShareRow(it.row(places, ZoneId.of(user.timezone)), share.url(config), share.hideEnds, share.until) } }
         },
     )
 }

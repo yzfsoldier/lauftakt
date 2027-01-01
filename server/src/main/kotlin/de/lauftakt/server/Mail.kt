@@ -1,21 +1,26 @@
 package de.lauftakt.server
 
 import de.lauftakt.tr
+import jakarta.activation.DataHandler
 import jakarta.mail.Authenticator
 import jakarta.mail.Message
 import jakarta.mail.MessagingException
+import jakarta.mail.Part
 import jakarta.mail.PasswordAuthentication
 import jakarta.mail.Session
 import jakarta.mail.Transport
 import jakarta.mail.internet.InternetAddress
+import jakarta.mail.internet.MimeBodyPart
 import jakarta.mail.internet.MimeMessage
+import jakarta.mail.internet.MimeMultipart
+import jakarta.mail.util.ByteArrayDataSource
 import org.slf4j.LoggerFactory
 import java.util.Date
 import java.util.Properties
 
 class MailException(cause: Exception) : Exception(cause)
 
-/** Verschickt schlichte Textmails über den eingestellten SMTP-Server. Blockiert, höchstens wenige Sekunden je Schritt. */
+/** Verschickt Mails als Text und gestaltet über den eingestellten SMTP-Server. Blockiert, höchstens wenige Sekunden je Schritt. */
 class Mailer(private val config: MailConfig, private val origin: String) {
     private val session = Session.getInstance(
         Properties().apply {
@@ -38,13 +43,14 @@ class Mailer(private val config: MailConfig, private val origin: String) {
         },
     )
 
-    fun send(to: String, subject: String, text: String) {
+    fun send(to: String, letter: Letter) {
         try {
             val message = MimeMessage(session)
             message.setFrom(config.from)
             message.setRecipient(Message.RecipientType.TO, InternetAddress(to, true))
-            message.setSubject(subject, "UTF-8")
-            message.setText("$text\n\n-- \nLauftakt, $origin\n", "UTF-8")
+            message.setSubject(letter.subject, "UTF-8")
+            // Das Mailprogramm nimmt die letzte Fassung, die es versteht.
+            message.setContent(MimeMultipart("alternative", MimeBodyPart().apply { setText(letter.text(origin), "UTF-8") }, MimeBodyPart().apply { setContent(designed(letter)) }))
             message.setHeader("Auto-Submitted", "auto-generated")
             message.sentDate = Date()
             Transport.send(message)
@@ -55,7 +61,19 @@ class Mailer(private val config: MailConfig, private val origin: String) {
         }
     }
 
+    private fun designed(letter: Letter) = MimeMultipart(
+        "related",
+        MimeBodyPart().apply { setText(letter.html(origin), "UTF-8", "html") },
+        MimeBodyPart().apply {
+            dataHandler = DataHandler(ByteArrayDataSource(LOGO, "image/png"))
+            contentID = "<${Letter.LOGO}>"
+            disposition = Part.INLINE
+            fileName = "logo.png"
+        },
+    )
+
     companion object {
+        private val LOGO = Mailer::class.java.getResource("/mail/logo.png")!!.readBytes()
         private val log = LoggerFactory.getLogger(Mailer::class.java)
         private val ADDRESS = Regex("[^\\s@<>\"(),:;\\[\\]\\\\]{1,64}@[^\\s@<>\"(),:;\\[\\]\\\\]+\\.[^\\s@<>\"(),:;.\\[\\]\\\\]{2,}")
 

@@ -1,9 +1,12 @@
 <script lang="ts">
   import { tr } from './lang'
   import { api, message, type User } from './api'
+  import NameFields from './NameFields.svelte'
 
   let { onenter }: { onenter: (user: User) => void } = $props()
   let code = $state('')
+  let first = $state('')
+  let last = $state('')
   let name = $state('')
   let password = $state('')
   let error = $state('')
@@ -15,7 +18,7 @@
     error = ''
     try {
       const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
-      onenter(await api<User>('POST', '/setup', { code, name, password, timezone }))
+      onenter(await api<User>('POST', '/setup', { code, name, password, timezone, firstName: first, lastName: last }))
     } catch (e) {
       error = message(e)
     } finally {
@@ -32,7 +35,8 @@
     <input bind:value={code} name="code" autocomplete="off" autocapitalize="none" spellcheck="false" required />
     <small>{tr('Steht im Log des Servers und gilt bis zum nächsten Start.', 'You will find it in the server log. It works until the next start.')}</small>
   </label>
-  <label>{tr('Name', 'Name')} <input bind:value={name} name="username" autocomplete="username" autocapitalize="none" required minlength="2" maxlength="40" /></label>
+  <NameFields bind:first bind:last />
+  <label>{tr('Benutzername', 'Username')} <input bind:value={name} name="username" autocomplete="username" autocapitalize="none" required minlength="2" maxlength="40" /></label>
   <label>
     {tr('Passwort', 'Password')}
     <input bind:value={password} name="password" type="password" autocomplete="new-password" required minlength="10" maxlength="200" />

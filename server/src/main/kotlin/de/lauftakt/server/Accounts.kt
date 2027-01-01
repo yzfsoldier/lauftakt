@@ -11,7 +11,26 @@ import java.util.HexFormat
 
 enum class Role { USER, ADMIN }
 
-data class User(val id: Long, val name: String, val role: Role, val timezone: String)
+/** [name] ist der Benutzername zum Anmelden, [real] der freiwillige echte Name. */
+data class User(val id: Long, val name: String, val role: Role, val timezone: String, val real: RealName = RealName()) {
+    /** So wird der Nutzer angesprochen. */
+    val shown: String get() = real.first.ifEmpty { name }
+}
+
+data class RealName(val first: String = "", val last: String = "") {
+    companion object {
+        private const val MAX_LENGTH = 60
+
+        /** Beides darf fehlen. */
+        fun of(first: String, last: String) = RealName(clean(first), clean(last))
+
+        private fun clean(text: String): String {
+            val clean = java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFC).trim().replace(Regex("\\s+"), " ")
+            if (clean.length > MAX_LENGTH || clean.any(Char::isISOControl)) throw InvalidInput(tr("Vor- und Nachname dürfen je höchstens $MAX_LENGTH Zeichen haben.", "First and last name may have at most $MAX_LENGTH characters each."))
+            return clean
+        }
+    }
+}
 
 data class Session(
     val id: Long, val user: User, /** Das Cookie braucht eine neue Laufzeit. */ val renewed: Boolean,
@@ -47,7 +66,7 @@ class Accounts(private val db: Database, private val clock: Clock = Clock.system
     /** Null bei falschen Angaben und gesperrten Konten, ohne den Grund zu verraten. */
     fun login(name: String, password: String): User? {
         val found = db.transaction {
-            query("SELECT id, name, role, timezone, password_hash, locked FROM users WHERE name = ?", normalize(name)) {
+            query("SELECT id, name, role, timezone, password_hash, locked, first_name, last_name FROM users WHERE name = ?", normalize(name)) {
                 Triple(user(it), it.getString(5), it.getInt(6) != 0)
             }.singleOrNull()
         }
@@ -62,7 +81,7 @@ class Accounts(private val db: Database, private val clock: Clock = Clock.system
     /** Schlüssel für die App, erlaubt aus der Sitzung [browser]. Null, wenn diese inzwischen beendet oder das Konto gesperrt ist. */
     fun startAppSession(browser: Long, device: String): Pair<String, User>? = db.transaction {
         val (user, oidc) = query(
-            """SELECT u.id, u.name, u.role, u.timezone, s.oidc FROM sessions s JOIN users u ON u.id = s.user_id
+            """SELECT u.id, u.name, u.role, u.timezone, s.oidc, u.first_name, u.last_name FROM sessions s JOIN users u ON u.id = s.user_id
                WHERE s.id = ? AND s.app = 0 AND s.expires_at > ? AND u.locked = 0""", browser, clock.millis(),
         ) { user(it) to (it.getInt(5) != 0) }.singleOrNull() ?: return@transaction null
         insertSession(user, device, oidc, app = true) to user
@@ -88,7 +107,7 @@ class Accounts(private val db: Database, private val clock: Clock = Clock.system
         val now = clock.millis()
         return db.transaction {
             val (session, lastSeen) = query(
-                """SELECT u.id, u.name, u.role, u.timezone, s.id, s.last_seen, s.oidc FROM sessions s JOIN users u ON u.id = s.user_id
+                """SELECT u.id, u.name, u.role, u.timezone, s.id, s.last_seen, s.oidc, u.first_name, u.last_name FROM sessions s JOIN users u ON u.id = s.user_id
                    WHERE s.token_hash = ? AND s.app = ? AND s.expires_at > ? AND u.locked = 0""", digest(token), if (app) 1 else 0, now,
             ) { Session(it.getLong(5), user(it), false, it.getInt(7) != 0) to it.getLong(6) }.singleOrNull() ?: return@transaction null
             if (now - lastSeen < TOUCH_EVERY.toMillis()) return@transaction session
@@ -153,6 +172,11 @@ class Accounts(private val db: Database, private val clock: Clock = Clock.system
         db.transaction { update("UPDATE users SET timezone = ? WHERE id = ?", timezone, user.id) }
     }
 
+    fun rename(user: User, real: RealName): User {
+        db.transaction { update("UPDATE users SET first_name = ?, last_name = ? WHERE id = ?", real.first, real.last, user.id) }
+        return user.copy(real = real)
+    }
+
     fun email(user: User): String? = db.transaction { query("SELECT email FROM users WHERE id = ?", user.id) { it.getString(1) }.singleOrNull() }
 
     private fun Connection.exists() = query("SELECT 1 FROM users LIMIT 1") {}.isNotEmpty()
@@ -172,7 +196,7 @@ class Accounts(private val db: Database, private val clock: Clock = Clock.system
         /** Prüft, was vor dem teuren Berechnen des Hashes feststehen kann. */
         fun checkNew(name: String, password: String, timezone: String) {
             if (!NAME.matches(normalize(name))) {
-                throw InvalidInput(tr("Der Name braucht 2 bis 40 Zeichen: Buchstaben, Ziffern, Punkt, Bindestrich oder Unterstrich.", "The name needs 2 to 40 characters: letters, digits, dot, hyphen or underscore."))
+                throw InvalidInput(tr("Der Benutzername braucht 2 bis 40 Zeichen: Buchstaben, Ziffern, Punkt, Bindestrich oder Unterstrich.", "The username needs 2 to 40 characters: letters, digits, dot, hyphen or underscore."))
             }
             checkPassword(password)
             try { ZoneId.of(timezone) } catch (e: DateTimeException) { throw InvalidInput(tr("Diese Zeitzone gibt es nicht.", "There is no such time zone.")) }
@@ -184,9 +208,9 @@ class Accounts(private val db: Database, private val clock: Clock = Clock.system
             }
         }
 
-        /** Erwartet id, name, role und timezone als erste Spalten. */
+        /** Erwartet id, name, role und timezone als erste Spalten, dazu irgendwo first_name und last_name. */
         fun user(row: java.sql.ResultSet) =
-            User(row.getLong(1), row.getString(2), Role.valueOf(row.getString(3).uppercase()), row.getString(4))
+            User(row.getLong(1), row.getString(2), Role.valueOf(row.getString(3).uppercase()), row.getString(4), RealName(row.getString("first_name"), row.getString("last_name")))
 
         fun digest(token: String): String =
             HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(token.toByteArray()))
@@ -199,7 +223,7 @@ class Accounts(private val db: Database, private val clock: Clock = Clock.system
  */
 internal fun Connection.insertUser(name: String, role: Role, hash: String?, timezone: String, now: Long): User {
     val clean = Accounts.normalize(name)
-    if (query("SELECT 1 FROM users WHERE name = ?", clean) {}.isNotEmpty()) throw InvalidInput(tr("Diesen Namen gibt es schon.", "This name is already taken."))
+    if (query("SELECT 1 FROM users WHERE name = ?", clean) {}.isNotEmpty()) throw InvalidInput(tr("Diesen Benutzernamen gibt es schon.", "This username is already taken."))
     val id = 1 + query(
         "SELECT MAX(COALESCE((SELECT MAX(id) FROM users), 0), COALESCE((SELECT CAST(value AS INTEGER) FROM settings WHERE name = 'last_user_id'), 0))",
     ) { it.getLong(1) }.single()

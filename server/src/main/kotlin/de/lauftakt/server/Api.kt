@@ -55,13 +55,14 @@ import java.time.Clock
     /** Womit die App erkennt, ob sie zum Server passt. */ val app: Int = APP_PROTOCOL,
 )
 @Serializable data class OwnLoginAnswer(val hasPassword: Boolean, val linked: Boolean, val email: String? = null)
-@Serializable data class SetupRequest(val code: String, val name: String, val password: String, val timezone: String)
+@Serializable data class SetupRequest(val code: String, val name: String, val password: String, val timezone: String, val firstName: String = "", val lastName: String = "")
 @Serializable data class LoginRequest(val name: String, val password: String)
 @Serializable data class PasswordRequest(val current: String, val new: String)
 @Serializable data class TimezoneRequest(val timezone: String)
+@Serializable data class RealNameRequest(val firstName: String, val lastName: String)
 /** [confirmation] ist das Passwort oder, wenn es keines gibt, der eigene Name. */
 @Serializable data class LeaveRequest(val confirmation: String)
-@Serializable data class UserAnswer(val name: String, val admin: Boolean, val timezone: String)
+@Serializable data class UserAnswer(/** Benutzername */ val name: String, val admin: Boolean, val timezone: String, /** Leer ohne Angabe. */ val firstName: String, val lastName: String)
 @Serializable data class DeviceAnswer(val id: Long, val name: String, val createdAt: Long, val lastSeen: Long, val current: Boolean)
 
 /** Antwort mit Fehler; die Meldung ist für den Nutzer bestimmt. */
@@ -134,6 +135,7 @@ fun Application.lauftakt(
                 syncServices(runs, reports)
                 syncShoes(runs)
                 shareRun("/sync/runs/{id}", config, shares)
+                trash("/sync/trash", runs)
             }
             protected("Browser") {
                 install(LoginRequired) {
@@ -146,6 +148,7 @@ fun Application.lauftakt(
                 if (letters != null) ownEmail(accounts, recovery, letters, clock)
                 administration(config, administration, runs, letters)
                 runs(runs, surroundings, clock)
+                trash("/trash", runs)
                 services(runs, reports, clock)
                 shoes(runs)
                 shareRun("/runs/{id}", config, shares)
@@ -201,7 +204,8 @@ private fun Route.open(config: Config, accounts: Accounts, administration: Admin
             if (!MessageDigest.isEqual(request.code.trim().lowercase().toByteArray(), setupCode.toByteArray())) {
                 throw ApiError(HttpStatusCode.Forbidden, tr("Der Einrichtungscode stimmt nicht. Er steht im Log des Servers.", "The setup code is wrong. You will find it in the server log."))
             }
-            val user = accounts.createFirstAdmin(request.name, request.password, request.timezone)
+            val real = RealName.of(request.firstName, request.lastName)
+            val user = accounts.createFirstAdmin(request.name, request.password, request.timezone)?.let { accounts.rename(it, real) }
                 ?: throw ApiError(HttpStatusCode.Conflict, tr("Der Server ist schon eingerichtet.", "The server has already been set up."))
             cookies.set(call, accounts.startSession(user, call.device()))
             call.respond(user.answer())
@@ -216,7 +220,7 @@ private fun Route.open(config: Config, accounts: Accounts, administration: Admin
         withContext(Dispatchers.IO) {
             administration.requirePasswords(config)
             val user = accounts.login(name, request.password)
-                ?: throw ApiError(HttpStatusCode.Unauthorized, tr("Name oder Passwort stimmt nicht.", "The name or password is wrong."))
+                ?: throw ApiError(HttpStatusCode.Unauthorized, tr("Benutzername oder Passwort stimmt nicht.", "The username or password is wrong."))
             loginsByBoth.reset("$address $name")
             loginsByName.reset(name)
             cookies.set(call, accounts.startSession(user, call.device()))
@@ -254,6 +258,10 @@ private fun Route.account(accounts: Accounts, administration: Administration, ru
         withContext(Dispatchers.IO) { accounts.changeTimezone(user, request.timezone) }
         call.respond(user.copy(timezone = request.timezone).answer())
     }
+    post("/me/name") {
+        val request = call.receive<RealNameRequest>()
+        call.respond(withContext(Dispatchers.IO) { accounts.rename(call.session.user, RealName.of(request.firstName, request.lastName)) }.answer())
+    }
     post("/me/delete") {
         val request = call.receive<LeaveRequest>()
         val user = call.session.user
@@ -261,7 +269,7 @@ private fun Route.account(accounts: Accounts, administration: Administration, ru
         withContext(Dispatchers.IO) {
             if (accounts.hasPassword(user)) {
                 if (!accounts.knowsPassword(user, request.confirmation)) throw InvalidInput(tr("Das Passwort stimmt nicht.", "The password is wrong."))
-            } else if (Accounts.normalize(request.confirmation) != user.name) throw InvalidInput(tr("Der eingegebene Name stimmt nicht.", "The name you entered is wrong."))
+            } else if (Accounts.normalize(request.confirmation) != user.name) throw InvalidInput(tr("Der eingegebene Benutzername stimmt nicht.", "The username you entered is wrong."))
             runs.remove(user.id) { administration.leave(user) }
         }
         cookies.clear(call)
@@ -281,7 +289,7 @@ private fun Route.account(accounts: Accounts, administration: Administration, ru
     }
 }
 
-internal fun User.answer() = UserAnswer(name, role == Role.ADMIN, timezone)
+internal fun User.answer() = UserAnswer(name, role == Role.ADMIN, timezone, real.first, real.last)
 
 internal fun tooMany(): Nothing =
     throw ApiError(HttpStatusCode.TooManyRequests, tr("Zu viele Versuche. Bitte warte 15 Minuten.", "Too many attempts. Please wait 15 minutes."))

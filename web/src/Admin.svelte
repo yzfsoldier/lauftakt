@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tr } from './lang'
   import { onMount } from 'svelte'
-  import { api, type Administration, type ManagedUser } from './api'
+  import { api, type Administration, type ManagedUser, shown } from './api'
   import { bytes, dateTime } from './format'
   import { follow } from './router.svelte'
   import type { Load } from './session'
@@ -48,11 +48,11 @@
   const reset = (user: ManagedUser) =>
     run(async () => {
       const { password } = await api<{ password: string }>('POST', `/admin/users/${user.id}/password`)
-      secret = { title: tr(`Neues Passwort für ${user.name}`, `New password for ${user.name}`), text: password }
+      secret = { title: tr(`Neues Passwort für ${shown(user)}`, `New password for ${shown(user)}`), text: password }
     })
   const remove = (event: SubmitEvent, user: ManagedUser) => {
     event.preventDefault()
-    if (confirm.trim().toLowerCase() !== user.name) return void (error = tr('Der eingegebene Name stimmt nicht.', 'The name you entered is wrong.'))
+    if (confirm.trim().toLowerCase() !== user.name) return void (error = tr('Der eingegebene Benutzername stimmt nicht.', 'The username you entered is wrong.'))
     return run(async () => {
       await api('DELETE', `/admin/users/${user.id}`)
       opened = null
@@ -130,13 +130,13 @@
           <li>
             <div class="line">
               <div>
-                <p><b>{user.name}</b>{user.self ? tr(' (du)', ' (you)') : ''}{user.admin ? tr(' · Admin', ' · Admin') : ''}{#if user.locked}{' · '}<span class="error">{tr('Gesperrt', 'Locked')}</span>{/if}</p>
+                <p><b>{[user.firstName, user.lastName].filter(Boolean).join(' ') || user.name}</b>{user.self ? tr(' (du)', ' (you)') : ''}{user.admin ? tr(' · Admin', ' · Admin') : ''}{#if user.locked}{' · '}<span class="error">{tr('Gesperrt', 'Locked')}</span>{/if}</p>
                 <p class="soft">
-                  {user.lastSeen === null ? tr('Noch nie angemeldet', 'Never signed in') : tr(`Zuletzt aktiv ${time(user.lastSeen)}`, `Last active ${time(user.lastSeen)}`)} ·
+                  {user.firstName || user.lastName ? tr(`Benutzername ${user.name} · `, `Username ${user.name} · `) : ''}{user.lastSeen === null ? tr('Noch nie angemeldet', 'Never signed in') : tr(`Zuletzt aktiv ${time(user.lastSeen)}`, `Last active ${time(user.lastSeen)}`)} ·
                   {user.devices === 1 ? tr('1 Gerät', '1 device') : tr(`${user.devices} Geräte`, `${user.devices} devices`)} · {bytes(user.bytes)}{user.linked && oidc ? ` · ${oidc}` : ''}{user.email ? ` · ${user.email}` : ''}
                 </p>
               </div>
-              {#if !user.self}<button onclick={() => toggle(user)} aria-expanded={opened === user.id} aria-label={tr(`${user.name} bearbeiten`, `Edit ${user.name}`)}>{tr('Bearbeiten', 'Edit')}</button>{/if}
+              {#if !user.self}<button onclick={() => toggle(user)} aria-expanded={opened === user.id} aria-label={tr(`${shown(user)} bearbeiten`, `Edit ${shown(user)}`)}>{tr('Bearbeiten', 'Edit')}</button>{/if}
             </div>
             {#if opened === user.id}
               <div class="row">
@@ -149,7 +149,7 @@
                 <label>
                   {tr('Konto löschen', 'Delete account')}
                   <input bind:value={confirm} autocomplete="off" autocapitalize="none" spellcheck="false" required placeholder={user.name} />
-                  <small>{tr(`Löscht auch alle Läufe von ${user.name}, endgültig. Zum Bestätigen den Namen eingeben.`, `Also deletes all runs of ${user.name}, permanently. Enter the name to confirm.`)}</small>
+                  <small>{tr(`Löscht auch alle Läufe von ${shown(user)}, endgültig. Zum Bestätigen den Benutzernamen „${user.name}“ eingeben.`, `Also deletes all runs of ${shown(user)}, permanently. Enter the username “${user.name}” to confirm.`)}</small>
                 </label>
                 <button disabled={busy}>{tr('Endgültig löschen', 'Delete permanently')}</button>
               </form>
@@ -161,7 +161,7 @@
     <section class="panel">
       <h2>{tr('Neue Nutzer', 'New users')}</h2>
       {#if data.passwordLogin}
-        <p class="soft">{tr('Mit einem Einladungslink wählt die Person Name und Passwort selbst.', 'With an invitation link, people choose their own name and password.')}</p>
+        <p class="soft">{tr('Mit einem Einladungslink wählt die Person Benutzername und Passwort selbst.', 'With an invitation link, people choose their own username and password.')}</p>
         <button class="main start" onclick={invite} disabled={busy}>{tr('Einladungslink erstellen', 'Create invitation link')}</button>
         {#if mail}
           <form onsubmit={inviteByMail}>
@@ -183,7 +183,7 @@
         <form onsubmit={create}>
           <label>
             {tr('Oder Konto selbst anlegen', 'Or create an account yourself')}
-            <input bind:value={name} placeholder={tr('Name', 'Name')} autocomplete="off" autocapitalize="none" required minlength="2" maxlength="40" />
+            <input bind:value={name} placeholder={tr('Benutzername', 'Username')} autocomplete="off" autocapitalize="none" required minlength="2" maxlength="40" />
             <small>{tr('Das Passwort denkt sich der Server aus.', 'The server makes up the password.')}</small>
           </label>
           <button disabled={busy}>{tr('Konto anlegen', 'Create account')}</button>

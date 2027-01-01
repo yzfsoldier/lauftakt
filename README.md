@@ -255,8 +255,9 @@ App 0.34 konnte nur hochladen. Nach dem Update bleibt es dabei, bis man dort „
 
 - Die App gleicht nach einem Lauf, nach Änderungen und beim Öffnen ab, ab 0.37 auch beim Herunterziehen des Verlaufs. Ohne Internet holt sie es nach. Ein gerade laufender Lauf
   bleibt außen vor.
-- Löschen gilt auf beiden Seiten. Im Web liegt der Lauf dann im Papierkorb (unten im Verlauf). Von dort kommt er mit
-  „Wiederherstellen“ auch auf das Handy zurück, ab Server 0.6 samt KI-Bericht. Fehlt ein Lauf nur, löscht die App deshalb nichts.
+- Löschen gilt auf beiden Seiten. Der Lauf liegt dann 30 Tage im Papierkorb auf dem Server, zu finden unten im Verlauf: im Web und
+  ab App 0.42 mit Server 0.12 auch in der App. Von dort kommt er mit „Wiederherstellen“ auch auf das Handy zurück, ab Server 0.6
+  samt KI-Bericht. Die App braucht für den Papierkorb eine Verbindung zum Server; ohne eigenen Server löscht sie sofort endgültig. Fehlt ein Lauf nur, löscht die App deshalb nichts.
 - Liest man einen gelöschten Lauf in der App wieder ein, kommt er auch auf dem Server zurück.
 - Weicht eine Aufzeichnung ab, gilt die vollständigere; die andere bleibt 30 Tage unter `laeufe/<Nutzer>/abweichend`. Bei
   Bewertungen gilt die spätere Änderung.
@@ -301,6 +302,10 @@ kommt von `main`. Zum Herunterladen den Server einmal anmelden, mit einem GitHub
 **Nutzer:** Admins finden unter „Konto“ die Verwaltung: einladen, sperren, löschen, Rollen, Passwörter, Protokoll. Läufe
 anderer Nutzer sehen sie dort nicht. Ein Einladungslink gilt einmal und 7 Tage lang.
 
+**Echter Name** (ab Server 0.12 und App 0.42, freiwillig): Vor- und Nachname lassen sich beim Anlegen des Kontos oder später im Web
+unter „Konto“ → „Dein Name“ eintragen. Im Web, in der App und in Mails steht dann der Vorname, in der Verwaltung der volle Name.
+Zum Anmelden, im Protokoll und zum Bestätigen beim Löschen dient weiter der Benutzername.
+
 **Wetter, Orte und KI-Berichte** (ab Server 0.6 und App 0.36): Wetter und Ortsnamen holt der Server im Hintergrund, auch für
 importierte Läufe. Im Web lassen sich Läufe bewerten, Berichte erstellen und unter „Konto“ Ziel, Zieltempo und Schrittfrequenz
 ändern.
@@ -320,6 +325,8 @@ importierte Läufe. Im Web lassen sich Läufe bewerten, Berichte erstellen und u
 
 **E-Mail** (ab Server 0.3, freiwillig): Mit einem SMTP-Zugang gibt es „Passwort vergessen“ und Einladungen per Mail. Nutzer
 hinterlegen ihre Adresse unter „Konto“ und bestätigen sie über einen Link; vorher geht nichts an sie hinaus.
+Ab Server 0.12 sehen die Mails aus wie die Weboberfläche, hell und dunkel. Das Logo liegt bei, es wird nichts nachgeladen. Programme
+ohne HTML zeigen eine reine Textfassung. Nach den Servertests liegen alle Mails zum Ansehen in `server/build/mails/`.
 
 | Variable | Wert |
 |---|---|
@@ -379,7 +386,8 @@ Notizen und KI-Bericht noch den Namen des Kontos.
 
 - Voreingestellt fehlt die Strecke im Umkreis von 200 m um Start und Ziel, damit der Link nicht die eigene Haustür zeigt. Der Ort im
   Namen und die Startzeit bleiben sichtbar.
-- Der Link gilt, bis man ihn beendet, den Lauf löscht oder das Konto gesperrt wird. Alle geteilten Läufe stehen unter „Konto“.
+- Der Link gilt 48 Stunden (ab Server 0.12) und wird danach gelöscht. Er endet früher, wenn man ihn beendet, den Lauf löscht oder das
+  Konto gesperrt wird. Danach lässt sich der Lauf erneut teilen, mit einem neuen Link. Alle geteilten Läufe stehen unter „Konto“.
 - Die Karte kommt dort von OpenStreetMap, denn den Schlüssel aus `LAUFTAKT_CARTO_KEY` sollen Fremde nicht sehen. Für CARTO im
   [Dashboard](https://dashboard.basemaps.carto.com) einen zweiten Schlüssel anlegen, ihn dort auf die eigene Webseite beschränken
   (nur der Name wie `lauf.example.de`) und als `LAUFTAKT_CARTO_KEY_SHARED` eintragen. Jeder mit einem Link kann ihn sehen, deshalb nie

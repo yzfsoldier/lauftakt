@@ -19,7 +19,7 @@ class Administration(private val db: Database, private val clock: Clock = Clock.
         query(
             """SELECT id, name, role, timezone, locked, created_at, last_seen, password_hash IS NOT NULL,
                       (SELECT COUNT(*) FROM sessions WHERE user_id = users.id AND expires_at > ?),
-                      EXISTS (SELECT 1 FROM identities WHERE user_id = users.id), email
+                      EXISTS (SELECT 1 FROM identities WHERE user_id = users.id), email, first_name, last_name
                FROM users ORDER BY name""", clock.millis(),
         ) {
             val lastSeen = it.getLong(7).takeUnless { _ -> it.wasNull() }
@@ -118,7 +118,7 @@ class Administration(private val db: Database, private val clock: Clock = Clock.
 
     fun invites(): List<Invite> = db.transaction {
         query(
-            "SELECT i.id, u.name, i.expires_at, i.email FROM invites i JOIN users u ON u.id = i.created_by WHERE i.expires_at > ? ORDER BY i.id DESC", clock.millis(),
+            "SELECT i.id, COALESCE(NULLIF(u.first_name, ''), u.name), i.expires_at, i.email FROM invites i JOIN users u ON u.id = i.created_by WHERE i.expires_at > ? ORDER BY i.id DESC", clock.millis(),
         ) { Invite(it.getLong(1), it.getString(2), it.getLong(3), it.getString(4)) }
     }
 
@@ -150,7 +150,7 @@ class Administration(private val db: Database, private val clock: Clock = Clock.
      */
     fun enter(person: Person, timezone: String, adminGroup: String?, createUsers: Boolean): User = db.transaction {
         val found = query(
-            """SELECT u.id, u.name, u.role, u.timezone, u.locked FROM identities i JOIN users u ON u.id = i.user_id
+            """SELECT u.id, u.name, u.role, u.timezone, u.locked, u.first_name, u.last_name FROM identities i JOIN users u ON u.id = i.user_id
                WHERE i.issuer = ? AND i.subject = ?""", person.issuer, person.subject,
         ) { Accounts.user(it) to (it.getInt(5) != 0) }.singleOrNull()
         if (found?.second == true) throw OidcException(OidcProblem.LOCKED)
@@ -200,7 +200,7 @@ class Administration(private val db: Database, private val clock: Clock = Clock.
     private fun change(admin: User, id: Long, action: Connection.(User) -> Unit) = db.transaction {
         requireAdmin(admin)
         if (id == admin.id) throw InvalidInput(tr("Das eigene Konto lässt sich hier nicht ändern.", "You cannot change your own account here."))
-        val target = query("SELECT id, name, role, timezone FROM users WHERE id = ?", id) { Accounts.user(it) }.singleOrNull()
+        val target = query("SELECT id, name, role, timezone, first_name, last_name FROM users WHERE id = ?", id) { Accounts.user(it) }.singleOrNull()
             ?: throw InvalidInput(tr("Dieses Konto gibt es nicht mehr.", "This account no longer exists."))
         action(target)
     }

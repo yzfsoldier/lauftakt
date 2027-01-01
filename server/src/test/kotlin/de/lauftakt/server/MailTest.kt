@@ -16,6 +16,7 @@ import io.ktor.http.contentType
 import io.ktor.server.testing.testApplication
 import jakarta.mail.internet.InternetAddress
 import jakarta.mail.internet.MimeMessage
+import jakarta.mail.internet.MimeMultipart
 import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -87,7 +88,11 @@ class MailTest {
         return postbox.receivedMessages.last { to == null || it.to() == to }
     }
     private fun MimeMessage.to() = allRecipients.single().toString()
-    private fun MimeMessage.token(page: String) = Regex("${Regex.escape(URL)}/$page#(\\S+)").find(content.toString())!!.groupValues[1]
+    /** Erst die reine, dann die gestaltete Fassung. */
+    private fun MimeMessage.part(i: Int) = (content as MimeMultipart).getBodyPart(i).content
+    private fun MimeMessage.text() = part(0).toString()
+    private fun MimeMessage.html() = (part(1) as MimeMultipart).getBodyPart(0).content.toString()
+    private fun MimeMessage.token(page: String) = Regex("${Regex.escape(URL)}/$page#(\\S+)").find(text())!!.groupValues[1]
 
     private fun setEmail(user: User, email: String) = recovery.confirmEmail(recovery.changeEmail(user, email))
 
@@ -109,7 +114,7 @@ class MailTest {
         assertEquals("nur der neueste Link gilt", HttpStatusCode.NotFound, send("/api/password/reset", reset(postbox.receivedMessages[0].token("passwort"))).status)
         assertEquals(HttpStatusCode.UnprocessableEntity, send("/api/password/reset", reset(token, "kurz")).status)
         val done = send("/api/password/reset", reset(token))
-        assertEquals("""{"name":"anna","admin":false,"timezone":"UTC"}""", done.bodyAsText())
+        assertEquals("""{"name":"anna","admin":false,"timezone":"UTC","firstName":"","lastName":""}""", done.bodyAsText())
         assertTrue(done.headers[HttpHeaders.SetCookie]!!.startsWith("__Host-lauftakt="))
         assertEquals(HttpStatusCode.Unauthorized, get("/api/me") { header(HttpHeaders.Cookie, old) }.status)
         assertEquals(HttpStatusCode.OK, send("/api/login", login("anna", "ganz neues wort")).status)
@@ -126,8 +131,35 @@ class MailTest {
         }
         val mail = mail(1)
         assertEquals("Reset your password", mail.subject)
-        assertTrue("Hello anna," in mail.content.toString())
+        assertTrue("Hello anna," in mail.text())
+        assertTrue("Your username is anna." in mail.text())
         mail.token("passwort")
+    }
+
+    @Test fun mailsAreDesignedAndSafe() {
+        val letters = Letters(Mailer(config, URL), URL)
+        val user = accounts.rename(anna, RealName("<b>Ann\"a & Co</b>"))
+        // Alle Fassungen auch als Datei, um sie im Browser anzusehen.
+        val files = java.nio.file.Files.createDirectories(java.nio.file.Path.of("build/mails"))
+        val all = listOf<() -> Unit>(
+            { letters.reset("a@example.de", user, "abc") }, { letters.invite("a@example.de", "Jimi", "abc") }, { letters.register("a@example.de", "abc") },
+            { letters.alreadyRegistered("a@example.de") }, { letters.confirm("a@example.de", "Anna", "abc") }, { letters.changed("a@example.de", "Anna") },
+        )
+        all.forEachIndexed { i, send ->
+            send()
+            val mail = mail(i + 1)
+            assertTrue(mail.contentType.startsWith("multipart/alternative"))
+            val html = mail.html()
+            java.nio.file.Files.writeString(files.resolve("$i.html"), html.replace("cid:logo@lauftakt", "../../src/main/resources/mail/logo.png"))
+            // Nichts darf beim Öffnen aus dem Netz geladen werden.
+            assertEquals(listOf("cid:logo@lauftakt"), Regex("(?:src=\"|url\\()([^\")]*)").findAll(html).map { it.groupValues[1] }.toList())
+            assertEquals("<logo@lauftakt>", ((mail.part(1) as MimeMultipart).getBodyPart(1) as jakarta.mail.internet.MimeBodyPart).contentID)
+            for (link in Regex("$URL/\\S+").findAll(mail.text())) assertTrue("href=\"${link.value}\"" in html)
+        }
+        val reset = postbox.receivedMessages[0]
+        assertTrue("Hallo <b>Ann\"a & Co</b>," in reset.text())
+        assertTrue("Hallo &lt;b&gt;Ann&quot;a &amp; Co&lt;/b&gt;," in reset.html())
+        assertFalse("<b>" in reset.html())
     }
 
     @Test fun unknownNamesLookTheSameAndGetNoMail() = server {
@@ -227,7 +259,7 @@ class MailTest {
         assertEquals("neu@example.de" to Role.USER, user.email to user.user.role)
         // Wer es mit einer bekannten Adresse versucht, sieht keinen Unterschied; der Besitzer bekommt einen Hinweis.
         assertEquals(HttpStatusCode.NoContent, send("/api/register/mail", """{"email":"neu@example.de"}""").status)
-        assertFalse("einladung#" in mail(2).content.toString())
+        assertFalse("einladung#" in mail(2).text())
     }
 
     @Test fun registrationWithoutMailIsLimited() = server(null, registration = true) {
@@ -240,7 +272,7 @@ class MailTest {
 
     @Test fun mailsNeedEncryptionUnlessTurnedOff() {
         val mailer = Mailer(config.copy(encryption = Encryption.STARTTLS), URL)
-        assertThrows(MailException::class.java) { mailer.send("a@example.de", "x", "y") }
+        assertThrows(MailException::class.java) { mailer.send("a@example.de", Letter("x", "y", "")) }
         assertEquals(0, postbox.receivedMessages.size)
     }
 
@@ -248,7 +280,7 @@ class MailTest {
         val secure = GreenMail(ServerSetup(0, "localhost", ServerSetup.PROTOCOL_SMTPS)).apply { start() }
         try {
             val mailer = Mailer(config.copy(port = secure.smtps.port, encryption = Encryption.TLS), URL)
-            assertThrows(MailException::class.java) { mailer.send("a@example.de", "x", "y") }
+            assertThrows(MailException::class.java) { mailer.send("a@example.de", Letter("x", "y", "")) }
             assertEquals(0, secure.receivedMessages.size)
         } finally {
             secure.stop()

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tr } from './lang'
-  import { api, type User } from './api'
+  import { api, type User, shown } from './api'
   import { forgetAppRequest, type AppRequest } from './appRequest'
   import type { Load } from './session'
 
@@ -35,7 +35,7 @@
     <button onclick={onclose}>{tr('Hier zum Verlauf', 'Go to the history here')}</button>
   {:else}
     <h1>{tr('App verbinden?', 'Connect the app?')}</h1>
-    <p>{tr('Die Lauftakt-App auf', 'The Lauftakt app on')} <strong>{request.device}</strong> {tr('möchte sich als', 'wants to sign in as')} <strong>{user.name}</strong> {tr('anmelden und deine Läufe und Bewertungen abgleichen.', 'and sync your runs and ratings.')}</p>
+    <p>{tr('Die Lauftakt-App auf', 'The Lauftakt app on')} <strong>{request.device}</strong> {tr('möchte sich als', 'wants to sign in as')} <strong>{shown(user)}</strong> {tr('anmelden und deine Läufe und Bewertungen abgleichen.', 'and sync your runs and ratings.')}</p>
     <p class="soft">{tr('Stimme nur zu, wenn du die Anmeldung gerade selbst in der App begonnen hast. Abmelden kannst du sie später unter „Konto“.', 'Only agree if you have just started the sign-in in the app yourself. You can sign it out later under “Account”.')}</p>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     <button class="main" onclick={connect} disabled={busy}>{tr('Verbinden', 'Connect')}</button>

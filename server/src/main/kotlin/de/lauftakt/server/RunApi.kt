@@ -87,6 +87,17 @@ internal suspend fun <T : Any> ApplicationCall.onRun(action: (userId: Long, id: 
     parameters["id"]?.toLongOrNull()?.let { id -> withContext(Dispatchers.IO) { action(session.user.id, id) } }
         ?: throw ApiError(HttpStatusCode.NotFound, tr("Diesen Lauf gibt es nicht.", "This run does not exist."))
 
+/** Für Browser und App gleich; der Zweig über [path] prüft die Anmeldung. */
+internal fun Route.trash(path: String, store: RunStore) {
+    get(path) {
+        val user = call.session.user
+        val zone = ZoneId.of(user.timezone)
+        call.respond(withContext(Dispatchers.IO) { store.trash(user.id) }.map { TrashRow(it.row(emptyMap(), zone), it.deletedAt!!, it.deletedAt + RunStore.KEEP.toMillis()) })
+    }
+    post("$path/{id}/restore") { call.done(store::restore) }
+    delete("$path/{id}") { call.done(store::purge) }
+}
+
 /** Läufe des angemeldeten Nutzers. */
 internal fun Route.runs(store: RunStore, surroundings: Surroundings, clock: Clock) {
     get("/runs") {
@@ -128,13 +139,6 @@ internal fun Route.runs(store: RunStore, surroundings: Surroundings, clock: Cloc
         })
     }
     delete("/runs/{id}") { call.done(store::delete) }
-    get("/trash") {
-        val user = call.session.user
-        val zone = ZoneId.of(user.timezone)
-        call.respond(withContext(Dispatchers.IO) { store.trash(user.id) }.map { TrashRow(it.row(emptyMap(), zone), it.deletedAt!!, it.deletedAt + RunStore.KEEP.toMillis()) })
-    }
-    post("/trash/{id}/restore") { call.done(store::restore) }
-    delete("/trash/{id}") { call.done(store::purge) }
     get("/stats") {
         val user = call.session.user
         val period = Period.entries.find { it.name.lowercase() == call.request.queryParameters["period"] }

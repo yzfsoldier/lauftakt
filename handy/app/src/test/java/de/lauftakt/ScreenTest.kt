@@ -1,5 +1,7 @@
 package de.lauftakt
 
+import de.lauftakt.ui.TrashResult
+import de.lauftakt.sync.TrashedRun
 import org.junit.After
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.hasText
@@ -122,10 +124,13 @@ class ScreenTest {
         override suspend fun shareRun(id: Long, hideEnds: Boolean): ShareResult {
             calls += "share $hideEnds"
             if (shareError.isNotEmpty()) return ShareResult(null, shareError)
-            link = SharedLink("https://lauf.example.de/geteilt/abc", hideEnds)
+            link = SharedLink("https://lauf.example.de/geteilt/abc", hideEnds, 1_798_811_000_000, 48)
             return ShareResult(link)
         }
-        override suspend fun unshareRun(id: Long): ShareResult { calls += "unshare"; link = SharedLink(); return ShareResult(link) }
+        override suspend fun unshareRun(id: Long): ShareResult { calls += "unshare"; link = SharedLink(hours = 48); return ShareResult(link) }
+        override suspend fun trash(): TrashResult = TrashResult(trashed.takeIf { shareError.isEmpty() }, shareError)
+        override suspend fun restoreRun(id: Long): TrashResult { calls += "restore run $id"; trashed = trashed.filter { it.id != id }; return trash() }
+        override suspend fun purgeRun(id: Long): TrashResult { calls += "purge run $id"; trashed = trashed.filter { it.id != id }; return trash() }
         override fun sendLink(url: String) { calls += "send $url" }
         override fun saveShoe(shoe: Shoe, active: Boolean) { calls += "shoe ${shoe.label} ${shoe.startM} $active" }
         override fun deleteShoe(id: String) { calls += "delete shoe $id" }
@@ -138,8 +143,9 @@ class ScreenTest {
     /** Ersetzt den Abruf aus dem Internet. */
     private val sources = mutableSetOf<MapSource>()
     private var tileImage: (MapTile) -> ImageBitmap? = { null }
-    private var link = SharedLink()
+    private var link = SharedLink(hours = 48)
     private var shareError = ""
+    private var trashed = listOf(TrashedRun(1_798_638_120_000, "Nachmittagslauf", 5210, 1_801_230_000_000), TrashedRun(1_798_400_000_000, "Morgenlauf", 10_030, 1_800_990_000_000))
     private val idle = AppState(
         Phase.STANDBY, "Bereit, wartet auf Lauf mit Forerunner 570 (verbunden)", 330,
         settings = SettingsState(autoStart = true, batteryRestricted = true), version = "Test",
@@ -693,6 +699,31 @@ class ScreenTest {
         count("5 Läufe von 5, zusammen")
     }
 
+    @Test @Config(qualifiers = "w360dp-h800dp-xhdpi") fun trashRestoresAndDeletes() {
+        var state by mutableStateOf(idle.copy(history = emptyList()))
+        compose.setContent { LauftaktTheme(false) { LauftaktApp(state, actions) } }
+        compose.onNodeWithText("Verlauf").performClick()
+        compose.onNodeWithText("Papierkorb").assertDoesNotExist()
+        state = state.copy(server = ServerState("lauf.example.de", "anna", confirmed = true, twoWay = true, trash = true))
+        shareError = "Der Server ist gerade nicht erreichbar."
+        compose.onNodeWithText("Papierkorb").performClick()
+        compose.onNodeWithText(shareError).assertIsDisplayed()
+        shareError = ""
+        compose.onNodeWithText("Erneut versuchen").performClick()
+        compose.onNodeWithText("Morgenlauf").assertIsDisplayed()
+        save("papierkorb")
+        compose.onAllNodesWithText("Wiederherstellen")[0].performClick()
+        compose.onNodeWithText("Nachmittagslauf").assertDoesNotExist()
+        compose.onNodeWithText("Endgültig löschen").performClick()
+        compose.onNodeWithText("Abbrechen").performClick()
+        compose.onNodeWithText("Endgültig löschen").performClick()
+        compose.onNodeWithText("Löschen").performClick()
+        compose.onNodeWithText("Der Papierkorb ist leer.").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Zurück zum Verlauf").performClick()
+        compose.onNodeWithText("Noch keine Läufe").assertIsDisplayed()
+        assertEquals(listOf("restore run 1798638120000", "purge run 1798400000000"), calls.filter { " run " in it })
+    }
+
     @Test @Config(qualifiers = "w360dp-h800dp-xhdpi") fun runCanBeShared() {
         val run = RunParser.parse(RunSamples.sensorRun().lineSequence())!!
         var state by mutableStateOf(idle.copy(history = listOf(run), settings = SettingsState(map = false)))
@@ -707,6 +738,7 @@ class ScreenTest {
         compose.onNodeWithText("Link erstellen").performClick()
         compose.onNodeWithText(shareError).assertIsDisplayed()
         shareError = ""
+        compose.onNodeWithText("Der Link gilt 48 Stunden.").assertIsDisplayed()
         compose.onNodeWithText("Start und Ziel verbergen").performClick()
         compose.onNodeWithText("Link erstellen").performClick()
         compose.waitForIdle()
@@ -715,6 +747,7 @@ class ScreenTest {
             compose.runOnUiThread { view.draw(Canvas(picture)) }
             File("build/screens").apply { mkdirs() }.resolve("teilen.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
+        compose.onNodeWithText("Der Link gilt bis ", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Link senden").performClick()
         compose.onNodeWithText("Start und Ziel verbergen").performClick()
         compose.onNodeWithText("Nicht mehr teilen").performClick()

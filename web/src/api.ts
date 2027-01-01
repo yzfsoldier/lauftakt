@@ -4,7 +4,7 @@ export interface Status { version: string; setupNeeded: boolean; passwordLogin: 
 export interface OwnLogin { hasPassword: boolean; linked: boolean; email: string | null }
 export interface ManagedUser {
   id: number; name: string; admin: boolean; locked: boolean; self: boolean; createdAt: number; lastSeen: number | null; devices: number
-  bytes: number; hasPassword: boolean; linked: boolean; email: string | null
+  bytes: number; hasPassword: boolean; linked: boolean; email: string | null; firstName: string; lastName: string
 }
 export interface Administration {
   users: ManagedUser[]; invites: { id: number; createdBy: string; expiresAt: number; email: string | null }[]; log: { at: number; actor: string; action: string }[]
@@ -12,12 +12,15 @@ export interface Administration {
   /** Letzte nächtliche Kopie der Datenbank. */
   backupAt: number | null
 }
-export interface User { name: string; admin: boolean; timezone: string }
+/** [name] ist der Benutzername zum Anmelden; Vor- und Nachname sind leer, wenn nicht angegeben. */
+export interface User { name: string; admin: boolean; timezone: string; firstName: string; lastName: string }
+/** So wird jemand angesprochen. */
+export const shown = (user: { name: string; firstName: string }) => user.firstName || user.name
 export interface Device { id: number; name: string; createdAt: number; lastSeen: number; current: boolean }
 
 /** Ohne [url] ist der Lauf nicht geteilt. */
-export interface ShareLink { url: string | null; hideEnds: boolean }
-export interface ShareRow { run: RunRow; url: string; hideEnds: boolean }
+export interface ShareLink { url: string | null; hideEnds: boolean; /** Ablauf des Links. */ until: number | null; /** So lange gilt ein neuer. */ hours: number }
+export interface ShareRow { run: RunRow; url: string; hideEnds: boolean; until: number }
 /** Was jemand ohne Konto sieht. */
 export interface SharedRun { run: Run; timezone: string; map: MapSource | null }
 

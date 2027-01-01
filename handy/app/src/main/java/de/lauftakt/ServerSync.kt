@@ -28,6 +28,7 @@ import de.lauftakt.ui.ServerState
 import de.lauftakt.ui.ShareResult
 import de.lauftakt.update.Updater
 import de.lauftakt.ui.SyncPreview
+import de.lauftakt.ui.TrashResult
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -63,7 +64,7 @@ object ServerSync {
     internal fun state(context: Context): ServerState {
         val account = account(context)
         return ServerState(
-            account.address.removePrefix("https://"), account.user.takeIf { account.connected }, account.confirmed, account.twoWay, busy, status, preview, backup(context).exists(), account.sharing,
+            account.address.removePrefix("https://"), account.shownName.takeIf { account.connected }, account.confirmed, account.twoWay, busy, status, preview, backup(context).exists(), account.sharing, account.trash && account.twoWay,
         )
     }
 
@@ -133,7 +134,7 @@ object ServerSync {
             fun count(vararg steps: Step) = plan.count { task -> task.steps.any { it in steps } }
             SyncPreview(
                 count(Step.UPLOAD_NEW, Step.RESTORE), count(Step.DOWNLOAD_NEW), plan.count { it.local != null && it.remote != null && it.steps.isNotEmpty() },
-                count(Step.DELETE_HERE), count(Step.DELETE_THERE), onServer, account.owner.takeIf { it.isNotEmpty() && it != account.account },
+                count(Step.DELETE_HERE), count(Step.DELETE_THERE), onServer, account.owner.takeIf { it.isNotEmpty() && it != account.account }?.let { tr(it, it.replace(" auf ", " on ")) },
             )
         }
         return ""
@@ -252,7 +253,31 @@ object ServerSync {
         SharedLink()
     }
 
-    private suspend fun sharing(context: Context, sync: Boolean = false, action: (ServerClient) -> SharedLink): ShareResult {
+    private suspend fun sharing(context: Context, sync: Boolean = false, action: (ServerClient) -> SharedLink): ShareResult =
+        ask(context) { client, syncNow ->
+            if (sync) syncNow()
+            action(client)
+        }.let { (link, error) -> ShareResult(link, error) }
+
+    /** Gleicht vorher ab, damit auch gerade erst in der App Gelöschtes darin liegt. */
+    internal suspend fun trash(context: Context): TrashResult = trashed(context) { _, sync -> sync() }
+
+    /** Gleicht danach ab, damit der Lauf gleich wieder auf dem Handy ist. */
+    internal suspend fun restore(context: Context, id: Long): TrashResult = trashed(context) { client, sync ->
+        client.restore(id)
+        sync()
+    }
+
+    internal suspend fun purge(context: Context, id: Long): TrashResult = trashed(context) { client, _ -> client.purge(id) }
+
+    private suspend fun trashed(context: Context, action: (ServerClient, sync: () -> Unit) -> Unit): TrashResult =
+        ask(context) { client, sync ->
+            action(client, sync)
+            client.trash()
+        }.let { (runs, error) -> TrashResult(runs, error) }
+
+    /** Fragt den Server außerhalb des Abgleichs. Ohne Ergebnis steht an zweiter Stelle der Grund. */
+    private suspend fun <T : Any> ask(context: Context, action: (ServerClient, sync: () -> Unit) -> T): Pair<T?, String> {
         val app = context.applicationContext
         val account = account(app)
         val recording = recording()
@@ -260,12 +285,13 @@ object ServerSync {
         return try {
             val syncer = syncer(app)
             withContext(Dispatchers.IO) {
-                if (sync && syncer.sync(recording, rejected, twoWay) { _, _ -> }.changedPhone) scope.launch { changes++ }
-                ShareResult(action(client(account.address, account.token())))
+                action(client(account.address, account.token())) {
+                    if (syncer.sync(recording, rejected, twoWay) { _, _ -> }.changedPhone) scope.launch { changes++ }
+                } to ""
             }
         } catch (e: ServerException) {
             if (e.problem == Problem.LOGGED_OUT) forget(app)
-            ShareResult(null, e.message.orEmpty())
+            null to e.message.orEmpty()
         }
     }
 
@@ -327,6 +353,8 @@ object ServerSync {
                 account.reports = it.reports
                 account.updateKey = it.updateKey.orEmpty()
                 account.sharing = it.sharing
+                account.trash = it.trash
+                account.setFirstName(it.firstName)
                 if (it.updateKey != null) Settings(app).forgetOldUpdateKey()
             },
             loggedOut = { scope.launch { forget(app) } },

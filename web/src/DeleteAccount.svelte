@@ -39,7 +39,7 @@
         <input type="text" name="username" autocomplete="username" value={user.name} hidden readonly />
         <label>{tr('Passwort zur Bestätigung', 'Password to confirm')} <input bind:value={confirmation} type="password" autocomplete="current-password" required /></label>
       {:else}
-        <label>{tr(`Zur Bestätigung „${user.name}“ eingeben`, `Enter “${user.name}” to confirm`)} <input bind:value={confirmation} autocomplete="off" autocapitalize="none" required /></label>
+        <label>{tr(`Zur Bestätigung deinen Benutzernamen „${user.name}“ eingeben`, `Enter your username “${user.name}” to confirm`)} <input bind:value={confirmation} autocomplete="off" autocapitalize="none" required /></label>
       {/if}
       {#if error}<p class="error" role="alert">{error}</p>{/if}
       <div>

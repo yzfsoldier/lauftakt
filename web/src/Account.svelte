@@ -1,12 +1,13 @@
 <script lang="ts">
   import { locale, tr } from './lang'
   import LanguageChoice from './LanguageChoice.svelte'
-  import { api, type Device, type OwnLogin, type User } from './api'
+  import { api, type Device, type OwnLogin, type User, shown } from './api'
   import DeleteAccount from './DeleteAccount.svelte'
   import { follow } from './router.svelte'
   import type { Load } from './session'
   import SharedList from './SharedList.svelte'
   import ShoeList from './ShoeList.svelte'
+  import RealName from './RealName.svelte'
   import Timezone from './Timezone.svelte'
   import Training from './Training.svelte'
 
@@ -97,7 +98,7 @@
 <main>
   <div class="head">
     <div>
-      <h1>{user.name}</h1>
+      <h1>{shown(user)}</h1>
       <p class="soft">{tr(`${user.admin ? 'Admin' : 'Nutzer'} · Server ${version}`, `${user.admin ? 'Admin' : 'User'} · Server ${version}`)}</p>
     </div>
     <button onclick={leave} disabled={busy}>{tr('Abmelden', 'Sign out')}</button>
@@ -114,6 +115,7 @@
   <Training load={request} />
   <ShoeList load={request} />
   <SharedList timezone={user.timezone} load={request} />
+  <RealName {user} load={request} {onchange} />
   <LanguageChoice />
   <Timezone {user} load={request} {onchange} />
   <section class="panel">

@@ -291,6 +291,9 @@ class MainActivity : ComponentActivity(), AppActions {
     override suspend fun sharedLink(id: Long) = ServerSync.sharedLink(this, id)
     override suspend fun shareRun(id: Long, hideEnds: Boolean) = ServerSync.share(this, id, hideEnds)
     override suspend fun unshareRun(id: Long) = ServerSync.unshare(this, id)
+    override suspend fun trash() = ServerSync.trash(this)
+    override suspend fun restoreRun(id: Long) = ServerSync.restore(this, id)
+    override suspend fun purgeRun(id: Long) = ServerSync.purge(this, id)
 
     override fun sendLink(url: String) {
         startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url), tr("Lauf teilen", "Share run")))

@@ -104,9 +104,10 @@ class AppTest {
         val (client, _) = connect()
         client.upload(de.lauftakt.RunSamples.file(900, 1_000_000).toByteArray())
         assertTrue(client.state().sharing)
-        assertEquals(de.lauftakt.sync.SharedLink(), client.sharedLink(1_000_000))
+        assertEquals(de.lauftakt.sync.SharedLink(hours = 48), client.sharedLink(1_000_000))
         val link = client.share(1_000_000, hideEnds = false)
         assertTrue(link.url!!.startsWith("$url/geteilt/") && !link.hideEnds)
+        assertEquals(clock.millis() + Duration.ofHours(48).toMillis(), link.until)
         assertEquals(link, client.sharedLink(1_000_000))
         assertEquals(200, browser(null, link.url!!.removePrefix(url).replace("/geteilt/", "/api/shared/")).statusCode())
         client.unshare(1_000_000)
@@ -250,6 +251,31 @@ class AppTest {
         assertEquals(ServerClient.Uploaded.DELETED, client.upload(csv))
         assertEquals(ServerClient.Uploaded.ADDED, client.upload(csv, restore = true))
         assertTrue(client.state().deleted!!.isEmpty())
+    }
+
+    @Test fun appLearnsTheFirstName() {
+        val (client, _) = connect()
+        assertEquals("anna" to "", client.state().let { it.user to it.firstName })
+        accounts.rename(anna, RealName("Anna Maria", "Berg"))
+        assertEquals("anna" to "Anna Maria", client.state().let { it.user to it.firstName })
+    }
+
+    @Test fun trashInTheApp() {
+        val (client, _) = connect()
+        assertTrue(client.state().trash)
+        for (id in listOf(1_000_000L, 2_000_000L)) { client.upload(RunSamples.file(900, id).toByteArray()); client.delete(id) }
+        val row = client.trash().single { it.id == 1_000_000L }
+        assertEquals(clock.millis() + Duration.ofDays(30).toMillis(), row.until)
+        assertTrue(row.name.isNotEmpty() && row.distanceM > 0)
+        client.restore(1_000_000)
+        client.purge(2_000_000)
+        assertTrue(client.trash().isEmpty())
+        assertEquals(setOf(1_000_000L), client.state().runs.keys)
+        assertEquals(setOf(2_000_000L), client.state().deleted)
+        for (gone in listOf<() -> Unit>({ client.restore(1_000_000) }, { client.purge(1_000_000) })) assertEquals(ServerException.Problem.REJECTED, problem { gone() })
+        val bert = accounts.createUser("bert", "nur zum testen", "UTC", Role.USER)
+        client.delete(1_000_000)
+        assertTrue("nur die eigenen", store.trash(bert.id).isEmpty() && store.trash(anna.id).size == 1)
     }
 
     @Test fun trashOverTheWeb() {

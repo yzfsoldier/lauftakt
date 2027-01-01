@@ -60,6 +60,10 @@ internal fun ShareDialog(id: Long, located: Boolean, actions: AppActions, onDism
                     (if (url != null) tr("Jeder mit dem Link sieht diesen Lauf, auch ohne Konto. ", "Anyone with the link can see this run, even without an account. ") else tr("Mit einem Link kann jeder diesen Lauf ohne Konto im Browser ansehen. ", "A link lets anyone view this run in the browser without an account. ")) +
                         tr("Bewertung, Notizen und KI-Bericht sind nicht dabei.", "Rating, notes and AI report are not included."),
                 )
+                val until = link?.until
+                val hours = link?.hours
+                if (url != null && until != null) Text(tr("Der Link gilt bis ${formatDate(until)}.", "The link works until ${formatDate(until)}."))
+                else if (url == null && hours != null) Text(tr("Der Link gilt $hours Stunden.", "The link works for $hours hours."))
                 if (located) {
                     Row(
                         Modifier.toggleable(hideEnds, enabled = !busy && link != null, role = Role.Checkbox) { on ->

@@ -93,6 +93,7 @@ fun HistoryScreen(state: AppState, actions: AppActions, modifier: Modifier = Mod
             actions.runOpened()
         }
     }
+    var trash by rememberSaveable { mutableStateOf(false) }
     val record = state.history?.find { it.id == selected }
     if (record != null) {
         BackHandler { selected = null }
@@ -106,11 +107,15 @@ fun HistoryScreen(state: AppState, actions: AppActions, modifier: Modifier = Mod
             },
             modifier,
         )
+    } else if (trash && state.server.trash) {
+        BackHandler { trash = false }
+        TrashScreen(actions, { trash = false }, modifier.statusBarsPadding())
     } else {
+        val onTrash = { trash = true }.takeIf { state.server.trash }
         // Vor der Zustimmung zum Abgleich gibt es nichts zu tun.
         if (state.server.confirmed) PullToSync(state.server, actions::syncRuns, modifier.statusBarsPadding()) { status ->
-            RunList(state, status, showShort, { showShort = !showShort }, filter, { filter = it }, { selected = it }, Modifier)
-        } else RunList(state, "", showShort, { showShort = !showShort }, filter, { filter = it }, { selected = it }, modifier.statusBarsPadding())
+            RunList(state, status, showShort, { showShort = !showShort }, filter, { filter = it }, { selected = it }, onTrash, Modifier)
+        } else RunList(state, "", showShort, { showShort = !showShort }, filter, { filter = it }, { selected = it }, onTrash, modifier.statusBarsPadding())
     }
 }
 
@@ -141,7 +146,7 @@ private fun PullToSync(server: ServerState, onSync: () -> Unit, modifier: Modifi
 @Composable
 private fun RunList(
     state: AppState, /** Ergebnis des Abgleichs, leer ohne. */ status: String, showShort: Boolean, onToggleShort: () -> Unit,
-    filter: RunFilter, onFilter: (RunFilter) -> Unit, onOpen: (Long) -> Unit, modifier: Modifier,
+    filter: RunFilter, onFilter: (RunFilter) -> Unit, onOpen: (Long) -> Unit, /** null: Es gibt gerade keinen. */ onTrash: (() -> Unit)?, modifier: Modifier,
 ) {
     val history = state.history
     val short = history.orEmpty().count { it.distanceM < MIN_DISTANCE_M }
@@ -195,6 +200,7 @@ private fun RunList(
                 }
             }
         }
+        if (onTrash != null && history != null) item(key = "trash") { TextButton(onTrash) { Text(tr("Papierkorb", "Trash")) } }
     }
 }
 
@@ -437,7 +443,7 @@ private fun DeleteDialog(run: RunRecord, onServer: Boolean, onDelete: () -> Unit
         text = {
             Text(
                 tr("Der Lauf vom ${formatDate(run.startedAtMs)} mit ${formatKm(run.distanceM)} km wird ", "The run of ${formatDate(run.startedAtMs)} with ${formatKm(run.distanceM)} km will be ") +
-                    (if (onServer) tr("in der App gelöscht. Auf dem Server liegt er noch 30 Tage im Papierkorb, der KI-Bericht dazu nicht.", "deleted from the app. It stays in the trash on the server for 30 days, but its AI report does not.")
+                    (if (onServer) tr("in der App gelöscht. Auf dem Server liegt er noch 30 Tage im Papierkorb.", "deleted from the app. It stays in the trash on the server for 30 days.")
                     else tr("endgültig aus der App gelöscht. Bereits exportierte Dateien bleiben erhalten.", "permanently deleted from the app. Files you have already exported are kept.")),
             )
         },
@@ -458,4 +464,4 @@ internal fun formatDuration(ms: Long): String {
 
 private val dateFormat get() = Lang.date("d. MMM yyyy, HH:mm", "d MMM yyyy, HH:mm")
 
-private fun formatDate(ms: Long) = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).format(dateFormat)
+internal fun formatDate(ms: Long) = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).format(dateFormat)

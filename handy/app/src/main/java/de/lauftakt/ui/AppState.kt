@@ -149,6 +149,11 @@ interface AppActions {
     /** Teilt ihn oder ändert die Freigabe. */
     suspend fun shareRun(id: Long, hideEnds: Boolean): ShareResult
     suspend fun unshareRun(id: Long): ShareResult
+    /** Papierkorb auf dem Server. Auch die beiden anderen liefern danach seinen neuen Inhalt. */
+    suspend fun trash(): TrashResult
+    suspend fun restoreRun(id: Long): TrashResult
+    /** Löscht endgültig. */
+    suspend fun purgeRun(id: Long): TrashResult
     /** Öffnet das Teilen-Menü von Android. */
     fun sendLink(url: String)
     /** Eine leere Bewertung entfernt die vorhandene. */

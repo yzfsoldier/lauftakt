@@ -2,9 +2,10 @@
   import { tr } from './lang'
   import { onMount } from 'svelte'
   import { api, type ShareLink } from './api'
+  import { dateTime } from './format'
   import type { Load } from './session'
 
-  let { id, located, load }: { id: string; /** Der Lauf hat eine Strecke. */ located: boolean; load: Load } = $props()
+  let { id, timezone, located, load }: { id: string; timezone: string; /** Der Lauf hat eine Strecke. */ located: boolean; load: Load } = $props()
   let link = $state.raw<ShareLink>()
   let hideEnds = $state(true)
   let busy = $state(false)
@@ -27,7 +28,7 @@
   const end = () =>
     run(async () => {
       await api('DELETE', `/runs/${id}/share`)
-      return { url: null, hideEnds: true }
+      return await api<ShareLink>('GET', `/runs/${id}/share`)
     })
 
   async function copy() {
@@ -45,6 +46,7 @@
   <h2>{tr('Lauf teilen', 'Share run')}</h2>
   <p class="soft">
     {tr(`${link?.url ? 'Jeder mit diesem Link sieht den Lauf, auch ohne Konto.' : 'Erstellt einen Link, mit dem jeder diesen Lauf ohne Konto ansehen kann.'} Bewertung, Notizen und KI-Bericht sind nicht dabei.`, `${link?.url ? 'Anyone with this link can see the run, even without an account.' : 'Creates a link that lets anyone view this run without an account.'} Rating, notes and AI report are not included.`)}
+    {#if link}{link.until ? tr(`Der Link gilt bis ${dateTime(link.until, timezone)}.`, `The link works until ${dateTime(link.until, timezone)}.`) : tr(`Der Link gilt ${link.hours} Stunden.`, `The link works for ${link.hours} hours.`)}{/if}
   </p>
   {#if located}
     <label class="check">

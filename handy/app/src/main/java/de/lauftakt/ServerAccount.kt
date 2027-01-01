@@ -61,14 +61,19 @@ internal class ServerAccount(context: Context, private val vault: Vault) {
     /** Bleibt nach dem Abmelden stehen, um das erneute Anmelden zu erleichtern. */
     val address: String get() = prefs.getString("adresse", "").orEmpty()
     val user: String get() = prefs.getString("nutzer", "").orEmpty()
+    /** Vorname vom Server, sonst der Benutzername. Nur zum Anzeigen: Das Konto erkennt die App an [user]. */
+    val shownName: String get() = prefs.getString("vorname", "").orEmpty().ifEmpty { user }
+    fun setFirstName(name: String) = prefs.edit().putString("vorname", name).apply()
     val connected: Boolean get() = prefs.contains("schluessel")
     /** Der Nutzer hat dem Hochladen nach der Vorschau zugestimmt. */
     val confirmed: Boolean get() = connected && prefs.getBoolean("bestaetigt", false)
     /** Er hat auch dem Abgleich in beide Richtungen zugestimmt (ab App 0.35). */
     val twoWay: Boolean get() = confirmed && prefs.getBoolean("beide_richtungen", false)
     /** Konto, in das die Läufe dieses Handys zuletzt hochgeladen wurden. */
-    val owner: String get() = prefs.getString("besitzer", "").orEmpty()
-    val account: String get() = tr("$user auf ${address.removePrefix("https://")}", "$user on ${address.removePrefix("https://")}")
+    // App 0.41 hat ihn auf Englisch anders geschrieben. Namen enthalten keine Leerzeichen, der Ersatz trifft also nur das Bindewort.
+    val owner: String get() = prefs.getString("besitzer", "").orEmpty().replace(" on ", " auf ")
+    /** Wird gespeichert und verglichen, hängt deshalb nicht von der Sprache ab. */
+    val account: String get() = "$user auf ${address.removePrefix("https://")}"
 
     /** Schlüssel für die Karte von CARTO, leer für OpenStreetMap. Ihn liefert nur der Server. */
     var mapKey: String
@@ -89,6 +94,11 @@ internal class ServerAccount(context: Context, private val vault: Vault) {
         }
     /** Ohne zu entschlüsseln, für die laufende Anzeige. */
     val hasUpdateKey: Boolean get() = prefs.contains("updates")
+
+    /** Der Server zeigt der App seinen Papierkorb. */
+    var trash: Boolean
+        get() = confirmed && prefs.getBoolean("papierkorb", false)
+        set(value) = prefs.edit().putBoolean("papierkorb", value).apply()
 
     /** Der Server kann Läufe per Link teilen. */
     var sharing: Boolean
@@ -115,7 +125,7 @@ internal class ServerAccount(context: Context, private val vault: Vault) {
     }
 
     fun connect(token: String, user: String) {
-        prefs.edit().putString("schluessel", vault.encrypt(token)).putString("nutzer", user).putBoolean("bestaetigt", false).remove("beide_richtungen").apply()
+        prefs.edit().putString("schluessel", vault.encrypt(token)).putString("nutzer", user).remove("vorname").putBoolean("bestaetigt", false).remove("beide_richtungen").apply()
     }
 
     fun confirm() {
@@ -123,7 +133,7 @@ internal class ServerAccount(context: Context, private val vault: Vault) {
     }
 
     fun disconnect() {
-        prefs.edit().remove("schluessel").remove("bestaetigt").remove("beide_richtungen").remove("karte").remove("berichte").remove("updates").remove("teilen").apply()
+        prefs.edit().remove("schluessel").remove("bestaetigt").remove("beide_richtungen").remove("karte").remove("berichte").remove("updates").remove("teilen").remove("vorname").apply()
     }
 
     private fun random() = encode(ByteArray(32).also(SecureRandom()::nextBytes))

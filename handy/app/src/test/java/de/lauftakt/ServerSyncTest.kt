@@ -16,6 +16,7 @@ import de.lauftakt.report.RunReport
 import de.lauftakt.sync.RemoteReport
 import de.lauftakt.sync.RemoteRun
 import de.lauftakt.sync.SharedLink
+import de.lauftakt.sync.TrashedRun
 import de.lauftakt.sync.SharedSetting
 import de.lauftakt.sync.RemoteState
 import de.lauftakt.sync.ServerClient
@@ -57,6 +58,7 @@ class ServerSyncTest {
     private val log = mutableListOf<String>()
     private var failure: ServerException.Problem? = null
     private var user = "anna"
+    private var firstName = ""
     private var mapKey: String? = null
     private var places = emptyMap<String, String>()
     private var theirSettings: MutableMap<String, SharedSetting>? = mutableMapOf()
@@ -73,7 +75,7 @@ class ServerSyncTest {
         private fun ask() { failure?.let { throw ServerException("Störung", it) } }
         override fun check() = ask()
         override fun login(code: String, verifier: String) = "geheim-$code" to user
-        override fun state(): RemoteState { ask(); assertEquals("geheim-c1", token); return RemoteState(user, remote.toMap(), deleted?.toSet(), mapKey, places, theirSettings?.toMap(), reports, updateKey, sharing = true, shoes = theirShoes?.toMap()) }
+        override fun state(): RemoteState { ask(); assertEquals("geheim-c1", token); return RemoteState(user, remote.toMap(), deleted?.toSet(), mapKey, places, theirSettings?.toMap(), reports, updateKey, sharing = true, shoes = theirShoes?.toMap(), trash = true, firstName = firstName) }
         override fun upload(csv: ByteArray, restore: Boolean): Uploaded {
             ask()
             val id = csv.decodeToString().lines()[1].substringBefore(',').toLong()
@@ -96,6 +98,9 @@ class ServerSyncTest {
         override fun sharedLink(id: Long): SharedLink { ask(); return SharedLink() }
         override fun share(id: Long, hideEnds: Boolean): SharedLink { ask(); assertTrue("vorher hochgeladen", id in remote); log += "teilen $id"; return SharedLink("$id", hideEnds) }
         override fun unshare(id: Long) { ask(); log += "beenden $id" }
+        override fun trash(): List<TrashedRun> { ask(); return deleted!!.sorted().map { TrashedRun(it, "Lauf", 900, it + 1) } }
+        override fun restore(id: Long) { ask(); log += "zurückholen $id"; deleted!! -= id; there(id, files[id]!!) }
+        override fun purge(id: Long) { ask(); log += "endgültig $id"; deleted!! -= id; files -= id }
         override fun logout() { log += "abmelden"; ask() }
     }
 
@@ -441,6 +446,67 @@ class ServerSyncTest {
         failure = ServerException.Problem.LOGGED_OUT
         runBlocking { ServerSync.sharedLink(context, 1000) }
         assertFalse(state.sharing || state.confirmed)
+    }
+
+    @Test fun changingTheLanguageKeepsTheAccount() {
+        val prefs = context.getSharedPreferences("server", 0)
+        connect()
+        try {
+            Lang.default = Language.ENGLISH
+            act { ServerSync.logout(context) }
+            login()
+            assertEquals(null, state.preview!!.otherAccount)
+            // So hat es App 0.41 auf Englisch gespeichert.
+            prefs.edit().putString("besitzer", "anna on lauf.example.de").commit()
+            act { ServerSync.check(context) }
+            assertEquals(null, state.preview!!.otherAccount)
+            prefs.edit().putString("besitzer", "bert auf lauf.example.de").commit()
+            act { ServerSync.check(context) }
+            assertEquals("bert on lauf.example.de", state.preview!!.otherAccount)
+        } finally {
+            Lang.default = Language.GERMAN
+        }
+    }
+
+    @Test fun firstNameIsShownButDoesNotIdentifyTheAccount() {
+        connect()
+        assertEquals("anna", state.user)
+        firstName = "Anna"
+        sync()
+        assertEquals("Anna", state.user)
+        // Auch mit anderem Vornamen ist es dasselbe Konto.
+        act { ServerSync.logout(context) }
+        firstName = "Änni"
+        login()
+        assertEquals("Änni" to null, state.user to state.preview!!.otherAccount)
+        firstName = ""
+        act { ServerSync.check(context) }
+        assertEquals("anna", state.user)
+    }
+
+    @Test fun trashIsManagedFromTheApp() {
+        run(1000); run(2000)
+        assertFalse(state.trash)
+        connect()
+        assertTrue(state.trash)
+        // Noch nicht abgeglichen und trotzdem schon darin zu sehen
+        deleteInApp(1000); deleteInApp(2000)
+        assertEquals(listOf(1000L, 2000L), runBlocking { ServerSync.trash(context) }.runs!!.map { it.id })
+        assertEquals(emptyList<Long>(), ids())
+        val changes = ServerSync.changes
+        assertEquals(listOf(2000L), runBlocking { ServerSync.restore(context, 1000) }.runs!!.map { it.id })
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("sofort wieder da", listOf(1000L), ids())
+        assertTrue(ServerSync.changes > changes)
+        assertEquals(emptyList<TrashedRun>(), runBlocking { ServerSync.purge(context, 2000) }.runs)
+        sync()
+        assertEquals(listOf(1000L), ids())
+        failure = ServerException.Problem.UNREACHABLE
+        val result = runBlocking { ServerSync.trash(context) }
+        assertEquals(null to "Störung", result.runs to result.error)
+        failure = ServerException.Problem.LOGGED_OUT
+        runBlocking { ServerSync.trash(context) }
+        assertFalse(state.trash)
     }
 
     @Test fun updateKeyComesFromTheServer() {

@@ -45,7 +45,7 @@
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if status.passwordLogin}
     <form onsubmit={submit}>
-      <label>{tr('Name', 'Name')} <input bind:value={name} name="username" autocomplete="username" autocapitalize="none" required /></label>
+      <label>{tr('Benutzername', 'Username')} <input bind:value={name} name="username" autocomplete="username" autocapitalize="none" required /></label>
       <label>{tr('Passwort', 'Password')} <input bind:value={password} name="password" type="password" autocomplete="current-password" required /></label>
       <button class={{ main: !status.oidc }} disabled={busy}>{tr('Anmelden', 'Sign in')}</button>
     </form>

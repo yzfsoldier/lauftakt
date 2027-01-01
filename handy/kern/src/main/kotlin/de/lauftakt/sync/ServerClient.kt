@@ -2,6 +2,7 @@ package de.lauftakt.sync
 
 import de.lauftakt.Lang
 import de.lauftakt.tr
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
@@ -38,10 +39,18 @@ class RemoteState(
     /** Schlüssel für Updates der App, falls der Server einen hat. */ val updateKey: String? = null,
     /** Der Server kann Läufe per Link teilen (ab 0.8). */ val sharing: Boolean = false,
     /** Einträge von ShoeBox; null bei Servern vor 0.9. */ val shoes: Map<String, SharedSetting>? = null,
+    /** Der Server zeigt der App seinen Papierkorb (ab 0.12). */ val trash: Boolean = false,
+    /** Zum Anzeigen statt [user], leer ohne Angabe und bei Servern vor 0.12. */ val firstName: String = "",
 )
 
 /** Freigabe eines Laufs. Ohne [url] ist er nicht geteilt. */
-data class SharedLink(val url: String? = null, /** Start und Ziel fehlen auf der Karte. */ val hideEnds: Boolean = true)
+data class SharedLink(
+    val url: String? = null, /** Start und Ziel fehlen auf der Karte. */ val hideEnds: Boolean = true,
+    /** Ablauf des Links; null bei Servern vor 0.12, dort gilt er unbegrenzt. */ val until: Long? = null, /** So viele Stunden gilt ein neuer. */ val hours: Int? = null,
+)
+
+/** Ein Lauf im Papierkorb; ab [until] ist er endgültig weg. */
+data class TrashedRun(val id: Long, val name: String, val distanceM: Int, val until: Long)
 
 /** Bericht auf dem Server; [report] ist JSON von RunReport. */
 class RemoteReport(val report: String?, val at: Long, val working: Boolean, val error: String?)
@@ -82,7 +91,7 @@ open class ServerClient(private val address: String, private val token: String? 
             }, answer.optJSONArray("deleted")?.let { ids -> (0 until ids.length()).mapTo(mutableSetOf(), ids::getLong) }, answer.text("mapKey"),
                 answer.optJSONObject("places")?.let { o -> o.keys().asSequence().associateWith(o::getString) }.orEmpty(),
                 answer.settings("settings"),
-                answer.optBoolean("reports"), answer.text("updateKey"), answer.optBoolean("sharing"), answer.settings("shoes"))
+                answer.optBoolean("reports"), answer.text("updateKey"), answer.optBoolean("sharing"), answer.settings("shoes"), answer.optBoolean("trash"), answer.text("firstName").orEmpty())
         } catch (e: JSONException) {
             throw unsuitable(WRONG_ADDRESS)
         }
@@ -106,6 +115,27 @@ open class ServerClient(private val address: String, private val token: String? 
     /** Legt den Lauf dort in den Papierkorb. */
     open fun delete(id: Long) {
         call("DELETE", "/api/sync/runs/$id")
+    }
+
+    /** Zuletzt Gelöschtes zuerst. */
+    open fun trash(): List<TrashedRun> = try {
+        val rows = JSONArray(call("GET", "/api/sync/trash").body)
+        (0 until rows.length()).map { i ->
+            val run = rows.getJSONObject(i).getJSONObject("run")
+            TrashedRun(run.getLong("id"), run.getString("name"), run.getInt("distanceM"), rows.getJSONObject(i).getLong("until"))
+        }
+    } catch (e: JSONException) {
+        throw unsuitable(WRONG_ADDRESS)
+    }
+
+    /** Holt den Lauf aus dem Papierkorb; der nächste Abgleich bringt ihn auf das Handy. */
+    open fun restore(id: Long) {
+        call("POST", "/api/sync/trash/$id/restore", ByteArray(0))
+    }
+
+    /** Löscht endgültig, aber nur aus dem Papierkorb. */
+    open fun purge(id: Long) {
+        call("DELETE", "/api/sync/trash/$id")
     }
 
     /** [json] kommt aus RunRating.toJson; null entfernt die Bewertung. */
@@ -139,7 +169,7 @@ open class ServerClient(private val address: String, private val token: String? 
         call("DELETE", "/api/sync/runs/$id/share")
     }
 
-    private fun link(answer: Answer) = parse(answer).let { SharedLink(it.text("url"), it.optBoolean("hideEnds", true)) }
+    private fun link(answer: Answer) = parse(answer).let { SharedLink(it.text("url"), it.optBoolean("hideEnds", true), it.optLong("until").takeIf { at -> at > 0 }, it.optInt("hours").takeIf { h -> h > 0 }) }
 
     open fun sendSettings(settings: Map<String, SharedSetting>) = put("/api/sync/settings", settings)
 
