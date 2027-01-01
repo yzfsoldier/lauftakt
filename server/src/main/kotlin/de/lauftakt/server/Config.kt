@@ -1,5 +1,7 @@
 package de.lauftakt.server
 
+import de.lauftakt.Language
+import de.lauftakt.tr
 import jakarta.mail.internet.InternetAddress
 import kotlinx.serialization.Serializable
 import java.io.IOException
@@ -50,14 +52,14 @@ data class OidcConfig(
             val issuer = value("OIDC_ISSUER") ?: return null
             val uri = try { URI(issuer) } catch (e: URISyntaxException) { null }
             if (uri?.host == null || uri.scheme != "https" && !(uri.scheme == "http" && uri.host in Config.LOCAL)) {
-                throw ConfigException("OIDC_ISSUER muss mit https:// beginnen, etwa https://auth.example.de/application/o/lauftakt/.")
+                throw ConfigException(tr("OIDC_ISSUER muss mit https:// beginnen, etwa https://auth.example.de/application/o/lauftakt/.", "OIDC_ISSUER must start with https://, for example https://auth.example.de/application/o/lauftakt/."))
             }
             val secret = env.secret("OIDC_CLIENT_SECRET")
             return OidcConfig(
                 issuer.removeSuffix("/.well-known/openid-configuration").trimEnd('/'),
-                value("OIDC_CLIENT_ID") ?: throw ConfigException("Zu OIDC_ISSUER fehlt OIDC_CLIENT_ID."),
-                secret ?: throw ConfigException("Zu OIDC_ISSUER fehlt OIDC_CLIENT_SECRET."),
-                value("OIDC_NAME") ?: "Authentik", value("OIDC_ADMIN_GRUPPE"), Config.switch(env, "OIDC_NEUE_KONTEN", default = true),
+                value("OIDC_CLIENT_ID") ?: throw ConfigException(tr("Zu OIDC_ISSUER fehlt OIDC_CLIENT_ID.", "OIDC_ISSUER is set, but OIDC_CLIENT_ID is missing.")),
+                secret ?: throw ConfigException(tr("Zu OIDC_ISSUER fehlt OIDC_CLIENT_SECRET.", "OIDC_ISSUER is set, but OIDC_CLIENT_SECRET is missing.")),
+                value("OIDC_NAME") ?: "Authentik", value("OIDC_ADMIN_GROUP"), Config.switch(env, "OIDC_NEW_ACCOUNTS", default = true),
             )
         }
     }
@@ -74,22 +76,22 @@ data class MailConfig(
     companion object {
         fun fromEnvironment(env: Map<String, String>): MailConfig? {
             val host = env.value("SMTP_HOST") ?: return null
-            val encryption = when (env.value("SMTP_VERSCHLUESSELUNG")?.lowercase()) {
+            val encryption = when (env.value("SMTP_ENCRYPTION")?.lowercase()) {
                 null, "starttls" -> Encryption.STARTTLS
                 "tls" -> Encryption.TLS
-                "aus" -> Encryption.NONE
-                else -> throw ConfigException("SMTP_VERSCHLUESSELUNG muss „starttls“, „tls“ oder „aus“ sein.")
+                "off", "aus" -> Encryption.NONE
+                else -> throw ConfigException(tr("SMTP_ENCRYPTION muss „starttls“, „tls“ oder „off“ sein.", "SMTP_ENCRYPTION must be “starttls”, “tls” or “off”."))
             }
-            val port = (env.value("SMTP_PORT") ?: "${encryption.port}").toIntOrNull()?.takeIf { it in 1..65535 } ?: throw ConfigException("SMTP_PORT ist keine gültige Zahl.")
+            val port = (env.value("SMTP_PORT") ?: "${encryption.port}").toIntOrNull()?.takeIf { it in 1..65535 } ?: throw ConfigException(tr("SMTP_PORT ist keine gültige Zahl.", "SMTP_PORT is not a valid number."))
             val user = env.value("SMTP_USER")
             val password = env.secret("SMTP_PASSWORD")
-            if ((user == null) != (password == null)) throw ConfigException("SMTP_USER und SMTP_PASSWORD gehören zusammen.")
-            if (user != null && encryption == Encryption.NONE) throw ConfigException("Ohne Verschlüsselung ginge SMTP_PASSWORD offen durchs Netz. Bitte SMTP_VERSCHLUESSELUNG ändern.")
-            val from = env.value("SMTP_FROM") ?: user ?: throw ConfigException("Zu SMTP_HOST fehlt SMTP_FROM, etwa lauftakt@example.de.")
+            if ((user == null) != (password == null)) throw ConfigException(tr("SMTP_USER und SMTP_PASSWORD gehören zusammen.", "SMTP_USER and SMTP_PASSWORD belong together."))
+            if (user != null && encryption == Encryption.NONE) throw ConfigException(tr("Ohne Verschlüsselung ginge SMTP_PASSWORD offen durchs Netz. Bitte SMTP_ENCRYPTION ändern.", "Without encryption, SMTP_PASSWORD would travel the network in the clear. Please change SMTP_ENCRYPTION."))
+            val from = env.value("SMTP_FROM") ?: user ?: throw ConfigException(tr("Zu SMTP_HOST fehlt SMTP_FROM, etwa lauftakt@example.de.", "SMTP_HOST is set, but SMTP_FROM is missing, for example lauftakt@example.de."))
             val address = try {
                 InternetAddress(from, true).also { Mailer.address(it.address) }
             } catch (e: Exception) {
-                throw ConfigException("SMTP_FROM ist keine gültige Adresse. Richtig ist etwa lauftakt@example.de oder Lauftakt <lauftakt@example.de>.")
+                throw ConfigException(tr("SMTP_FROM ist keine gültige Adresse. Richtig ist etwa lauftakt@example.de oder Lauftakt <lauftakt@example.de>.", "SMTP_FROM is not a valid address. Correct would be lauftakt@example.de or Lauftakt <lauftakt@example.de>."))
             }
             if (address.personal == null) address.setPersonal("Lauftakt", "UTF-8")
             return MailConfig(host, port, encryption, user, password, address)
@@ -101,20 +103,20 @@ private fun Map<String, String>.value(name: String) = get(name)?.trim()?.ifEmpty
 
 /** Direkt oder aus der Datei, die NAME_FILE nennt. */
 private fun Map<String, String>.secret(name: String) = value(name) ?: value("${name}_FILE")?.let { file ->
-    try { Files.readString(Path.of(file)).trim().ifEmpty { null } } catch (e: IOException) { throw ConfigException("${name}_FILE lässt sich nicht lesen: $file") }
+    try { Files.readString(Path.of(file)).trim().ifEmpty { null } } catch (e: IOException) { throw ConfigException(tr("${name}_FILE lässt sich nicht lesen: $file", "${name}_FILE cannot be read: $file")) }
 }
 
 /** Sprachmodell mit einer Schnittstelle wie bei OpenAI. */
 class AiConfig(val url: String, val key: String) {
     companion object {
         fun fromEnvironment(env: Map<String, String>): AiConfig? {
-            val url = env.value("LAUFTAKT_KI_URL") ?: return null
+            val url = env.value("LAUFTAKT_AI_URL") ?: return null
             val uri = try { URI(url) } catch (e: URISyntaxException) { null }
             // Auch ohne HTTPS, denn das Modell läuft oft im selben Netz wie dieser Server.
             if (uri?.scheme?.lowercase() !in setOf("http", "https") || uri?.host == null || uri.userInfo != null || uri.query != null || uri.fragment != null) {
-                throw ConfigException("LAUFTAKT_KI_URL ist keine gültige Adresse. Richtig ist etwa https://ki.example.de/v1.")
+                throw ConfigException(tr("LAUFTAKT_AI_URL ist keine gültige Adresse. Richtig ist etwa https://ki.example.de/v1.", "LAUFTAKT_AI_URL is not a valid address. Correct would be https://ki.example.de/v1."))
             }
-            return AiConfig("${uri.scheme}://${uri.authority}${uri.path.trimEnd('/').ifEmpty { "/v1" }}", env.secret("LAUFTAKT_KI_KEY").orEmpty())
+            return AiConfig("${uri.scheme}://${uri.authority}${uri.path.trimEnd('/').ifEmpty { "/v1" }}", env.secret("LAUFTAKT_AI_KEY").orEmpty())
         }
     }
 }
@@ -160,27 +162,32 @@ data class Config(
             parseOrigin(env["LAUFTAKT_URL"].orEmpty()),
             dataFolder(env),
             env["LAUFTAKT_WEB"]?.let(Path::of),
-            (env["LAUFTAKT_PORT"] ?: "8080").toIntOrNull() ?: throw ConfigException("LAUFTAKT_PORT ist keine Zahl."),
-            if (!switch(env, "LAUFTAKT_KARTE", default = true)) null
+            (env["LAUFTAKT_PORT"] ?: "8080").toIntOrNull() ?: throw ConfigException(tr("LAUFTAKT_PORT ist keine Zahl.", "LAUFTAKT_PORT is not a number.")),
+            if (!switch(env, "LAUFTAKT_MAP", default = true)) null
             else env.value("LAUFTAKT_CARTO_KEY")?.let(MapSource::carto) ?: MapSource.openStreetMap(),
             OidcConfig.fromEnvironment(env),
             MailConfig.fromEnvironment(env),
-            switch(env, "LAUFTAKT_REGISTRIERUNG", default = false),
+            switch(env, "LAUFTAKT_REGISTRATION", default = false),
             env.value("LAUFTAKT_CARTO_KEY"),
-            switch(env, "LAUFTAKT_WETTER", default = true),
-            switch(env, "LAUFTAKT_ORTE", default = true),
+            switch(env, "LAUFTAKT_WEATHER", default = true),
+            switch(env, "LAUFTAKT_PLACES", default = true),
             AiConfig.fromEnvironment(env),
             env.secret("LAUFTAKT_UPDATE_KEY"),
-            env.value("LAUFTAKT_CARTO_KEY_TEILEN"),
+            env.value("LAUFTAKT_CARTO_KEY_SHARED"),
         )
 
-        fun dataFolder(env: Map<String, String> = System.getenv()): Path = Path.of(env["LAUFTAKT_DATEN"] ?: "/daten")
+        /** Für Konsole, Log und Anfragen ohne Angabe; Browser und App nennen ihre Sprache selbst. */
+        fun language(env: Map<String, String>): Language = env.value("LAUFTAKT_LANGUAGE").let { wanted ->
+            if (wanted == null) Language.GERMAN else Language.of(wanted) ?: throw ConfigException("LAUFTAKT_LANGUAGE muss „de“ oder „en“ sein. / LAUFTAKT_LANGUAGE must be “de” or “en”.")
+        }
+
+        fun dataFolder(env: Map<String, String> = System.getenv()): Path = Path.of(env["LAUFTAKT_DATA"] ?: "/daten")
 
         internal fun switch(env: Map<String, String>, name: String, default: Boolean) = when (env[name].orEmpty().trim().lowercase()) {
             "" -> default
-            "an" -> true
-            "aus" -> false
-            else -> throw ConfigException("$name muss „an“ oder „aus“ sein.")
+            "on", "an" -> true
+            "off", "aus" -> false
+            else -> throw ConfigException(tr("$name muss „on“ oder „off“ sein.", "$name must be “on” or “off”."))
         }
 
         fun parseOrigin(url: String): String {
@@ -190,7 +197,7 @@ data class Config(
             if (uri == null || host == null || uri.userInfo != null || uri.query != null || uri.path !in setOf("", "/") ||
                 scheme != "https" && !(scheme == "http" && host in LOCAL)
             ) {
-                throw ConfigException("LAUFTAKT_URL muss die Adresse des Servers mit https:// und ohne Pfad enthalten, etwa https://lauf.example.de.")
+                throw ConfigException(tr("LAUFTAKT_URL muss die Adresse des Servers mit https:// und ohne Pfad enthalten, etwa https://lauf.example.de.", "LAUFTAKT_URL must be the address of the server with https:// and without a path, for example https://lauf.example.de."))
             }
             val port = uri.port.takeIf { it != -1 && it != if (scheme == "https") 443 else 80 }
             return "$scheme://$host${port?.let { ":$it" } ?: ""}"

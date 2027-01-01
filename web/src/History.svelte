@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from './lang'
   import { onMount } from 'svelte'
   import { api, type ImportResult, type RunRow } from './api'
   import { filter, LENGTHS, resetFilter, select, year } from './filter.svelte'
@@ -24,7 +25,7 @@
   const years = $derived([...new Set([...normal.map((r) => year(r.id, timezone)), ...(filter.year ? [filter.year] : [])])].sort().reverse())
   const short = $derived((runs ?? []).filter((r) => r.distanceM < MIN_DISTANCE_M).length)
   const sum = (list: RunRow[]) => list.reduce((total, r) => total + r.distanceM, 0)
-  const count = (n: number) => (n === 1 ? '1 Lauf' : `${n} Läufe`)
+  const count = (n: number) => (n === 1 ? tr('1 Lauf', '1 run') : tr(`${n} Läufe`, `${n} runs`))
   const months = $derived([...Map.groupBy(shown, (r) => month(r.id, timezone))])
 
   const fetchRuns = async () => {
@@ -38,17 +39,17 @@
     const total: ImportResult = { added: 0, completed: 0, known: 0, unreadable: 0, otherSports: 0, ratings: 0, trashed: 0 }
     await load(async () => {
       for (const [i, file] of files.entries()) {
-        progress = files.length > 1 ? `Datei ${i + 1} von ${files.length} wird importiert …` : 'Import läuft …'
+        progress = files.length > 1 ? tr(`Datei ${i + 1} von ${files.length} wird importiert …`, `Importing file ${i + 1} of ${files.length} …`) : tr('Import läuft …', 'Importing …')
         const one = await api<ImportResult>('POST', '/runs/import', file)
         for (const key of Object.keys(total) as (keyof ImportResult)[]) total[key] += one[key]
       }
     }, (text) => (error = text))
     progress = ''
     result = [
-      `Importiert: ${count(total.added)}`, total.completed && `Ergänzt: ${count(total.completed)}`,
-      total.ratings && (total.ratings === 1 ? '1 Bewertung' : `${total.ratings} Bewertungen`), total.known && `${total.known} schon vorhanden`,
-      total.unreadable && `${total.unreadable} nicht lesbar`, total.otherSports && `${total.otherSports} kein Lauf`,
-      total.trashed && `${total.trashed} im Papierkorb`,
+      tr(`Importiert: ${count(total.added)}`, `Imported: ${count(total.added)}`), total.completed && tr(`Ergänzt: ${count(total.completed)}`, `Completed: ${count(total.completed)}`),
+      total.ratings && (total.ratings === 1 ? tr('1 Bewertung', '1 rating') : tr(`${total.ratings} Bewertungen`, `${total.ratings} ratings`)), total.known && tr(`${total.known} schon vorhanden`, `${total.known} already there`),
+      total.unreadable && tr(`${total.unreadable} nicht lesbar`, `${total.unreadable} not readable`), total.otherSports && tr(`${total.otherSports} kein Lauf`, `${total.otherSports} not a run`),
+      total.trashed && tr(`${total.trashed} im Papierkorb`, `${total.trashed} in the trash`),
     ].filter(Boolean).join(', ')
     await load(fetchRuns, (text) => (error = text))
   }
@@ -65,53 +66,52 @@
 <main>
   <div class="head">
     <div>
-      <h1>Verlauf</h1>
-      {#if normal.length}<p class="soft" role="status">{count(shown.length)}{filtered ? ` von ${normal.length}` : ''}, zusammen {km(sum(shown))} km</p>{/if}
+      <h1>{tr('Verlauf', 'History')}</h1>
+      {#if normal.length}<p class="soft" role="status">{tr(`${count(shown.length)}${filtered ? ` von ${normal.length}` : ''}, zusammen ${km(sum(shown))} km`, `${count(shown.length)}${filtered ? ` of ${normal.length}` : ''}, ${km(sum(shown))} km in total`)}</p>{/if}
     </div>
     <div class="actions">
-      <button onclick={() => input?.click()} disabled={!!progress}>Läufe importieren</button>
-      {#if runs?.length}<a class="button" href="/api/runs/export" download>Alle exportieren</a>{/if}
+      <button onclick={() => input?.click()} disabled={!!progress}>{tr('Läufe importieren', 'Import runs')}</button>
+      {#if runs?.length}<a class="button" href="/api/runs/export" download>{tr('Alle exportieren', 'Export all')}</a>{/if}
     </div>
     <input
       bind:this={input} type="file" multiple accept=".zip,.csv,.fit" hidden
       onchange={(e) => { importFiles([...(e.currentTarget.files ?? [])]); e.currentTarget.value = '' }}
     />
   </div>
-  {#if dragging}<p class="drop">Dateien hier loslassen</p>{/if}
+  {#if dragging}<p class="drop">{tr('Dateien hier loslassen', 'Drop files here')}</p>{/if}
   {#if progress}<p role="status">{progress}</p>{/if}
   {#if result}<p class="done" role="status">{result}</p>{/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
 
   {#if !runs}
-    {#if !error}<p class="soft">Läufe werden geladen …</p>{/if}
+    {#if !error}<p class="soft">{tr('Läufe werden geladen …', 'Loading runs …')}</p>{/if}
   {:else if !normal.length}
     <section class="panel">
-      <h2>Noch keine Läufe</h2>
+      <h2>{tr('Noch keine Läufe', 'No runs yet')}</h2>
       <p class="soft">
-        In der App unter „Einstellungen“ → „Datensicherung“ auf „Sichern“ tippen und die ZIP-Datei hier importieren. Einzelne CSV-Dateien und
-        FIT-Dateien von Garmin gehen auch.
+        {tr('In der App unter „Einstellungen“ → „Datensicherung“ auf „Sichern“ tippen und die ZIP-Datei hier importieren. Einzelne CSV-Dateien und FIT-Dateien von Garmin gehen auch.', 'In the app, go to “Settings” → “Backup”, tap “Back up” and import the ZIP file here. Single CSV files and FIT files from Garmin work too.')}
       </p>
     </section>
   {:else}
     <div class="filter" role="search">
-      <label>Suche <input bind:value={filter.text} type="search" placeholder="Ort, Monat, Wetter, Notiz" autocomplete="off" /></label>
+      <label>{tr('Suche', 'Search')} <input bind:value={filter.text} type="search" placeholder={tr('Ort, Monat, Wetter, Notiz', 'Place, month, weather, note')} autocomplete="off" /></label>
       <label>
-        Jahr
+        {tr('Jahr', 'Year')}
         <select bind:value={filter.year}>
-          <option value="">Alle</option>
+          <option value="">{tr('Alle', 'All')}</option>
           {#each years as y (y)}<option value={y}>{y}</option>{/each}
         </select>
       </label>
       <label>
-        Länge
+        {tr('Länge', 'Distance')}
         <select bind:value={filter.length}>
-          <option value="">Alle</option>
+          <option value="">{tr('Alle', 'All')}</option>
           {#each LENGTHS as l (l.key)}<option value={l.key}>{l.label}</option>{/each}
         </select>
       </label>
-      {#if filtered}<button onclick={resetFilter}>Zurücksetzen</button>{/if}
+      {#if filtered}<button onclick={resetFilter}>{tr('Zurücksetzen', 'Reset')}</button>{/if}
     </div>
-    {#if !shown.length}<section class="panel"><p>Kein Lauf passt zu dieser Auswahl.</p></section>{/if}
+    {#if !shown.length}<section class="panel"><p>{tr('Kein Lauf passt zu dieser Auswahl.', 'No run matches this selection.')}</p></section>{/if}
   {/if}
   {#each months as [name, list] (name)}
     <section>
@@ -135,14 +135,14 @@
   {/each}
   {#if short}
     <p class="head soft">
-      <span>{short === 1 ? '1 Aufzeichnung' : `${short} Aufzeichnungen`} unter {MIN_DISTANCE_M} m{showShort ? '' : ' ausgeblendet'}</span>
-      <button onclick={() => (showShort = !showShort)}>{showShort ? 'Ausblenden' : 'Anzeigen'}</button>
+      <span>{tr(`${short === 1 ? '1 Aufzeichnung' : `${short} Aufzeichnungen`} unter ${MIN_DISTANCE_M} m${showShort ? '' : ' ausgeblendet'}`, `${short === 1 ? '1 recording' : `${short} recordings`} under ${MIN_DISTANCE_M} m${showShort ? '' : ' hidden'}`)}</span>
+      <button onclick={() => (showShort = !showShort)}>{showShort ? tr('Ausblenden', 'Hide') : tr('Anzeigen', 'Show')}</button>
     </p>
   {/if}
   {#if shown.some((r) => r.name.includes(' in '))}
-    <p class="soft">Ortsnamen: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap-Mitwirkende</a></p>
+    <p class="soft">{tr('Ortsnamen: ©', 'Place names: ©')} <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">{tr('OpenStreetMap-Mitwirkende', 'OpenStreetMap contributors')}</a></p>
   {/if}
-  {#if runs}<a class="trash" href="/papierkorb" onclick={follow}>Papierkorb</a>{/if}
+  {#if runs}<a class="trash" href="/papierkorb" onclick={follow}>{tr('Papierkorb', 'Trash')}</a>{/if}
 </main>
 
 <style>

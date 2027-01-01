@@ -1,3 +1,4 @@
+import { tr } from './lang'
 /** Anfrage der App, die den Browser mit /app?challenge=…&state=…&device=… öffnet. */
 export interface AppRequest { challenge: string; state: string; device: string }
 
@@ -8,7 +9,7 @@ export function appRequest(): AppRequest | null {
   if (location.pathname === '/app') {
     const query = new URLSearchParams(location.search)
     const [challenge, state, device] = [query.get('challenge'), query.get('state'), query.get('device')]
-    if (challenge && state) sessionStorage.setItem(KEY, JSON.stringify({ challenge, state, device: device?.slice(0, 40) || 'deinem Handy', at: Date.now() }))
+    if (challenge && state) sessionStorage.setItem(KEY, JSON.stringify({ challenge, state, device: device?.slice(0, 40) || tr('deinem Handy', 'your phone'), at: Date.now() }))
     history.replaceState(null, '', '/')
   }
   try {

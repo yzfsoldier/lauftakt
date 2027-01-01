@@ -1,5 +1,6 @@
 package de.lauftakt.history
 
+import de.lauftakt.tr
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -239,7 +240,7 @@ object RunParser {
         }
         val rest = covered.last() - startDistance
         if (rest >= MIN_LAST_SPLIT_M) {
-            splits += Split("letzte $rest m", ((elapsed.last() - startTime) / rest).roundToInt())
+            splits += Split(tr("letzte $rest m", "last $rest m"), ((elapsed.last() - startTime) / rest).roundToInt())
         }
         return splits
     }

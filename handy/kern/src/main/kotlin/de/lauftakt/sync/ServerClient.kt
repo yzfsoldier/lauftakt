@@ -1,5 +1,7 @@
 package de.lauftakt.sync
 
+import de.lauftakt.Lang
+import de.lauftakt.tr
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
@@ -59,9 +61,9 @@ open class ServerClient(private val address: String, private val token: String? 
         // Vor Server 0.4 fehlt die Angabe.
         val protocol = status.optInt("app")
         if (!status.has("setupNeeded")) throw unsuitable(WRONG_ADDRESS)
-        if (protocol < PROTOCOL) throw unsuitable("Der Server ist zu alt für diese App. Bitte aktualisiere ihn.")
-        if (protocol > PROTOCOL) throw unsuitable("Die App ist zu alt für diesen Server. Bitte aktualisiere sie.")
-        if (status.getBoolean("setupNeeded")) throw unsuitable("Der Server ist noch nicht eingerichtet. Lege dort zuerst ein Konto an.")
+        if (protocol < PROTOCOL) throw unsuitable(tr("Der Server ist zu alt für diese App. Bitte aktualisiere ihn.", "The server is too old for this app. Please update it."))
+        if (protocol > PROTOCOL) throw unsuitable(tr("Die App ist zu alt für diesen Server. Bitte aktualisiere sie.", "The app is too old for this server. Please update it."))
+        if (status.getBoolean("setupNeeded")) throw unsuitable(tr("Der Server ist noch nicht eingerichtet. Lege dort zuerst ein Konto an.", "The server has not been set up yet. Create an account there first."))
     }
 
     /** Tauscht den Code aus dem Browser gegen Schlüssel und Namen des Nutzers. */
@@ -162,14 +164,14 @@ open class ServerClient(private val address: String, private val token: String? 
         if (answer.status in 200..299) return
         val text = answer.error
         throw when (answer.status) {
-            401 -> if (token != null && text.isNotEmpty()) ServerException("Der Server hat die App abgemeldet. Bitte melde dich neu an.", ServerException.Problem.LOGGED_OUT)
+            401 -> if (token != null && text.isNotEmpty()) ServerException(tr("Der Server hat die App abgemeldet. Bitte melde dich neu an.", "The server has signed the app out. Please sign in again."), ServerException.Problem.LOGGED_OUT)
             else unsuitable(LOGIN_IN_FRONT)
             in 300..399 -> unsuitable(LOGIN_IN_FRONT)
-            413 -> ServerException("Der Lauf ist zu groß. Vielleicht begrenzt dein Reverse Proxy die Größe von Uploads.", ServerException.Problem.REJECTED)
+            413 -> ServerException(tr("Der Lauf ist zu groß. Vielleicht begrenzt dein Reverse Proxy die Größe von Uploads.", "The run is too large. Your reverse proxy may limit the size of uploads."), ServerException.Problem.REJECTED)
             // Ohne eigene Meldung stammt die Antwort nicht von Lauftakt.
             404, 422 -> if (text.isNotEmpty()) ServerException(text, ServerException.Problem.REJECTED) else unsuitable(WRONG_ADDRESS)
             403 -> unsuitable(text.ifEmpty { LOGIN_IN_FRONT })
-            else -> ServerException(text.ifEmpty { "Der Server meldet Fehler ${answer.status}." }, ServerException.Problem.UNREACHABLE)
+            else -> ServerException(text.ifEmpty { tr("Der Server meldet Fehler ${answer.status}.", "The server reports error ${answer.status}.") }, ServerException.Problem.UNREACHABLE)
         }
     }
 
@@ -183,6 +185,8 @@ open class ServerClient(private val address: String, private val token: String? 
             // Der Schlüssel darf nicht an eine andere Adresse weitergereicht werden.
             connection.instanceFollowRedirects = false
             connection.setRequestProperty("Accept", "application/json")
+            // Danach richten sich Meldungen, Wetterbeschreibungen und KI-Berichte des Servers.
+            connection.setRequestProperty("Accept-Language", Lang.current.code)
             if (token != null) connection.setRequestProperty("Authorization", "Bearer $token")
             if (body != null) {
                 connection.doOutput = true
@@ -193,11 +197,11 @@ open class ServerClient(private val address: String, private val token: String? 
             val stream = if (status < 400) connection.inputStream else connection.errorStream
             Answer(status, stream?.use { it.readBytes() } ?: ByteArray(0))
         } catch (e: SocketTimeoutException) {
-            throw ServerException("Der Server antwortet nicht rechtzeitig.", ServerException.Problem.UNREACHABLE)
+            throw ServerException(tr("Der Server antwortet nicht rechtzeitig.", "The server does not answer in time."), ServerException.Problem.UNREACHABLE)
         } catch (e: SSLException) {
-            throw ServerException("Keine sichere Verbindung zum Server. Prüfe sein HTTPS-Zertifikat.", ServerException.Problem.UNREACHABLE)
+            throw ServerException(tr("Keine sichere Verbindung zum Server. Prüfe sein HTTPS-Zertifikat.", "No secure connection to the server. Check its HTTPS certificate."), ServerException.Problem.UNREACHABLE)
         } catch (e: IOException) {
-            throw ServerException("Der Server ist gerade nicht erreichbar.", ServerException.Problem.UNREACHABLE)
+            throw ServerException(tr("Der Server ist gerade nicht erreichbar.", "The server cannot be reached right now."), ServerException.Problem.UNREACHABLE)
         } finally {
             connection.disconnect()
         }
@@ -208,9 +212,9 @@ open class ServerClient(private val address: String, private val token: String? 
     companion object {
         /** Gleich APP_PROTOCOL im Server. */
         const val PROTOCOL = 1
-        private const val WRONG_ADDRESS = "Unter dieser Adresse antwortet kein Lauftakt-Server."
-        private const val LOGIN_IN_FRONT =
-            "Vor dem Server verlangt etwas anderes eine Anmeldung, vermutlich der Reverse Proxy. Für die App muss er /api direkt durchlassen."
+        private val WRONG_ADDRESS get() = tr("Unter dieser Adresse antwortet kein Lauftakt-Server.", "There is no Lauftakt server at this address.")
+        private val LOGIN_IN_FRONT get() =
+            tr("Vor dem Server verlangt etwas anderes eine Anmeldung, vermutlich der Reverse Proxy. Für die App muss er /api direkt durchlassen.", "Something in front of the server asks for a login, probably the reverse proxy. It has to let /api through directly for the app.")
 
         private fun unsuitable(text: String) = ServerException(text, ServerException.Problem.UNSUITABLE)
 

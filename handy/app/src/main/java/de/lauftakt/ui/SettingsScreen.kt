@@ -1,5 +1,6 @@
 package de.lauftakt.ui
 
+import de.lauftakt.tr
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -34,96 +35,97 @@ fun SettingsScreen(state: AppState, actions: AppActions, modifier: Modifier = Mo
         modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("Einstellungen", Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.headlineSmall)
+        Text(tr("Einstellungen", "Settings"), Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.headlineSmall)
 
+        LanguageSettings(settings.language, actions)
         Panel {
-            Text("Automatik", style = MaterialTheme.typography.titleMedium)
+            Text(tr("Automatik", "Automation"), style = MaterialTheme.typography.titleMedium)
             SwitchRow(
-                "Mit dem Lauf starten", "Beginnt und endet mit dem Lauf auf der Uhr",
+                tr("Mit dem Lauf starten", "Start with the run"), tr("Beginnt und endet mit dem Lauf auf der Uhr", "Begins and ends with the run on your watch"),
                 settings.autoStart, actions::setAutoStart,
             )
             if (settings.autoStart && settings.batteryRestricted) {
-                Label("Damit das zuverlässig klappt, stelle den Akkuverbrauch der App auf „Nicht eingeschränkt“.")
-                FilledTonalButton(actions::openBatterySettings) { Text("App-Einstellungen öffnen") }
+                Label(tr("Damit das zuverlässig klappt, stelle den Akkuverbrauch der App auf „Nicht eingeschränkt“.", "For this to work reliably, set the battery usage of the app to “Unrestricted”."))
+                FilledTonalButton(actions::openBatterySettings) { Text(tr("App-Einstellungen öffnen", "Open app settings")) }
             }
         }
         Panel {
-            Text("Läufe von der Uhr", style = MaterialTheme.typography.titleMedium)
+            Text(tr("Läufe von der Uhr", "Runs from the watch"), style = MaterialTheme.typography.titleMedium)
             SwitchRow(
-                "Automatisch abrufen",
-                "Holt gespeicherte Läufe direkt per Bluetooth, auch solche ohne Handy. Ergänzt Laufwerte wie die Bodenkontaktzeit und schließt Lücken.",
+                tr("Automatisch abrufen", "Fetch automatically"),
+                tr("Holt gespeicherte Läufe direkt per Bluetooth, auch solche ohne Handy. Ergänzt Laufwerte wie die Bodenkontaktzeit und schließt Lücken.", "Fetches saved runs directly via Bluetooth, including those without your phone. Adds running form such as ground contact time and fills gaps."),
                 settings.watchFetch, actions::setWatchFetch,
             )
             if (settings.watchFetch) {
                 Label(settings.watchFetchStatus)
-                FilledTonalButton(actions::fetchFromWatch, enabled = !settings.watchFetchBusy && state.run == null) { Text("Jetzt abrufen") }
+                FilledTonalButton(actions::fetchFromWatch, enabled = !settings.watchFetchBusy && state.run == null) { Text(tr("Jetzt abrufen", "Fetch now")) }
             }
         }
         Panel {
-            Text("Live-Daten", style = MaterialTheme.typography.titleMedium)
+            Text(tr("Live-Daten", "Live data"), style = MaterialTheme.typography.titleMedium)
             SwitchRow(
-                "Ohne Garmin Connect empfangen",
-                "Die App verbindet sich selbst mit der Uhr. Garmin Connect darf daneben weiterlaufen. Kommt nichts Lesbares an, wechselt sie zurück.",
+                tr("Ohne Garmin Connect empfangen", "Receive without Garmin Connect"),
+                tr("Die App verbindet sich selbst mit der Uhr. Garmin Connect darf daneben weiterlaufen. Kommt nichts Lesbares an, wechselt sie zurück.", "The app connects to the watch by itself. Garmin Connect may keep running alongside. If nothing readable arrives, it switches back."),
                 settings.liveDirect, actions::setLiveDirect,
             )
             if (settings.liveDirect) {
-                if (settings.liveProblem.isNotEmpty()) Label("${settings.liveProblem}. Bis zum nächsten Start läuft es über Garmin Connect.")
-                FilledTonalButton(actions::shareLiveProtocol) { Text("Protokoll teilen") }
+                if (settings.liveProblem.isNotEmpty()) Label(tr("${settings.liveProblem}. Bis zum nächsten Start läuft es über Garmin Connect.", "${settings.liveProblem}. Until the next start it runs through Garmin Connect."))
+                FilledTonalButton(actions::shareLiveProtocol) { Text(tr("Protokoll teilen", "Share log")) }
             }
         }
         Panel {
-            Text("Takt und Ansagen", style = MaterialTheme.typography.titleMedium)
+            Text(tr("Takt und Ansagen", "Beat and cues"), style = MaterialTheme.typography.titleMedium)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Lautstärke des Takts", style = MaterialTheme.typography.bodyLarge)
+                Text(tr("Lautstärke des Takts", "Volume of the beat"), style = MaterialTheme.typography.bodyLarge)
                 Label("${settings.volume} %")
             }
             Slider(
                 settings.volume.toFloat(), { actions.setVolume(it.roundToInt()) },
-                Modifier.semantics { contentDescription = "Lautstärke des Takts" }, valueRange = 0f..100f,
+                Modifier.semantics { contentDescription = tr("Lautstärke des Takts", "Volume of the beat") }, valueRange = 0f..100f,
             )
-            SwitchRow("Ansagen", "Sagt an, wenn das Tempo nicht passt", settings.speech, actions::setSpeech)
+            SwitchRow(tr("Ansagen", "Spoken cues"), tr("Sagt an, wenn das Tempo nicht passt", "Tells you when your pace is off"), settings.speech, actions::setSpeech)
         }
         Panel {
-            Text("Gewohnte Schrittfrequenz", style = MaterialTheme.typography.titleMedium)
-            Label("Startwert für den Takt. Beim Laufen passt er sich deinen Schritten an.")
+            Text(tr("Gewohnte Schrittfrequenz", "Usual cadence"), style = MaterialTheme.typography.titleMedium)
+            Label(tr("Startwert für den Takt. Beim Laufen passt er sich deinen Schritten an.", "Starting value for the beat. It adapts to your steps while you run."))
             Stepper(
-                "Schrittfrequenz", settings.usualCadence.toString(), "Schritte/min", 36, actions::changeCadence,
+                tr("Schrittfrequenz", "Cadence"), settings.usualCadence.toString(), tr("Schritte/min", "steps/min"), 36, actions::changeCadence,
             )
         }
         ShoeSettings(state, actions)
         Panel {
-            Text("Wetter", style = MaterialTheme.typography.titleMedium)
+            Text(tr("Wetter", "Weather"), style = MaterialTheme.typography.titleMedium)
             SwitchRow(
-                "Wetter zu Läufen abrufen",
-                "Fragt Open-Meteo nach Tag und Ort des Laufs. Die Position wird dafür auf etwa 10 km gerundet.",
+                tr("Wetter zu Läufen abrufen", "Fetch weather for runs"),
+                tr("Fragt Open-Meteo nach Tag und Ort des Laufs. Die Position wird dafür auf etwa 10 km gerundet.", "Asks Open-Meteo by day and place of the run. The position is rounded to about 10 km for this."),
                 settings.weather, actions::setWeather,
             )
         }
         Panel {
-            Text("Namen der Läufe", style = MaterialTheme.typography.titleMedium)
+            Text(tr("Namen der Läufe", "Names of the runs"), style = MaterialTheme.typography.titleMedium)
             SwitchRow(
-                "Ort im Namen abrufen",
-                "Fragt OpenStreetMap einmal je Gegend nach dem Ort. Der Startpunkt wird dafür auf etwa 1 km gerundet.",
+                tr("Ort im Namen abrufen", "Fetch the place for the name"),
+                tr("Fragt OpenStreetMap einmal je Gegend nach dem Ort. Der Startpunkt wird dafür auf etwa 1 km gerundet.", "Asks OpenStreetMap for the place once per area. The starting point is rounded to about 1 km for this."),
                 settings.places, actions::setPlaces,
             )
-            Label("Ortsnamen: © OpenStreetMap-Mitwirkende")
+            Label(tr("Ortsnamen: © OpenStreetMap-Mitwirkende", "Place names: © OpenStreetMap contributors"))
         }
         MapSettings(settings, actions)
         ReportSettings(settings, actions)
         ServerSettings(state.server, actions)
         Panel {
-            Text("Datensicherung", style = MaterialTheme.typography.titleMedium)
-            Label((if (state.server.confirmed) "Sichere deine Läufe" else "Deine Läufe liegen nur in der App. Sichere sie") + " vor einem Handywechsel oder einer Deinstallation. " +
-                "Sicherungen enthalten auch deine Strecken, also Start und Ziel.")
-            Label("Importieren liest Sicherungen und Läufe aus Garmin Connect, dort auf der Website als „Original“ exportiert (FIT oder ZIP).")
+            Text(tr("Datensicherung", "Backup"), style = MaterialTheme.typography.titleMedium)
+            Label((if (state.server.confirmed) tr("Sichere deine Läufe", "Back up your runs") else tr("Deine Läufe liegen nur in der App. Sichere sie", "Your runs are only in the app. Back them up")) + tr(" vor einem Handywechsel oder einer Deinstallation. ", " before you change phones or uninstall the app. ") +
+                tr("Sicherungen enthalten auch deine Strecken, also Start und Ziel.", "Backups also contain your routes, including start and finish."))
+            Label(tr("Importieren liest Sicherungen und Läufe aus Garmin Connect, dort auf der Website als „Original“ exportiert (FIT oder ZIP).", "Importing reads backups and runs from Garmin Connect, exported on its website as “Original” (FIT or ZIP)."))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                FilledTonalButton(actions::exportAll, Modifier.weight(1f)) { Text("Sichern") }
-                FilledTonalButton(actions::importRuns, Modifier.weight(1f)) { Text("Importieren") }
+                FilledTonalButton(actions::exportAll, Modifier.weight(1f)) { Text(tr("Sichern", "Back up")) }
+                FilledTonalButton(actions::importRuns, Modifier.weight(1f)) { Text(tr("Importieren", "Import")) }
             }
         }
         Connection(state, actions)
         UpdateSettings(state.update, state.run != null, actions)
-        Label("Version ${state.version}", Modifier.padding(horizontal = 4.dp))
+        Label(tr("Version ${state.version}", "Version ${state.version}"), Modifier.padding(horizontal = 4.dp))
     }
 }
 
@@ -131,35 +133,35 @@ fun SettingsScreen(state: AppState, actions: AppActions, modifier: Modifier = Mo
 private fun Connection(state: AppState, actions: AppActions) {
     var open by rememberSaveable { mutableStateOf(false) }
     Panel {
-        Text("Verbindung zur Uhr", style = MaterialTheme.typography.titleMedium)
+        Text(tr("Verbindung zur Uhr", "Connection to the watch"), style = MaterialTheme.typography.titleMedium)
         Label(state.status)
-        TextButton({ open = !open }) { Text(if (open) "Messwerte ausblenden" else "Messwerte anzeigen") }
+        TextButton({ open = !open }) { Text(if (open) tr("Messwerte ausblenden", "Hide readings") else tr("Messwerte anzeigen", "Show readings")) }
         if (open) {
             // Endet auch, wenn das Handy gesperrt oder die App verlassen wird.
             LifecycleResumeEffect(Unit) {
                 actions.watchValues(true)
                 onPauseOrDispose { actions.watchValues(false) }
             }
-            Text("Direkt von der Uhr", style = MaterialTheme.typography.titleSmall)
+            Text(tr("Direkt von der Uhr", "Directly from the watch"), style = MaterialTheme.typography.titleSmall)
             val realtime = state.realtime
             when {
-                realtime == null && !state.settings.liveDirect -> Label("Schalte dafür oben „Ohne Garmin Connect empfangen“ ein.")
-                realtime == null -> Label("Gerade keine direkte Verbindung zur Uhr.")
-                realtime.isEmpty() -> Label("Warte auf die ersten Werte …")
+                realtime == null && !state.settings.liveDirect -> Label(tr("Schalte dafür oben „Ohne Garmin Connect empfangen“ ein.", "To use this, switch on “Receive without Garmin Connect” above."))
+                realtime == null -> Label(tr("Gerade keine direkte Verbindung zur Uhr.", "No direct connection to the watch right now."))
+                realtime.isEmpty() -> Label(tr("Warte auf die ersten Werte …", "Waiting for the first values …"))
                 else -> realtime.forEach { (name, value) -> ValueRow(name, value) }
             }
-            Text("Vom Datenfeld beim Laufen", style = MaterialTheme.typography.titleSmall)
+            Text(tr("Vom Datenfeld beim Laufen", "From the data field while running"), style = MaterialTheme.typography.titleSmall)
             if (!state.receiving) Label(when {
-                state.run != null -> "Gerade kommen keine Messwerte an."
-                !state.settings.autoStart -> "Vor einem Lauf kommen Messwerte nur an, wenn „Mit dem Lauf starten“ eingeschaltet ist."
-                else -> "Öffne auf der Uhr eine Laufaktivität mit dem Datenfeld. Starten musst du den Lauf dafür nicht."
+                state.run != null -> tr("Gerade kommen keine Messwerte an.", "No readings are arriving right now.")
+                !state.settings.autoStart -> tr("Vor einem Lauf kommen Messwerte nur an, wenn „Mit dem Lauf starten“ eingeschaltet ist.", "Before a run, readings only arrive if “Start with the run” is switched on.")
+                else -> tr("Öffne auf der Uhr eine Laufaktivität mit dem Datenfeld. Starten musst du den Lauf dafür nicht.", "Open a running activity with the data field on your watch. You do not need to start the run for this.")
             })
             state.diagnostics.forEach { (name, value) -> ValueRow(name, value) }
         }
     }
     if (state.lastCrash.isNotEmpty()) {
         Panel {
-            Text("Letzter Absturz", style = MaterialTheme.typography.titleMedium)
+            Text(tr("Letzter Absturz", "Last crash"), style = MaterialTheme.typography.titleMedium)
             SelectionContainer { Text(state.lastCrash, style = MaterialTheme.typography.bodySmall) }
         }
     }

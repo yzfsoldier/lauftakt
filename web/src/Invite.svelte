@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from './lang'
   import { onMount } from 'svelte'
   import { api, message, type User } from './api'
 
@@ -38,16 +39,16 @@
 </script>
 
 <form class="panel" onsubmit={submit}>
-  <h1>Konto anlegen</h1>
+  <h1>{tr('Konto anlegen', 'Create account')}</h1>
   {#if valid}
-    <p class="soft">Wähle einen Namen und ein Passwort. Andere Nutzer sehen deine Läufe nicht.</p>
-    <label>Name <input bind:value={name} name="username" autocomplete="username" autocapitalize="none" required minlength="2" maxlength="40" /></label>
+    <p class="soft">{tr('Wähle einen Namen und ein Passwort. Andere Nutzer sehen deine Läufe nicht.', 'Choose a name and a password. Other users cannot see your runs.')}</p>
+    <label>{tr('Name', 'Name')} <input bind:value={name} name="username" autocomplete="username" autocapitalize="none" required minlength="2" maxlength="40" /></label>
     <label>
-      Passwort
+      {tr('Passwort', 'Password')}
       <input bind:value={password} name="password" type="password" autocomplete="new-password" required minlength="10" maxlength="200" />
-      <small>Mindestens 10 Zeichen.</small>
+      <small>{tr('Mindestens 10 Zeichen.', 'At least 10 characters.')}</small>
     </label>
   {/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
-  {#if valid}<button class="main" disabled={busy}>Konto anlegen</button>{/if}
+  {#if valid}<button class="main" disabled={busy}>{tr('Konto anlegen', 'Create account')}</button>{/if}
 </form>

@@ -1,5 +1,6 @@
 package de.lauftakt.ui
 
+import de.lauftakt.tr
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
@@ -30,11 +31,13 @@ import de.lauftakt.R
  * Hauptbereiche der App. Ein neuer Bereich (Auswertung, weitere Sportarten …) braucht
  * hier einen Eintrag und unten im `when` seinen Bildschirm.
  */
-enum class Section(val title: String, @DrawableRes val icon: Int) {
-    RUN("Lauf", R.drawable.ic_run),
-    HISTORY("Verlauf", R.drawable.ic_history),
-    STATS("Statistik", R.drawable.ic_stats),
-    SETTINGS("Einstellungen", R.drawable.ic_tune),
+enum class Section(private val de: String, private val en: String, @DrawableRes val icon: Int) {
+    RUN("Lauf", "Run", R.drawable.ic_run),
+    HISTORY("Verlauf", "History", R.drawable.ic_history),
+    STATS("Statistik", "Statistics", R.drawable.ic_stats),
+    SETTINGS("Einstellungen", "Settings", R.drawable.ic_tune);
+
+    val title get() = tr(de, en)
 }
 
 @Composable

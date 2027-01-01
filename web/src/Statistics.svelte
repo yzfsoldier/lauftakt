@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from './lang'
   import { api, type RunningRecord, type Stats } from './api'
   import DistanceBars from './DistanceBars.svelte'
   import { day, duration, km, pace } from './format'
@@ -7,7 +8,7 @@
   import type { Load } from './session'
 
   let { load }: { load: Load } = $props()
-  const PERIODS = { week: 'Woche', month: 'Monat', year: 'Jahr', total: 'Gesamt' }
+  const PERIODS = { week: tr('Woche', 'Week'), month: tr('Monat', 'Month'), year: tr('Jahr', 'Year'), total: tr('Gesamt', 'Total') }
   let period = $state<keyof typeof PERIODS>('week')
   let offset = $state(0)
   let stats = $state.raw<Stats>()
@@ -26,17 +27,17 @@
 
   function name(record: RunningRecord) {
     switch (record.kind) {
-      case 'longest_run': return 'Längster Lauf'
-      case 'best_week': return 'Stärkste Woche'
-      case 'week_streak': return 'Wochen in Folge gelaufen'
-      case 'most_ascent': return 'Meiste Höhenmeter'
-      case 'best_on_target': return 'Beste Tempotreue (ab 3 km)'
+      case 'longest_run': return tr('Längster Lauf', 'Longest run')
+      case 'best_week': return tr('Stärkste Woche', 'Best week')
+      case 'week_streak': return tr('Wochen in Folge gelaufen', 'Weeks in a row with a run')
+      case 'most_ascent': return tr('Meiste Höhenmeter', 'Most ascent')
+      case 'best_on_target': return tr('Beste Tempotreue (ab 3 km)', 'Best pace accuracy (from 3 km)')
     }
     switch (record.meters) {
-      case 1000: return 'Schnellster Kilometer'
-      case 21098: return 'Schnellster Halbmarathon'
-      case 42195: return 'Schnellster Marathon'
-      default: return `Schnellste ${(record.meters ?? 0) / 1000} km`
+      case 1000: return tr('Schnellster Kilometer', 'Fastest kilometre')
+      case 21098: return tr('Schnellster Halbmarathon', 'Fastest half marathon')
+      case 42195: return tr('Schnellster Marathon', 'Fastest marathon')
+      default: return tr(`Schnellste ${(record.meters ?? 0) / 1000} km`, `Fastest ${(record.meters ?? 0) / 1000} km`)
     }
   }
   function value(record: RunningRecord) {
@@ -51,13 +52,13 @@
 </script>
 
 {#snippet row(record: RunningRecord)}
-  <span><span>{name(record)}</span> <span class="soft">{record.runId === null ? 'ab ' : ''}{day(record.date)}</span></span>
+  <span><span>{name(record)}</span> <span class="soft">{record.runId === null ? tr('ab ', 'from ') : ''}{day(record.date)}</span></span>
   <b>{value(record)}</b>
 {/snippet}
 
 <main>
-  <h1>Statistik</h1>
-  <div class="periods" role="group" aria-label="Zeitraum">
+  <h1>{tr('Statistik', 'Statistics')}</h1>
+  <div class="periods" role="group" aria-label={tr('Zeitraum', 'Period')}>
     {#each Object.entries(PERIODS) as [key, label] (key)}
       <button aria-pressed={key === period} onclick={() => { period = key as keyof typeof PERIODS; offset = 0 }}>{label}</button>
     {/each}
@@ -65,14 +66,14 @@
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if stats && !stats.records.length}
     <section class="panel">
-      <h2>Noch keine Läufe</h2>
-      <p class="soft">Nach dem ersten Import findest du hier Statistiken und Rekorde.</p>
+      <h2>{tr('Noch keine Läufe', 'No runs yet')}</h2>
+      <p class="soft">{tr('Nach dem ersten Import findest du hier Statistiken und Rekorde.', 'After your first import you will find statistics and records here.')}</p>
     </section>
   {:else if stats}
     <div class="span">
-      {#if period !== 'total'}<button onclick={() => offset--} disabled={!stats.hasEarlier} aria-label="Früherer Zeitraum">←</button>{/if}
+      {#if period !== 'total'}<button onclick={() => offset--} disabled={!stats.hasEarlier} aria-label={tr('Früherer Zeitraum', 'Earlier period')}>←</button>{/if}
       <h2>{stats.title}</h2>
-      {#if period !== 'total'}<button onclick={() => offset++} disabled={offset === 0} aria-label="Späterer Zeitraum">→</button>{/if}
+      {#if period !== 'total'}<button onclick={() => offset++} disabled={offset === 0} aria-label={tr('Späterer Zeitraum', 'Later period')}>→</button>{/if}
     </div>
     <div class="columns">
       <div class="stack">
@@ -81,24 +82,24 @@
             <p class="total"><b>{km(stats.summary.distanceM)}</b> <span class="soft">km</span></p>
             {#if stats.previousDistanceM !== null}<p class="soft">{stats.previous}: {km(stats.previousDistanceM)} km</p>{/if}
           </div>
-          {#if stats.summary.runs}<DistanceBars buckets={stats.buckets} />{:else}<p class="soft">Keine Läufe in diesem Zeitraum</p>{/if}
+          {#if stats.summary.runs}<DistanceBars buckets={stats.buckets} />{:else}<p class="soft">{tr('Keine Läufe in diesem Zeitraum', 'No runs in this period')}</p>{/if}
         </section>
         {#if stats.summary.runs}
           <div class="metrics">
-            <Metric label="Läufe" value={stats.summary.runs} />
-            <Metric label="Laufzeit" value={duration(stats.summary.durationMs)} />
-            {#if stats.summary.pace !== null}<Metric label="Tempo" value={pace(stats.summary.pace)} unit="min/km" />{/if}
-            <Metric label="Pro Lauf" value={km(Math.floor(stats.summary.distanceM / stats.summary.runs))} unit="km" />
-            {#if period === 'total'}<Metric label="Pro Woche" value={km(Math.floor(stats.summary.distanceM / stats.weeks))} unit="km" />{/if}
-            {#if stats.summary.onTarget !== null}<Metric label="Tempo passte" value={Math.round(stats.summary.onTarget * 100)} unit="%" />{/if}
-            {#if stats.summary.heartRate !== null}<Metric label="Puls im Schnitt" value={stats.summary.heartRate} unit="/min" />{/if}
-            {#if stats.summary.ascentM !== null}<Metric label="Anstieg" value={stats.summary.ascentM} unit="m" />{/if}
+            <Metric label={tr('Läufe', 'Runs')} value={stats.summary.runs} />
+            <Metric label={tr('Laufzeit', 'Time')} value={duration(stats.summary.durationMs)} />
+            {#if stats.summary.pace !== null}<Metric label={tr('Tempo', 'Pace')} value={pace(stats.summary.pace)} unit="min/km" />{/if}
+            <Metric label={tr('Pro Lauf', 'Per run')} value={km(Math.floor(stats.summary.distanceM / stats.summary.runs))} unit="km" />
+            {#if period === 'total'}<Metric label={tr('Pro Woche', 'Per week')} value={km(Math.floor(stats.summary.distanceM / stats.weeks))} unit="km" />{/if}
+            {#if stats.summary.onTarget !== null}<Metric label={tr('Tempo passte', 'On pace')} value={Math.round(stats.summary.onTarget * 100)} unit="%" />{/if}
+            {#if stats.summary.heartRate !== null}<Metric label={tr('Puls im Schnitt', 'Average heart rate')} value={stats.summary.heartRate} unit="/min" />{/if}
+            {#if stats.summary.ascentM !== null}<Metric label={tr('Anstieg', 'Ascent')} value={stats.summary.ascentM} unit="m" />{/if}
           </div>
         {/if}
       </div>
       <section class="panel">
-        <h2>Rekorde</h2>
-        <p class="soft">Aus allen Läufen. Bestzeiten zählen auch innerhalb längerer Läufe, Pausen eingerechnet.</p>
+        <h2>{tr('Rekorde', 'Records')}</h2>
+        <p class="soft">{tr('Aus allen Läufen. Bestzeiten zählen auch innerhalb längerer Läufe, Pausen eingerechnet.', 'From all runs. Best times also count within longer runs, breaks included.')}</p>
         <ul>
           {#each stats.records as record (record.kind + record.meters)}
             <li>

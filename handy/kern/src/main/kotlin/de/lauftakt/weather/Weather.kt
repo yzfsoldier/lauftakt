@@ -1,5 +1,6 @@
 package de.lauftakt.weather
 
+import de.lauftakt.tr
 import org.json.JSONException
 import org.json.JSONObject
 
@@ -21,26 +22,26 @@ data class Weather(
 ) {
     val description: String
         get() = when (code) {
-            0 -> "Klar"
-            1 -> "Überwiegend klar"
-            2 -> "Teils bewölkt"
-            3 -> "Bedeckt"
-            45, 48 -> "Nebel"
-            51, 53, 55 -> "Nieselregen"
-            56, 57 -> "Gefrierender Nieselregen"
-            61 -> "Leichter Regen"
-            63 -> "Regen"
-            65 -> "Starker Regen"
-            66, 67 -> "Gefrierender Regen"
-            71 -> "Leichter Schneefall"
-            73 -> "Schneefall"
-            75 -> "Starker Schneefall"
-            77 -> "Schneegriesel"
-            80, 81, 82 -> "Regenschauer"
-            85, 86 -> "Schneeschauer"
-            95 -> "Gewitter"
-            96, 99 -> "Gewitter mit Hagel"
-            else -> "Unbekannt"
+            0 -> tr("Klar", "Clear")
+            1 -> tr("Überwiegend klar", "Mostly clear")
+            2 -> tr("Teils bewölkt", "Partly cloudy")
+            3 -> tr("Bedeckt", "Overcast")
+            45, 48 -> tr("Nebel", "Fog")
+            51, 53, 55 -> tr("Nieselregen", "Drizzle")
+            56, 57 -> tr("Gefrierender Nieselregen", "Freezing drizzle")
+            61 -> tr("Leichter Regen", "Light rain")
+            63 -> tr("Regen", "Rain")
+            65 -> tr("Starker Regen", "Heavy rain")
+            66, 67 -> tr("Gefrierender Regen", "Freezing rain")
+            71 -> tr("Leichter Schneefall", "Light snow")
+            73 -> tr("Schneefall", "Snow")
+            75 -> tr("Starker Schneefall", "Heavy snow")
+            77 -> tr("Schneegriesel", "Snow grains")
+            80, 81, 82 -> tr("Regenschauer", "Rain showers")
+            85, 86 -> tr("Schneeschauer", "Snow showers")
+            95 -> tr("Gewitter", "Thunderstorm")
+            96, 99 -> tr("Gewitter mit Hagel", "Thunderstorm with hail")
+            else -> tr("Unbekannt", "Unknown")
         }
 
     /** Himmelsrichtung, aus der der Wind kommt. */
@@ -53,7 +54,7 @@ data class Weather(
         .toString()
 
     companion object {
-        private val DIRECTIONS = listOf("Nord", "Nordost", "Ost", "Südost", "Süd", "Südwest", "West", "Nordwest")
+        private val DIRECTIONS get() = listOf(tr("Nord", "north"), tr("Nordost", "north-east"), tr("Ost", "east"), tr("Südost", "south-east"), tr("Süd", "south"), tr("Südwest", "south-west"), tr("West", "west"), tr("Nordwest", "north-west"))
 
         fun fromJson(json: String): Weather? = try {
             val o = JSONObject(json)

@@ -57,7 +57,7 @@ public class WatchService extends Service {
 
     /** Zustand für die Anzeige; wird nur auf dem Main-Thread gelesen und geschrieben. */
     static boolean running;
-    static String status = "Gestoppt";
+    static String status = Lang.tr("Gestoppt", "Stopped");
     /** Leer, solange die Aufzeichnung geschrieben werden kann. */
     static String storageError = "";
     /** Name der Datei, in die gerade geschrieben wird; sonst leer. */
@@ -90,7 +90,7 @@ public class WatchService extends Service {
     private boolean connected;
     private final AutoStart autoStart = new AutoStart();
     private final Runnable finish =
-            () -> endSession("Lauf auf der Uhr beendet, Aufzeichnung gespeichert");
+            () -> endSession(Lang.tr("Lauf auf der Uhr beendet, Aufzeichnung gespeichert", "Run on the watch finished, recording saved"));
     /** Nummer des nächsten Abrufs von der Uhr, -1 = keiner geplant. */
     private int fetchAttempt = -1;
     /** Nach einem Lauf muss etwas Neues auf der Uhr liegen, sonst genügt ein gelungener Abruf. */
@@ -105,7 +105,7 @@ public class WatchService extends Service {
             speechReady = speaker.ready();
             if (greet && speechReady) {
                 greet = false;
-                say("Lauf erkannt. Takt läuft.");
+                say(Lang.tr("Lauf erkannt. Takt läuft.", "Run detected. The beat is on."));
             }
             long now = SystemClock.elapsedRealtime();
             run.onTick(now);
@@ -179,6 +179,18 @@ public class WatchService extends Service {
         }
     }
 
+    /** Meldungen und Benachrichtigung neu schreiben. Ein laufender Lauf bleibt ungestört, dort kommt der Status ohnehin jede Sekunde neu. */
+    static void languageChanged() {
+        if (instance == null) {
+            status = Lang.tr("Gestoppt", "Stopped");
+            return;
+        }
+        instance.goForeground();
+        if (!running && !WatchFetcher.getBusy()) {
+            applyConnection();
+        }
+    }
+
     /** Nach dem Umschalten zwischen direkter Verbindung und Garmin Connect. */
     static void applyConnection() {
         directProblem = "";
@@ -192,14 +204,14 @@ public class WatchService extends Service {
     static void stopByUser() {
         if (running) {
             instance.autoStart.onManualStop();
-            instance.endSession("Gestoppt");
+            instance.endSession(Lang.tr("Gestoppt", "Stopped"));
         }
     }
 
     /** Beendet die Bereitschaft; eine laufende Aufzeichnung bleibt bestehen. */
     static void leaveStandby() {
         if (instance != null && !running) {
-            status = "Gestoppt";
+            status = Lang.tr("Gestoppt", "Stopped");
             instance.stopSelf();
         }
     }
@@ -241,7 +253,7 @@ public class WatchService extends Service {
         } catch (RuntimeException e) {
             // Android kann den Neustart aus dem Hintergrund verbieten.
             Log.e(TAG, "Vordergrunddienst nicht erlaubt", e);
-            status = "Android hat den Start im Hintergrund verhindert. Bitte App öffnen.";
+            status = Lang.tr("Android hat den Start im Hintergrund verhindert. Bitte App öffnen.", "Android prevented the start in the background. Please open the app.");
             return false;
         }
     }
@@ -297,7 +309,7 @@ public class WatchService extends Service {
             planFetch(true);
         }
         if (settings.autoStart()) {
-            status += "\nBereit, wartet auf den nächsten Lauf";
+            status += Lang.tr("\nBereit, wartet auf den nächsten Lauf", "\nReady, waiting for the next run");
             goForeground();
         } else if (fetchAttempt >= 0) {
             goForeground();
@@ -393,7 +405,7 @@ public class WatchService extends Service {
             return;
         }
         finishing = true;
-        say("Lauf beendet.");
+        say(Lang.tr("Lauf beendet.", "Run finished."));
         // Zeit für die Ansage lassen, bevor die Aufzeichnung endet.
         main.postDelayed(finish, 4000);
     }
@@ -401,11 +413,11 @@ public class WatchService extends Service {
     private void announce(PaceController.Cue cue) {
         String text = switch (cue) {
             case NONE -> "";
-            case FOLLOW_BEAT -> "Etwas langsamer. Folge dem Takt.";
-            case SHORTER_STEPS -> "Etwas langsamer. Kürzere Schritte.";
-            case FASTER -> "Etwas schneller.";
-            case ON_TARGET -> "Tempo passt.";
-            case NO_DATA -> "Keine Daten von der Uhr.";
+            case FOLLOW_BEAT -> Lang.tr("Etwas langsamer. Folge dem Takt.", "A little slower. Follow the beat.");
+            case SHORTER_STEPS -> Lang.tr("Etwas langsamer. Kürzere Schritte.", "A little slower. Shorter steps.");
+            case FASTER -> Lang.tr("Etwas schneller.", "A little faster.");
+            case ON_TARGET -> Lang.tr("Tempo passt.", "On pace.");
+            case NO_DATA -> Lang.tr("Keine Daten von der Uhr.", "No data from the watch.");
         };
         if (text.isEmpty()) {
             return;
@@ -427,7 +439,7 @@ public class WatchService extends Service {
             live = new LiveLink(this, WATCH_APP_ID, new LiveListener());
             live.start();
         } else {
-            status = "Verbinde mit Garmin Connect …";
+            status = Lang.tr("Verbinde mit Garmin Connect …", "Connecting to Garmin Connect …");
             connectGarmin();
         }
     }
@@ -435,7 +447,7 @@ public class WatchService extends Service {
     private final class LiveListener implements LiveLink.Listener {
         @Override
         public void onStatus(String text) {
-            status = text + (running ? "" : "\nBereit, wartet auf den nächsten Lauf");
+            status = text + (running ? "" : Lang.tr("\nBereit, wartet auf den nächsten Lauf", "\nReady, waiting for the next run"));
         }
 
         @Override
@@ -478,7 +490,7 @@ public class WatchService extends Service {
                     if (connectIQ == null) {
                         return;
                     }
-                    status = "Garmin Connect nicht bereit: " + error.name();
+                    status = Lang.tr("Garmin Connect nicht bereit: ", "Garmin Connect not ready: ") + error.name();
                 });
             }
 
@@ -487,7 +499,7 @@ public class WatchService extends Service {
                 main.post(() -> {
                     connected = false;
                     if (instance == WatchService.this && connectIQ != null) {
-                        status = "Verbindung zu Garmin Connect beendet, wird neu aufgebaut";
+                        status = Lang.tr("Verbindung zu Garmin Connect beendet, wird neu aufgebaut", "Connection to Garmin Connect ended, reconnecting");
                     }
                 });
             }
@@ -517,7 +529,7 @@ public class WatchService extends Service {
         try {
             List<IQDevice> devices = connectIQ.getKnownDevices();
             if (devices == null || devices.isEmpty()) {
-                status = "Keine Uhr in Garmin Connect gefunden";
+                status = Lang.tr("Keine Uhr in Garmin Connect gefunden", "No watch found in Garmin Connect");
                 return;
             }
             StringBuilder names = new StringBuilder();
@@ -533,19 +545,19 @@ public class WatchService extends Service {
                         .append(" (").append(describe(connectIQ.getDeviceStatus(device))).append(")");
             }
             connected = true;
-            status = (running ? "Warte auf Daten von " : "Bereit, wartet auf Lauf mit ") + names;
+            status = (running ? Lang.tr("Warte auf Daten von ", "Waiting for data from ") : Lang.tr("Bereit, wartet auf Lauf mit ", "Ready, waiting for a run with ")) + names;
         } catch (Exception e) {
             Log.e(TAG, "Registrierung fehlgeschlagen", e);
-            status = "Fehler: " + e;
+            status = Lang.tr("Fehler: ", "Error: ") + e;
         }
     }
 
     private static String describe(IQDevice.IQDeviceStatus deviceStatus) {
         return switch (deviceStatus) {
-            case CONNECTED -> "verbunden";
-            case NOT_CONNECTED -> "nicht verbunden";
-            case NOT_PAIRED -> "nicht gekoppelt";
-            default -> "Status unbekannt";
+            case CONNECTED -> Lang.tr("verbunden", "connected");
+            case NOT_CONNECTED -> Lang.tr("nicht verbunden", "not connected");
+            case NOT_PAIRED -> Lang.tr("nicht gekoppelt", "not paired");
+            default -> Lang.tr("Status unbekannt", "status unknown");
         };
     }
 
@@ -554,7 +566,7 @@ public class WatchService extends Service {
             return;
         }
         if (messageStatus != ConnectIQ.IQMessageStatus.SUCCESS) {
-            status = "Empfangsfehler: " + messageStatus;
+            status = Lang.tr("Empfangsfehler: ", "Receiving failed: ") + messageStatus;
             return;
         }
         onMessage(message, arrival);
@@ -564,7 +576,7 @@ public class WatchService extends Service {
         WatchSample s = WatchSample.parse(message);
         if (s == null) {
             Log.w(TAG, "Unbekannte Nachricht: " + message);
-            status = "Unbekannte Nachricht: " + message;
+            status = Lang.tr("Unbekannte Nachricht: ", "Unknown message: ") + message;
             return;
         }
         lastSampleAt = arrival;
@@ -583,7 +595,7 @@ public class WatchService extends Service {
         }
         stats.add(s, arrival);
         latest = s;
-        status = live != null ? "Empfange Daten direkt von der Uhr" : "Empfange Daten";
+        status = live != null ? Lang.tr("Empfange Daten direkt von der Uhr", "Receiving data directly from the watch") : Lang.tr("Empfange Daten", "Receiving data");
         run.onSample(arrival, s.timerState());
         if (!run.paused() && !run.ended()) {
             announce(controller.onSample(arrival, s.speedMmPerS() / 1000.0, s.cadence()));
@@ -618,7 +630,7 @@ public class WatchService extends Service {
                     + "target_mm_s,smooth_mm_s,beat,beat_on,cue,heart_rate," + WatchSample.Extras.CSV_HEADER);
         } catch (IOException e) {
             Log.e(TAG, "CSV", e);
-            storageError = "Lauf wird nicht gespeichert: " + e.getMessage();
+            storageError = Lang.tr("Lauf wird nicht gespeichert: ", "The run is not being saved: ") + e.getMessage();
         }
     }
 
@@ -631,21 +643,21 @@ public class WatchService extends Service {
             csv.flush();
         } catch (IOException e) {
             Log.e(TAG, "CSV", e);
-            storageError = "Lauf wird nicht weiter gespeichert: " + e.getMessage();
+            storageError = Lang.tr("Lauf wird nicht weiter gespeichert: ", "The run is no longer being saved: ") + e.getMessage();
             csv = null;
         }
     }
 
     private Notification notification() {
         getSystemService(NotificationManager.class).createNotificationChannel(
-                new NotificationChannel(CHANNEL, "Verbindung zur Uhr", NotificationManager.IMPORTANCE_LOW));
+                new NotificationChannel(CHANNEL, Lang.tr("Verbindung zur Uhr", "Connection to the watch"), NotificationManager.IMPORTANCE_LOW));
         PendingIntent open = PendingIntent.getActivity(this, 0,
                 new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
         return new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(R.drawable.ic_run)
-                .setContentTitle(running ? "Lauftakt läuft" : fetchAttempt >= 0 ? "Lauf wird von der Uhr geholt" : "Lauftakt bereit")
-                .setContentText(running ? "Takt und Aufzeichnung aktiv"
-                        : !settings.autoStart() ? "Dauert nur einen Moment" : "Startet mit dem Lauf auf der Uhr")
+                .setContentTitle(running ? Lang.tr("Lauftakt läuft", "Lauftakt is running") : fetchAttempt >= 0 ? Lang.tr("Lauf wird von der Uhr geholt", "Fetching run from the watch") : Lang.tr("Lauftakt bereit", "Lauftakt is ready"))
+                .setContentText(running ? Lang.tr("Takt und Aufzeichnung aktiv", "Beat and recording active")
+                        : !settings.autoStart() ? Lang.tr("Dauert nur einen Moment", "Only takes a moment") : Lang.tr("Startet mit dem Lauf auf der Uhr", "Starts with the run on the watch"))
                 .setContentIntent(open)
                 .setOngoing(true)
                 .build();
@@ -668,7 +680,7 @@ public class WatchService extends Service {
     public void onDestroy() {
         if (instance == this) {
             instance = null;
-            endSession("Gestoppt");
+            endSession(Lang.tr("Gestoppt", "Stopped"));
             stopFetching();
             main.removeCallbacks(reconnect);
             unregisterReceiver(headphonesGone);

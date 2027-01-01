@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from './lang'
   import { onMount } from 'svelte'
   import { api, type ReportState } from './api'
   import type { Load } from './session'
@@ -47,7 +48,7 @@
 
 {#if error || (status && (status.available || report))}
   <section class="panel">
-    <h2>KI-Bericht</h2>
+    <h2>{tr('KI-Bericht', 'AI report')}</h2>
     {#if report}
       {#if report.summary}<p class="summary">{report.summary}</p>{/if}
       {#each report.points as point, i (i)}
@@ -58,25 +59,24 @@
       {/each}
       {#if report.suggestions.length}
         <div class="next">
-          <h3>Für den nächsten Lauf</h3>
+          <h3>{tr('Für den nächsten Lauf', 'For your next run')}</h3>
           <ol>{#each report.suggestions as s, i (i)}<li>{@render rich(s.text)}<p class="soft">{@render rich(s.reason)}</p></li>{/each}</ol>
         </div>
       {/if}
-      {#if report.unknownNumbers.length}<p class="soft">Nicht in deinen Messwerten gefunden: {report.unknownNumbers.join(' · ')}</p>{/if}
-      <p class="soft">Von einer KI geschrieben ({report.model}). Kann Fehler enthalten.</p>
+      {#if report.unknownNumbers.length}<p class="soft">{tr(`Nicht in deinen Messwerten gefunden: ${report.unknownNumbers.join(' · ')}`, `Not found in your data: ${report.unknownNumbers.join(' · ')}`)}</p>{/if}
+      <p class="soft">{tr(`Von einer KI geschrieben (${report.model}). Kann Fehler enthalten.`, `Written by an AI (${report.model}). May contain mistakes.`)}</p>
     {/if}
     {#if status?.working}
-      <p role="status">Der Bericht wird erstellt. Das dauert meist ein bis drei Minuten. Du kannst die Seite solange verlassen.</p>
+      <p role="status">{tr('Der Bericht wird erstellt. Das dauert meist ein bis drei Minuten. Du kannst die Seite solange verlassen.', 'The report is being written. This usually takes one to three minutes. You can leave this page in the meantime.')}</p>
     {:else}
       {#if error || status?.error}<p class="error" role="alert">{error || status?.error}</p>{/if}
       {#if status?.available}
         {#if !report}
           <p class="soft">
-            Wertet den Lauf aus und vergleicht ihn mit dem vorherigen. Das Sprachmodell erhält dein Ziel, Kennzahlen, Wetter, Bewertung und Notizen,
-            aber keine GPS-Positionen.
+            {tr('Wertet den Lauf aus und vergleicht ihn mit dem vorherigen. Das Sprachmodell erhält dein Ziel, Kennzahlen, Wetter, Bewertung und Notizen, aber keine GPS-Positionen.', 'Analyses the run and compares it with the previous one. The language model receives your goal, key figures, weather, rating and notes, but no GPS positions.')}
           </p>
         {/if}
-        <button class="start" onclick={create} disabled={busy}>{report ? 'Neu erstellen' : 'Bericht erstellen'}</button>
+        <button class="start" onclick={create} disabled={busy}>{report ? tr('Neu erstellen', 'Create again') : tr('Bericht erstellen', 'Create report')}</button>
       {/if}
     {/if}
   </section>

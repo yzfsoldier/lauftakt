@@ -1,5 +1,6 @@
 package de.lauftakt.ui
 
+import de.lauftakt.tr
 import de.lauftakt.shoes.ShoeBox
 import de.lauftakt.shoes.Shoe
 import de.lauftakt.history.RunRecord
@@ -47,12 +48,14 @@ data class AppState(
     val version: String = "",
 )
 
-enum class Phase(val label: String) {
-    OFF("Aus"),
-    STANDBY("Bereit"),
-    WAITING("Warte auf Uhr"),
-    RUNNING("Läuft"),
-    PAUSED("Pause"),
+enum class Phase(private val de: String, private val en: String) {
+    OFF("Aus", "Off"),
+    STANDBY("Bereit", "Ready"),
+    WAITING("Warte auf Uhr", "Waiting for watch"),
+    RUNNING("Läuft", "Running"),
+    PAUSED("Pause", "Paused");
+
+    val label get() = tr(de, en)
 }
 
 data class RunState(
@@ -73,6 +76,8 @@ data class RunState(
 )
 
 data class SettingsState(
+    /** Kürzel der gewählten Sprache; leer heißt: wie das Handy. */
+    val language: String = "",
     val usualCadence: Int = 164,
     val volume: Int = 50,
     val speech: Boolean = true,
@@ -109,6 +114,7 @@ interface AppActions {
     fun changeCadence(steps: Int)
     fun setVolume(value: Int)
     fun setSpeech(on: Boolean)
+    fun setLanguage(code: String)
     fun setAutoStart(on: Boolean)
     fun openBatterySettings()
     fun setWatchFetch(on: Boolean)

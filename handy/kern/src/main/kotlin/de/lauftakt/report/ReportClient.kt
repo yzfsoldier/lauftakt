@@ -1,5 +1,6 @@
 package de.lauftakt.report
 
+import de.lauftakt.tr
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
@@ -27,7 +28,7 @@ class ReportClient(private val server: String, private val key: String) {
             check(answer)
             RunReport.fromAnswer(content(answer.body), model, data)?.let { return it }
         }
-        throw ReportException("Das Modell hat zweimal keine brauchbare Antwort geliefert. Versuche es noch einmal.")
+        throw ReportException(tr("Das Modell hat zweimal keine brauchbare Antwort geliefert. Versuche es noch einmal.", "The model gave no usable answer twice. Please try again."))
     }
 
     private fun model(): String {
@@ -50,13 +51,13 @@ class ReportClient(private val server: String, private val key: String) {
         if (answer.status == 200) return
         throw ReportException(
             when (answer.status) {
-                401, 403 -> "Das Sprachmodell lehnt den Zugriff ab. Der API-Schlüssel auf dem Server (LAUFTAKT_KI_KEY) stimmt nicht."
+                401, 403 -> tr("Das Sprachmodell lehnt den Zugriff ab. Der API-Schlüssel auf dem Server (LAUFTAKT_AI_KEY) stimmt nicht.", "The language model refuses access. The API key on the server (LAUFTAKT_AI_KEY) is wrong.")
                 in 300..399, 404, 405 -> WRONG_ADDRESS
-                408, 504, 524 -> "Der Reverse Proxy hat die Anfrage abgebrochen, bevor der Bericht fertig war. " +
-                    "Erhöhe dort das Zeitlimit auf 10 Minuten."
-                502 -> "Der Reverse Proxy erreicht das Sprachmodell nicht (Fehler 502)."
-                503 -> "Das Sprachmodell ist gerade nicht verfügbar. Versuche es später noch einmal."
-                else -> "Das Sprachmodell meldet Fehler ${answer.status}."
+                408, 504, 524 -> tr("Der Reverse Proxy hat die Anfrage abgebrochen, bevor der Bericht fertig war. ", "The reverse proxy cut off the request before the report was finished. ") +
+                    tr("Erhöhe dort das Zeitlimit auf 10 Minuten.", "Raise its timeout to 10 minutes.")
+                502 -> tr("Der Reverse Proxy erreicht das Sprachmodell nicht (Fehler 502).", "The reverse proxy cannot reach the language model (error 502).")
+                503 -> tr("Das Sprachmodell ist gerade nicht verfügbar. Versuche es später noch einmal.", "The language model is not available right now. Please try again later.")
+                else -> tr("Das Sprachmodell meldet Fehler ${answer.status}.", "The language model reports error ${answer.status}.")
             },
         )
     }
@@ -79,11 +80,11 @@ class ReportClient(private val server: String, private val key: String) {
             val stream = if (status < 400) connection.inputStream else connection.errorStream
             return Answer(status, stream?.use(::read) ?: "")
         } catch (e: SocketTimeoutException) {
-            throw ReportException("Das Sprachmodell antwortet nicht rechtzeitig.")
+            throw ReportException(tr("Das Sprachmodell antwortet nicht rechtzeitig.", "The language model does not answer in time."))
         } catch (e: SSLException) {
-            throw ReportException("Keine sichere Verbindung zum Sprachmodell. Prüfe das HTTPS-Zertifikat.")
+            throw ReportException(tr("Keine sichere Verbindung zum Sprachmodell. Prüfe das HTTPS-Zertifikat.", "No secure connection to the language model. Check its HTTPS certificate."))
         } catch (e: IOException) {
-            throw ReportException("Das Sprachmodell ist nicht erreichbar oder die Verbindung brach ab.")
+            throw ReportException(tr("Das Sprachmodell ist nicht erreichbar oder die Verbindung brach ab.", "The language model cannot be reached, or the connection broke off."))
         } finally {
             connection.disconnect()
         }
@@ -110,7 +111,7 @@ class ReportClient(private val server: String, private val key: String) {
     companion object {
         private const val ATTEMPTS = 2
         private const val MAX_BYTES = 1_000_000
-        private const val WRONG_ADDRESS =
-            "Unter der Adresse des Sprachmodells antwortet kein passender Server. Prüfe LAUFTAKT_KI_URL."
+        private val WRONG_ADDRESS get() =
+            tr("Unter der Adresse des Sprachmodells antwortet kein passender Server. Prüfe LAUFTAKT_AI_URL.", "No suitable server answers at the address of the language model. Check LAUFTAKT_AI_URL.")
     }
 }

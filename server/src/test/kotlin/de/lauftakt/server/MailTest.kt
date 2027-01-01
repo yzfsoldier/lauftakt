@@ -116,6 +116,20 @@ class MailTest {
         assertEquals("gilt nur einmal", HttpStatusCode.NotFound, send("/api/password/reset", reset(token)).status)
     }
 
+    @Test fun mailsFollowTheLanguageOfTheRequest() = server {
+        setEmail(anna, "anna@example.de")
+        post("/api/password/forgot") {
+            header("Origin", URL)
+            header("Accept-Language", "en-GB")
+            contentType(ContentType.Application.Json)
+            setBody("""{"name":"anna"}""")
+        }
+        val mail = mail(1)
+        assertEquals("Reset your password", mail.subject)
+        assertTrue("Hello anna," in mail.content.toString())
+        mail.token("passwort")
+    }
+
     @Test fun unknownNamesLookTheSameAndGetNoMail() = server {
         // Ohne Adresse, unbekannt, gesperrt, nur über den Anbieter
         val carla = accounts.createUser("carla", PASSWORD, "UTC", Role.USER).also { setEmail(it, "carla@example.de") }
@@ -248,13 +262,13 @@ class MailTest {
         val full = mail(host, "SMTP_USER" to "lauf@example.de", "SMTP_PASSWORD" to "geheim")!!
         assertEquals(listOf(587, Encryption.STARTTLS, "lauf@example.de", "Lauftakt"), listOf(full.port, full.encryption, full.from.address, full.from.personal))
         assertFalse("geheim" in full.toString())
-        assertEquals(465, mail(host, "SMTP_VERSCHLUESSELUNG" to "tls", "SMTP_FROM" to "Lauf <lauf@example.de>")!!.port)
+        assertEquals(465, mail(host, "SMTP_ENCRYPTION" to "tls", "SMTP_FROM" to "Lauf <lauf@example.de>")!!.port)
         for (bad in listOf(
             arrayOf(host), arrayOf(host, "SMTP_FROM" to "lauf"), arrayOf(host, "SMTP_FROM" to "a@example.de", "SMTP_USER" to "a"),
-            arrayOf(host, "SMTP_FROM" to "a@example.de", "SMTP_PORT" to "0"), arrayOf(host, "SMTP_FROM" to "a@example.de", "SMTP_VERSCHLUESSELUNG" to "ja"),
-            arrayOf(host, "SMTP_FROM" to "a@example.de", "SMTP_USER" to "a", "SMTP_PASSWORD" to "b", "SMTP_VERSCHLUESSELUNG" to "aus"),
+            arrayOf(host, "SMTP_FROM" to "a@example.de", "SMTP_PORT" to "0"), arrayOf(host, "SMTP_FROM" to "a@example.de", "SMTP_ENCRYPTION" to "ja"),
+            arrayOf(host, "SMTP_FROM" to "a@example.de", "SMTP_USER" to "a", "SMTP_PASSWORD" to "b", "SMTP_ENCRYPTION" to "off"),
         )) assertThrows(bad.joinToString(), ConfigException::class.java) { mail(*bad) }
-        fun registration(value: String?) = Config.fromEnvironment(listOfNotNull("LAUFTAKT_URL" to URL, value?.let { "LAUFTAKT_REGISTRIERUNG" to it }).toMap()).registration
+        fun registration(value: String?) = Config.fromEnvironment(listOfNotNull("LAUFTAKT_URL" to URL, value?.let { "LAUFTAKT_REGISTRATION" to it }).toMap()).registration
         assertEquals(listOf(false, false, true), listOf(registration(null), registration("aus"), registration("an")))
     }
 

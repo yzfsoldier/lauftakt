@@ -1,5 +1,7 @@
 package de.lauftakt.ui
 
+import de.lauftakt.Lang
+import de.lauftakt.tr
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.horizontalScroll
@@ -15,10 +17,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import de.lauftakt.history.RunRecord
-import java.util.Locale
 
-private enum class FormValue(val label: String) {
-    CONTACT("Kontakt"), OSCILLATION("Vertikal"), STEP("Schritt")
+private enum class FormValue(private val de: String, private val en: String) {
+    CONTACT("Kontakt", "Contact"), OSCILLATION("Vertikal", "Vertical"), STEP("Schritt", "Stride");
+
+    val label get() = tr(de, en)
 }
 
 /** Laufwerte aus der FIT-Datei der Uhr; ohne sie erscheint nichts. */
@@ -33,10 +36,10 @@ fun RunningForm(run: RunRecord) {
     var chosen by rememberSaveable { mutableStateOf(available.first()) }
     val shown = chosen.takeIf { it in available } ?: available.first()
     Panel {
-        Text("Laufwerte", style = MaterialTheme.typography.titleMedium)
-        run.contactMs?.let { ValueRow("Bodenkontaktzeit", "$it ms") }
-        run.oscillationCm?.let { ValueRow("Vertikale Bewegung", String.format(Locale.GERMANY, "%.1f cm", it)) }
-        run.stepM?.let { ValueRow("Schrittlänge", String.format(Locale.GERMANY, "%.2f m", it)) }
+        Text(tr("Laufwerte", "Running form"), style = MaterialTheme.typography.titleMedium)
+        run.contactMs?.let { ValueRow(tr("Bodenkontaktzeit", "Ground contact time"), "$it ms") }
+        run.oscillationCm?.let { ValueRow(tr("Vertikale Bewegung", "Vertical oscillation"), Lang.number("%.1f cm", it)) }
+        run.stepM?.let { ValueRow(tr("Schrittlänge", "Stride length"), Lang.number("%.2f m", it)) }
         if (available.size > 1) {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (value in available) FilterChip(value == shown, { chosen = value }, { Text(value.label) })

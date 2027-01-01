@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from './lang'
   import type { Course } from './api'
   import { ALTITUDE_STEPS, axis, known, nearest } from './chart'
   import { km, slope } from './format'
@@ -12,7 +13,7 @@
     picked: number | null
   }
   let {
-    name, course, values, steps, unit, hint, missing = 'kein Messwert', format, average, lowOnTop = false, relief = true, tolerance,
+    name, course, values, steps, unit, hint, missing = tr('kein Messwert', 'no reading'), format, average, lowOnTop = false, relief = true, tolerance,
     picked = $bindable(),
   }: Props = $props()
 
@@ -90,22 +91,22 @@
 </script>
 
 {#if known(values).length < 2}
-  <p class="soft">Zu wenige Messwerte für ein Diagramm</p>
+  <p class="soft">{tr('Zu wenige Messwerte für ein Diagramm', 'Too few readings for a chart')}</p>
 {:else}
   <div class="soft">
     <p aria-live="polite">
-      {#if picked === null}{hint}{:else}Bei {km(course.distanceM[picked])} km: <b>{value === null ? missing : `${format(value)} ${unit}`}</b>{/if}
+      {#if picked === null}{hint}{:else}{tr(`Bei ${km(course.distanceM[picked])} km:`, `At ${km(course.distanceM[picked])} km:`)} <b>{value === null ? missing : `${format(value)} ${unit}`}</b>{/if}
     </p>
-    {#if average !== null}<p>Gestrichelt: Ø {format(average)} {unit}</p>{/if}
+    {#if average !== null}<p>{tr(`Gestrichelt: Ø ${format(average)} ${unit}`, `Dashed: Ø ${format(average)} ${unit}`)}</p>{/if}
     {#if heightScale}
       <p>
-        Grau: Höhenprofil, {steepness === null ? `${Math.round(Math.min(...heights))} bis ${Math.round(Math.max(...heights))} m` : `hier ${slope(steepness)} Steigung`}
+        {tr(`Grau: Höhenprofil, ${steepness === null ? `${Math.round(Math.min(...heights))} bis ${Math.round(Math.max(...heights))} m` : `hier ${slope(steepness)} Steigung`}`, `Grey: elevation, ${steepness === null ? `${Math.round(Math.min(...heights))} to ${Math.round(Math.max(...heights))} m` : `gradient here ${slope(steepness)}`}`)}
       </p>
     {/if}
   </div>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
   <div
-    class="chart" role="application" aria-label="Diagramm {name} über {km(total)} km. Mit den Pfeiltasten Werte ablesen." tabindex="0" bind:clientWidth={width}
+    class="chart" role="application" aria-label={tr(`Diagramm ${name} über ${km(total)} km. Mit den Pfeiltasten Werte ablesen.`, `${name} chart over ${km(total)} km. Use the arrow keys to read values.`)} tabindex="0" bind:clientWidth={width}
     onpointermove={(e) => (e.pointerType === 'mouse' || e.buttons > 0) && pick(e)} onpointerdown={pick}
     onpointerleave={(e) => e.pointerType === 'mouse' && (picked = null)} onkeydown={step}
   >

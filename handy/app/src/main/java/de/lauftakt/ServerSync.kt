@@ -72,13 +72,13 @@ object ServerSync {
         if (busy) return
         val address = ServerClient.normalizeAddress(input)
         if (address == null) {
-            status = "Diese Adresse ist ungültig. Sie braucht HTTPS, etwa https://lauf.example.de."
+            status = tr("Diese Adresse ist ungültig. Sie braucht HTTPS, etwa https://lauf.example.de.", "This address is not valid. It needs HTTPS, for example https://lauf.example.de.")
             return
         }
-        work("Prüfe den Server …") {
+        work(tr("Prüfe den Server …", "Checking the server …")) {
             withContext(Dispatchers.IO) { client(address, null).check() }
             browse(account(context).begin(address, Build.MODEL))
-            "Bitte im Browser anmelden und dort „Verbinden“ antippen."
+            tr("Bitte im Browser anmelden und dort „Verbinden“ antippen.", "Please sign in in the browser and tap “Connect” there.")
         }
     }
 
@@ -90,10 +90,10 @@ object ServerSync {
         val login = account(app).takeLogin() ?: return false
         val code = link.getQueryParameter("code")
         if (code == null || link.getQueryParameter("state") != login.state) {
-            status = "Die Anmeldung passt nicht zu dieser App. Bitte versuche es noch einmal."
+            status = tr("Die Anmeldung passt nicht zu dieser App. Bitte versuche es noch einmal.", "This sign-in does not match the app. Please try again.")
             return true
         }
-        work("Melde an …") {
+        work(tr("Melde an …", "Signing in …")) {
             val (token, user) = withContext(Dispatchers.IO) { client(login.address, null).login(code, login.verifier) }
             val account = account(app)
             account.connect(token, user)
@@ -115,7 +115,7 @@ object ServerSync {
 
     /** Vergleicht noch einmal, ohne etwas zu ändern. */
     internal fun check(context: Context) {
-        if (!busy && account(context).connected) work("Vergleiche mit dem Server …") { prepare(context.applicationContext) }
+        if (!busy && account(context).connected) work(tr("Vergleiche mit dem Server …", "Comparing with the server …")) { prepare(context.applicationContext) }
     }
 
     /** Sichert die Läufe in der App und zählt, was der Abgleich ändern würde. */
@@ -129,7 +129,7 @@ object ServerSync {
             file.parentFile!!.mkdirs()
             val temp = File(file.path + ".tmp")
             RunRepository.shared(app).exportAll(temp.outputStream(), recording)
-            if (!temp.renameTo(file)) throw java.io.IOException("Sicherung nicht gespeichert")
+            if (!temp.renameTo(file)) throw java.io.IOException(tr("Sicherung nicht gespeichert", "Backup not saved"))
             fun count(vararg steps: Step) = plan.count { task -> task.steps.any { it in steps } }
             SyncPreview(
                 count(Step.UPLOAD_NEW, Step.RESTORE), count(Step.DOWNLOAD_NEW), plan.count { it.local != null && it.remote != null && it.steps.isNotEmpty() },
@@ -161,7 +161,7 @@ object ServerSync {
             return
         }
         again = false
-        work("Gleiche ab …", { problem ->
+        work(tr("Gleiche ab …", "Syncing …"), { problem ->
             val retry = problem == Problem.UNREACHABLE
             if (done != null) done(retry) else if (retry) schedule(app)
             if (again && problem == null) schedule(app)
@@ -170,11 +170,11 @@ object ServerSync {
             val twoWay = account(app).twoWay
             val recording = recording()
             val result = withContext(Dispatchers.IO) {
-                syncer.sync(recording, rejected, twoWay) { part, total -> scope.launch { if (busy) status = "Gleiche ab: $part von $total" } }
+                syncer.sync(recording, rejected, twoWay) { part, total -> scope.launch { if (busy) status = tr("Gleiche ab: $part von $total", "Syncing: $part of $total") } }
             }
             if (result.changedPhone) changes++
             lastSuccess = SystemClock.elapsedRealtime()
-            "Zuletzt um ${LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))}: ${describe(result)}"
+            tr("Zuletzt um ${LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))}: ${describe(result)}", "Last at ${LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))}: ${describe(result)}")
         }
     }
 
@@ -203,7 +203,7 @@ object ServerSync {
         val account = account(app)
         if (busy) return
         context.getSystemService(JobScheduler::class.java).cancel(JOB_ID)
-        work("Melde ab …") {
+        work(tr("Melde ab …", "Signing out …")) {
             val token = account.token()
             val gone = token == null || withContext(Dispatchers.IO) {
                 try {
@@ -214,7 +214,7 @@ object ServerSync {
                 }
             }
             forget(app)
-            if (gone) "Abgemeldet." else "Abgemeldet. Der Server war nicht erreichbar, entferne das Gerät dort unter „Konto“."
+            if (gone) tr("Abgemeldet.", "Signed out.") else tr("Abgemeldet. Der Server war nicht erreichbar, entferne das Gerät dort unter „Konto“.", "Signed out. The server could not be reached, so remove the device there under “Account”.")
         }
     }
 
@@ -303,7 +303,7 @@ object ServerSync {
             } catch (e: Exception) {
                 Log.e("Lauftakt", "Server", e)
                 problem = Problem.UNSUITABLE
-                "Das hat nicht geklappt: ${e.message ?: e.javaClass.simpleName}"
+                tr("Das hat nicht geklappt: ${e.message ?: e.javaClass.simpleName}", "That did not work: ${e.message ?: e.javaClass.simpleName}")
             }
             busy = false
             status = result
@@ -316,7 +316,7 @@ object ServerSync {
         val account = account(app)
         val token = account.token() ?: run {
             forget(app)
-            throw ServerException("Die Anmeldung ist verloren gegangen. Bitte melde dich neu an.", Problem.LOGGED_OUT)
+            throw ServerException(tr("Die Anmeldung ist verloren gegangen. Bitte melde dich neu an.", "The sign-in has been lost. Please sign in again."), Problem.LOGGED_OUT)
         }
         val recording = recording()
         return Syncer(
@@ -343,15 +343,15 @@ object ServerSync {
     }
 
     private fun describe(result: Syncer.Result) = listOfNotNull(
-        "${count(result.added)} hochgeladen".takeIf { result.added > 0 },
-        "${count(result.fetched)} geholt".takeIf { result.fetched > 0 },
-        "${count(result.updated + result.updatedHere)} aktualisiert".takeIf { result.updated + result.updatedHere > 0 },
-        "${count(result.deletedThere + result.deletedHere)} gelöscht".takeIf { result.deletedThere + result.deletedHere > 0 },
-        (if (result.reports == 1) "1 Bericht abgeglichen" else "${result.reports} Berichte abgeglichen").takeIf { result.reports > 0 },
-        "${count(result.rejected)} nicht angenommen (${result.reason})".takeIf { result.rejected > 0 },
-    ).joinToString(", ").ifEmpty { "alles auf dem gleichen Stand" }
+        tr("${count(result.added)} hochgeladen", "${count(result.added)} uploaded").takeIf { result.added > 0 },
+        tr("${count(result.fetched)} geholt", "${count(result.fetched)} fetched").takeIf { result.fetched > 0 },
+        tr("${count(result.updated + result.updatedHere)} aktualisiert", "${count(result.updated + result.updatedHere)} updated").takeIf { result.updated + result.updatedHere > 0 },
+        tr("${count(result.deletedThere + result.deletedHere)} gelöscht", "${count(result.deletedThere + result.deletedHere)} deleted").takeIf { result.deletedThere + result.deletedHere > 0 },
+        (if (result.reports == 1) tr("1 Bericht abgeglichen", "1 report synced") else tr("${result.reports} Berichte abgeglichen", "${result.reports} reports synced")).takeIf { result.reports > 0 },
+        tr("${count(result.rejected)} nicht angenommen (${result.reason})", "${count(result.rejected)} not accepted (${result.reason})").takeIf { result.rejected > 0 },
+    ).joinToString(", ").ifEmpty { tr("alles auf dem gleichen Stand", "everything up to date") }
 
-    private fun count(runs: Int) = if (runs == 1) "1 Lauf" else "$runs Läufe"
+    private fun count(runs: Int) = if (runs == 1) tr("1 Lauf", "1 run") else tr("$runs Läufe", "$runs runs")
     /** Die laufende Aufzeichnung bleibt außen vor, bis sie fertig ist. */
     private fun recording() = WatchService.recording.ifEmpty { null }
     private fun account(context: Context) = ServerAccount(context, vault)

@@ -1,5 +1,6 @@
 package de.lauftakt.history
 
+import de.lauftakt.tr
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -29,19 +30,19 @@ object FitFile {
 
     @Throws(IOException::class)
     fun read(bytes: ByteArray): List<Message> {
-        if (!isFit(bytes)) throw IOException("Keine FIT-Datei")
+        if (!isFit(bytes)) throw IOException(tr("Keine FIT-Datei", "Not a FIT file"))
         val header = bytes[0].toInt() and 0xFF
         val data = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
         val length = data.getInt(4)
         val end = header.toLong() + length
-        if (length < 0 || end + 2 > bytes.size) throw IOException("FIT-Datei unvollständig")
-        if (crc(bytes, end.toInt()) != data.getShort(end.toInt()).toInt() and 0xFFFF) throw IOException("FIT-Datei beschädigt")
+        if (length < 0 || end + 2 > bytes.size) throw IOException(tr("FIT-Datei unvollständig", "FIT file incomplete"))
+        if (crc(bytes, end.toInt()) != data.getShort(end.toInt()).toInt() and 0xFFFF) throw IOException(tr("FIT-Datei beschädigt", "FIT file damaged"))
         data.position(header)
         data.limit(end.toInt())
         try {
             return messages(data)
         } catch (e: RuntimeException) { // Lesen über das Ende hinaus oder unmögliche Längen
-            throw IOException("FIT-Datei fehlerhaft", e)
+            throw IOException(tr("FIT-Datei fehlerhaft", "FIT file faulty"), e)
         }
     }
 
@@ -57,7 +58,7 @@ object FitFile {
                 continue
             }
             val definition = definitions[if (compressed) head shr 5 and 0x03 else head and 0x0F]
-                ?: throw IOException("FIT-Datei fehlerhaft")
+                ?: throw IOException(tr("FIT-Datei fehlerhaft", "FIT file faulty"))
             val values = HashMap<Int, Number>()
             for (field in definition.fields) {
                 val start = data.position()

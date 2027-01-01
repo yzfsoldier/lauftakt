@@ -57,7 +57,7 @@ class LauftaktField extends WatchUi.SimpleDataField {
         }
         _pendingSeq = 0;
         _errors++;
-        _status = "FEHLER " + _errors;
+        _status = (WatchUi.loadResource(Rez.Strings.Error) as String) + " " + _errors;
     }
 
     // Reihenfolge der Felder muss zu WatchSample.java in der Android-App passen.

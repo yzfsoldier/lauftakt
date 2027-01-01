@@ -1,3 +1,4 @@
+import { tr } from './lang'
 /** [oidc] ist der Name des Anbieters, etwa Authentik; null, wenn es keinen gibt. */
 export interface Status { version: string; setupNeeded: boolean; passwordLogin: boolean; oidc: string | null; mail: boolean; registration: boolean }
 export interface OwnLogin { hasPassword: boolean; linked: boolean; email: string | null }
@@ -89,14 +90,14 @@ export async function api<T = void>(method: 'GET' | 'POST' | 'DELETE', path: str
       body: body === undefined ? undefined : file ? body : JSON.stringify(body),
     })
   } catch {
-    throw new ApiError(0, 'Der Server ist nicht erreichbar.')
+    throw new ApiError(0, tr('Der Server ist nicht erreichbar.', 'The server cannot be reached.'))
   }
   if (answer.status === 204) return undefined as T
   const content = await answer.json().catch(() => null)
   if (!answer.ok || content === null) {
     // Diese Antwort kommt meist nicht vom Server selbst, sondern vom Reverse Proxy davor.
-    if (answer.status === 413) throw new ApiError(413, 'Die Datei ist zu groß. Vielleicht begrenzt dein Reverse Proxy die Größe von Uploads.')
-    throw new ApiError(answer.status, content?.error ?? `Der Server meldet Fehler ${answer.status}.`)
+    if (answer.status === 413) throw new ApiError(413, tr('Die Datei ist zu groß. Vielleicht begrenzt dein Reverse Proxy die Größe von Uploads.', 'The file is too large. Your reverse proxy may limit the size of uploads.'))
+    throw new ApiError(answer.status, content?.error ?? tr(`Der Server meldet Fehler ${answer.status}.`, `The server reports error ${answer.status}.`))
   }
   return content
 }

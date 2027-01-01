@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from './lang'
   import { api, type Shoe } from './api'
   import { km } from './format'
   import type { Load } from './session'
@@ -44,7 +45,7 @@
     // Wie Shoe.parseKm in der App.
     const match = /^(\d{1,5})(?:[.,](\d{1,2}))?$/.exec(start.trim() || '0')
     if (!match) {
-      error = 'Bitte gib die Kilometer als Zahl ein, etwa 412,5.'
+      error = tr('Bitte gib die Kilometer als Zahl ein, etwa 412,5.', 'Please enter the kilometres as a number, for example 412.5.')
       return
     }
     const startM = Number(match[1]) * 1000 + Number((match[2] ?? '').padEnd(2, '0')) * 10
@@ -58,19 +59,19 @@
 </script>
 
 <section class="panel">
-  <h2>Schuhe</h2>
-  <p class="soft">Neue Läufe zählen automatisch für den aktiven Schuh. Bei jedem Lauf kannst du auch einen anderen wählen.</p>
+  <h2>{tr('Schuhe', 'Shoes')}</h2>
+  <p class="soft">{tr('Neue Läufe zählen automatisch für den aktiven Schuh. Bei jedem Lauf kannst du auch einen anderen wählen.', 'New runs count automatically for the active pair. You can also choose a different pair for each run.')}</p>
   {#if shoes?.length}
     <ul>
       {#each shoes as shoe (shoe.id)}
         <li>
           <div>
-            <p class="name">{shoe.model}{#if shoe.active}<span class="badge">Aktiv</span>{/if}</p>
-            <p class="soft">{shoe.size ? `Größe ${shoe.size} · ` : ''}{km(shoe.distanceM)} km · {shoe.runs === 1 ? '1 Lauf' : `${shoe.runs} Läufe`}</p>
+            <p class="name">{shoe.model}{#if shoe.active}<span class="badge">{tr('Aktiv', 'Active')}</span>{/if}</p>
+            <p class="soft">{tr(`${shoe.size ? `Größe ${shoe.size} · ` : ''}${km(shoe.distanceM)} km · ${shoe.runs === 1 ? '1 Lauf' : `${shoe.runs} Läufe`}`, `${shoe.size ? `Size ${shoe.size} · ` : ''}${km(shoe.distanceM)} km · ${shoe.runs === 1 ? '1 run' : `${shoe.runs} runs`}`)}</p>
           </div>
           <div class="actions">
-            {#if !shoe.active}<button onclick={() => activate(shoe)} disabled={busy} aria-label="{shoe.model} aktiv setzen">Aktiv setzen</button>{/if}
-            <button onclick={() => open(shoe)} disabled={busy} aria-label="{shoe.model} bearbeiten">Bearbeiten</button>
+            {#if !shoe.active}<button onclick={() => activate(shoe)} disabled={busy} aria-label={tr(`${shoe.model} aktiv setzen`, `Set ${shoe.model} active`)}>{tr('Aktiv setzen', 'Set active')}</button>{/if}
+            <button onclick={() => open(shoe)} disabled={busy} aria-label={tr(`${shoe.model} bearbeiten`, `Edit ${shoe.model}`)}>{tr('Bearbeiten', 'Edit')}</button>
           </div>
         </li>
       {/each}
@@ -78,32 +79,32 @@
   {/if}
   {#if editing !== null}
     <form onsubmit={save}>
-      <h3>{editing ? 'Schuh bearbeiten' : 'Neuer Schuh'}</h3>
-      <label>Modell <input bind:value={model} maxlength="60" required /></label>
-      <label>Größe <input bind:value={size} maxlength="12" /></label>
+      <h3>{editing ? tr('Schuh bearbeiten', 'Edit shoes') : tr('Neuer Schuh', 'New shoes')}</h3>
+      <label>{tr('Modell', 'Model')} <input bind:value={model} maxlength="60" required /></label>
+      <label>{tr('Größe', 'Size')} <input bind:value={size} maxlength="12" /></label>
       <label>
-        Schon gelaufene Kilometer <input bind:value={start} inputmode="decimal" placeholder="0" maxlength="8" />
-        <small>Was du mit dem Schuh gelaufen bist, bevor Lauftakt mitgezählt hat.</small>
+        {tr('Schon gelaufene Kilometer', 'Kilometres already run')} <input bind:value={start} inputmode="decimal" placeholder="0" maxlength="8" />
+        <small>{tr('Was du mit dem Schuh gelaufen bist, bevor Lauftakt mitgezählt hat.', 'What you ran in these shoes before Lauftakt started counting.')}</small>
       </label>
-      <label class="check"><input type="checkbox" bind:checked={active} /> <span>Aktiv <small>Gilt für Läufe ab jetzt.</small></span></label>
+      <label class="check"><input type="checkbox" bind:checked={active} /> <span>{tr('Aktiv', 'Active')} <small>{tr('Gilt für Läufe ab jetzt.', 'Applies to runs from now on.')}</small></span></label>
       {#if error}<p class="error" role="alert">{error}</p>{/if}
       {#if removing}
-        <p>Schuh löschen? Die Läufe bleiben, sind aber keinem Schuh mehr zugeordnet.</p>
+        <p>{tr('Schuh löschen? Die Läufe bleiben, sind aber keinem Schuh mehr zugeordnet.', 'Delete these shoes? The runs stay, but no longer belong to any shoes.')}</p>
         <div class="actions">
-          <button type="button" class="main" onclick={() => run(() => api('DELETE', `/shoes/${editing}`))} disabled={busy}>Endgültig löschen</button>
-          <button type="button" onclick={() => (removing = false)} disabled={busy}>Abbrechen</button>
+          <button type="button" class="main" onclick={() => run(() => api('DELETE', `/shoes/${editing}`))} disabled={busy}>{tr('Endgültig löschen', 'Delete permanently')}</button>
+          <button type="button" onclick={() => (removing = false)} disabled={busy}>{tr('Abbrechen', 'Cancel')}</button>
         </div>
       {:else}
         <div class="actions">
-          <button class="main" disabled={busy}>Speichern</button>
-          <button type="button" onclick={() => (editing = null)} disabled={busy}>Abbrechen</button>
-          {#if editing}<button type="button" onclick={() => (removing = true)} disabled={busy}>Löschen</button>{/if}
+          <button class="main" disabled={busy}>{tr('Speichern', 'Save')}</button>
+          <button type="button" onclick={() => (editing = null)} disabled={busy}>{tr('Abbrechen', 'Cancel')}</button>
+          {#if editing}<button type="button" onclick={() => (removing = true)} disabled={busy}>{tr('Löschen', 'Delete')}</button>{/if}
         </div>
       {/if}
     </form>
   {:else}
     {#if error}<p class="error" role="alert">{error}</p>{/if}
-    <button class="add" onclick={() => open()} disabled={busy || !shoes}>Schuh hinzufügen</button>
+    <button class="add" onclick={() => open()} disabled={busy || !shoes}>{tr('Schuh hinzufügen', 'Add shoes')}</button>
   {/if}
 </section>
 

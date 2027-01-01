@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from './lang'
   import { api, type ShareRow } from './api'
   import { dateTime, km } from './format'
   import { follow } from './router.svelte'
@@ -27,7 +28,7 @@
 
 {#if rows.length || error}
   <section class="panel">
-    <h2>Geteilte Läufe</h2>
+    <h2>{tr('Geteilte Läufe', 'Shared runs')}</h2>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     <ul>
       {#each rows as row (row.run.id)}
@@ -36,7 +37,7 @@
             <a href="/laeufe/{row.run.id}" onclick={follow}>{row.run.name}</a>
             <p class="soft">{dateTime(row.run.id, timezone)} · {km(row.run.distanceM)} km</p>
           </div>
-          <button onclick={() => end(row)} disabled={busy} aria-label="{row.run.name} vom {dateTime(row.run.id, timezone)} nicht mehr teilen">Nicht mehr teilen</button>
+          <button onclick={() => end(row)} disabled={busy} aria-label={tr(`${row.run.name} vom ${dateTime(row.run.id, timezone)} nicht mehr teilen`, `Stop sharing ${row.run.name} from ${dateTime(row.run.id, timezone)}`)}>{tr('Nicht mehr teilen', 'Stop sharing')}</button>
         </li>
       {/each}
     </ul>

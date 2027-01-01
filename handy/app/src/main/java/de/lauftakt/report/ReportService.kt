@@ -1,5 +1,6 @@
 package de.lauftakt.report
 
+import de.lauftakt.tr
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -40,9 +41,9 @@ class ReportService : Service() {
         if (!ReportRunner.busy) stopSelf()
     }
 
-    private fun progress() = builder(this, PROGRESS_CHANNEL, "Bericht wird erstellt", NotificationManager.IMPORTANCE_LOW)
-        .setContentTitle("Bericht wird erstellt")
-        .setContentText("Das dauert meist ein bis drei Minuten.")
+    private fun progress() = builder(this, PROGRESS_CHANNEL, tr("Bericht wird erstellt", "Creating report"), NotificationManager.IMPORTANCE_LOW)
+        .setContentTitle(tr("Bericht wird erstellt", "Creating report"))
+        .setContentText(tr("Das dauert meist ein bis drei Minuten.", "This usually takes one to three minutes."))
         .setProgress(0, 0, true)
         .setOngoing(true)
         .setContentIntent(open(this, null))
@@ -80,10 +81,10 @@ class ReportService : Service() {
 
         /** [error] ist null, wenn der Bericht fertig ist. */
         fun notifyResult(context: Context, runId: Long, error: String?) {
-            val notification = builder(context, RESULT_CHANNEL, "Fertige Berichte", NotificationManager.IMPORTANCE_DEFAULT)
-                .setContentTitle(if (error == null) "Dein Laufbericht ist fertig" else "Bericht nicht erstellt")
-                .setContentText(error ?: "Tippe, um ihn zu lesen.")
-                .setStyle(Notification.BigTextStyle().bigText(error ?: "Tippe, um ihn zu lesen."))
+            val notification = builder(context, RESULT_CHANNEL, tr("Fertige Berichte", "Finished reports"), NotificationManager.IMPORTANCE_DEFAULT)
+                .setContentTitle(if (error == null) tr("Dein Laufbericht ist fertig", "Your running report is ready") else tr("Bericht nicht erstellt", "Report not created"))
+                .setContentText(error ?: tr("Tippe, um ihn zu lesen.", "Tap to read it."))
+                .setStyle(Notification.BigTextStyle().bigText(error ?: tr("Tippe, um ihn zu lesen.", "Tap to read it.")))
                 .setContentIntent(open(context, runId))
                 .setAutoCancel(true)
                 .build()

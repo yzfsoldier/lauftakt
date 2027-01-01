@@ -1,5 +1,6 @@
 package de.lauftakt.shoes
 
+import de.lauftakt.tr
 import android.util.Log
 import java.io.File
 import java.io.IOException
@@ -33,7 +34,7 @@ object ShoeStore {
             // Erst vollständig schreiben, damit ein Abbruch die alten Angaben nicht zerstört.
             val temp = File(directory, "schuhe.tmp")
             temp.writeText(new.toJson())
-            if (!temp.renameTo(file(directory))) throw IOException("Schuhe nicht gespeichert")
+            if (!temp.renameTo(file(directory))) throw IOException(tr("Schuhe nicht gespeichert", "Shoes not saved"))
         }
         box = new
         return new.entries != old.entries

@@ -1,5 +1,6 @@
 package de.lauftakt.ui
 
+import de.lauftakt.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -57,9 +58,9 @@ fun PaceLegend(scale: PaceScale, colors: RouteColors) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Spacer(Modifier.fillMaxWidth().height(8.dp).background(Brush.horizontalGradient(colors.all), RoundedCornerShape(4.dp)))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Label("${formatPace(scale.slowPace)} langsamer")
-            Label("${if (scale.hasTarget) "Ziel" else "Mitte"} ${formatPace(scale.centerPace)}")
-            Label("${formatPace(scale.fastPace)} schneller")
+            Label(tr("${formatPace(scale.slowPace)} langsamer", "${formatPace(scale.slowPace)} slower"))
+            Label("${if (scale.hasTarget) tr("Ziel", "Target") else tr("Mitte", "Middle")} ${formatPace(scale.centerPace)}")
+            Label(tr("${formatPace(scale.fastPace)} schneller", "${formatPace(scale.fastPace)} faster"))
         }
     }
 }

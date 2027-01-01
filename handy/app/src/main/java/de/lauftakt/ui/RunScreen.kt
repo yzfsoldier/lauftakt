@@ -1,5 +1,6 @@
 package de.lauftakt.ui
 
+import de.lauftakt.tr
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -73,13 +74,13 @@ fun RunScreen(state: AppState, actions: AppActions, modifier: Modifier = Modifie
                 ) {
                     ButtonContent(
                         if (run.muted) R.drawable.ic_volume_off else R.drawable.ic_volume_on,
-                        if (run.muted) "Ton an" else "Ton aus",
+                        if (run.muted) tr("Ton an", "Sound on") else tr("Ton aus", "Sound off"),
                     )
                 }
             }
             Button(actions::startOrStop, Modifier.weight(1f).height(60.dp)) {
-                if (run != null) ButtonContent(R.drawable.ic_stop, "Stopp")
-                else ButtonContent(R.drawable.ic_play, if (state.settings.autoStart) "Jetzt starten" else "Start")
+                if (run != null) ButtonContent(R.drawable.ic_stop, tr("Stopp", "Stop"))
+                else ButtonContent(R.drawable.ic_play, if (state.settings.autoStart) tr("Jetzt starten", "Start now") else tr("Start", "Start"))
             }
         }
     }
@@ -113,22 +114,22 @@ private fun PhaseChip(phase: Phase) {
 @Composable
 private fun Idle(state: AppState, actions: AppActions) {
     Panel {
-        Text("Zieltempo", style = MaterialTheme.typography.titleMedium)
-        Stepper("Zieltempo", formatPace(state.targetPaceSeconds), "min/km", 64, actions::changePace)
+        Text(tr("Zieltempo", "Target pace"), style = MaterialTheme.typography.titleMedium)
+        Stepper(tr("Zieltempo", "Target pace"), formatPace(state.targetPaceSeconds), "min/km", 64, actions::changePace)
     }
     Panel {
         Text(
-            if (state.settings.autoStart) "Handy kann in der Tasche bleiben" else "Start von Hand",
+            if (state.settings.autoStart) tr("Handy kann in der Tasche bleiben", "Your phone can stay in your pocket") else tr("Start von Hand", "Start by hand"),
             style = MaterialTheme.typography.titleMedium,
         )
         Label(
-            if (state.settings.autoStart) "Takt und Aufzeichnung beginnen, sobald du auf der Uhr den Lauf startest."
-            else "Tippe auf „Start“ und beginne dann den Lauf auf der Uhr. In den Einstellungen kannst du das automatisieren.",
+            if (state.settings.autoStart) tr("Takt und Aufzeichnung beginnen, sobald du auf der Uhr den Lauf startest.", "Beat and recording begin as soon as you start the run on your watch.")
+            else tr("Tippe auf „Start“ und beginne dann den Lauf auf der Uhr. In den Einstellungen kannst du das automatisieren.", "Tap “Start”, then begin the run on your watch. You can automate this in the settings."),
         )
         if (state.status.isNotEmpty()) Label(state.status)
     }
     if (state.lastCrash.isNotEmpty()) {
-        Label("Die App ist zuletzt abgestürzt. Details stehen in den Einstellungen.", Modifier.padding(4.dp))
+        Label(tr("Die App ist zuletzt abgestürzt. Details stehen in den Einstellungen.", "The app crashed last time. Details are in the settings."), Modifier.padding(4.dp))
     }
 }
 
@@ -143,7 +144,7 @@ private fun Running(state: AppState, run: RunState, actions: AppActions) {
         else -> colors.onTarget
     }
     Panel {
-        Label("Tempo, über 20 s geglättet")
+        Label(tr("Tempo, über 20 s geglättet", "Pace, smoothed over 20 s"))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(run.paceSeconds?.let(::formatPace) ?: "–:––", Modifier.alignByBaseline(), style = numberStyle(84))
             Label("min/km", Modifier.alignByBaseline())
@@ -151,39 +152,39 @@ private fun Running(state: AppState, run: RunState, actions: AppActions) {
         Text(verdict(state, run), color = color, style = MaterialTheme.typography.titleMedium)
         Gauge(deviation, color)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Label("zu langsam")
-            Label("zu schnell")
+            Label(tr("zu langsam", "too slow"))
+            Label(tr("zu schnell", "too fast"))
         }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Metric("Puls", run.heartRate?.toString() ?: "–", "/min", Modifier.weight(1f))
-        Metric("Distanz", run.distanceM?.let(::formatKm) ?: "–", "km", Modifier.weight(1f))
+        Metric(tr("Puls", "Heart rate"), run.heartRate?.toString() ?: "–", "/min", Modifier.weight(1f))
+        Metric(tr("Distanz", "Distance"), run.distanceM?.let(::formatKm) ?: "–", "km", Modifier.weight(1f))
     }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Metric("Takt" + run.beatNote, run.beat.toString(), "/min", Modifier.weight(1f))
-        Metric("Schritte", run.cadence?.toString() ?: "–", "/min", Modifier.weight(1f))
+        Metric(tr("Takt", "Beat") + run.beatNote, run.beat.toString(), "/min", Modifier.weight(1f))
+        Metric(tr("Schritte", "Steps"), run.cadence?.toString() ?: "–", "/min", Modifier.weight(1f))
     }
     Panel {
-        Text("Zieltempo", style = MaterialTheme.typography.titleMedium)
-        Stepper("Zieltempo", formatPace(state.targetPaceSeconds), "min/km", 36, actions::changePace)
+        Text(tr("Zieltempo", "Target pace"), style = MaterialTheme.typography.titleMedium)
+        Stepper(tr("Zieltempo", "Target pace"), formatPace(state.targetPaceSeconds), "min/km", 36, actions::changePace)
     }
-    if (run.lastCue.isNotEmpty()) Label("Letzte Ansage: ${run.lastCue}", Modifier.padding(horizontal = 4.dp))
+    if (run.lastCue.isNotEmpty()) Label(tr("Letzte Ansage: ${run.lastCue}", "Last cue: ${run.lastCue}"), Modifier.padding(horizontal = 4.dp))
     if (run.watchOutdated) {
-        Label("Für alle Messwerte braucht die Uhr das neue Datenfeld (Version 0.3).", Modifier.padding(horizontal = 4.dp))
+        Label(tr("Für alle Messwerte braucht die Uhr das neue Datenfeld (Version 0.3).", "To show all readings, the watch needs the new data field (version 0.3)."), Modifier.padding(horizontal = 4.dp))
     }
-    if (run.speechMissing) Label("Keine deutsche Sprachausgabe verfügbar", Modifier.padding(horizontal = 4.dp))
+    if (run.speechMissing) Label(tr("Keine deutsche Sprachausgabe verfügbar", "No English speech output available"), Modifier.padding(horizontal = 4.dp))
 }
 
 private fun verdict(state: AppState, run: RunState): String {
     val pace = run.paceSeconds
     val deviation = run.deviation
     return when {
-        state.phase == Phase.PAUSED -> "Lauf ist auf der Uhr angehalten"
+        state.phase == Phase.PAUSED -> tr("Lauf ist auf der Uhr angehalten", "The run is paused on the watch")
         // Vor dem ersten Messwert steht im Status, worauf die App wartet.
         state.phase == Phase.WAITING -> state.status
-        pace == null || deviation == null -> "Lauf los, das Tempo erscheint gleich"
-        abs(deviation) <= TOLERANCE -> "Tempo passt"
-        else -> "${abs(pace - state.targetPaceSeconds)} s pro km zu " + if (deviation > 0) "schnell" else "langsam"
+        pace == null || deviation == null -> tr("Lauf los, das Tempo erscheint gleich", "Off you go, your pace will appear shortly")
+        abs(deviation) <= TOLERANCE -> tr("Tempo passt", "On pace")
+        else -> tr("${abs(pace - state.targetPaceSeconds)} s pro km zu ", "${abs(pace - state.targetPaceSeconds)} s per km too ") + if (deviation > 0) tr("schnell", "fast") else tr("langsam", "slow")
     }
 }
 
@@ -191,7 +192,7 @@ private fun verdict(state: AppState, run: RunState): String {
 @Composable
 private fun Gauge(deviation: Float?, color: Color) {
     val target = ((deviation ?: 0f) / GAUGE_RANGE).coerceIn(-1f, 1f)
-    val position by animateFloatAsState(target, label = "Abweichung")
+    val position by animateFloatAsState(target, label = tr("Abweichung", "Deviation"))
     val track = MaterialTheme.colorScheme.surfaceContainerHighest
     val zone = LocalPaceColors.current.onTarget.copy(alpha = 0.45f)
     Canvas(Modifier.fillMaxWidth().height(28.dp)) {

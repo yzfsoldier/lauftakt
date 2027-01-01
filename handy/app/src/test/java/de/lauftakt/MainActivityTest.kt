@@ -16,7 +16,7 @@ import org.robolectric.annotation.Config
 
 /** Startet die echte App mit Einstellungen und Dienstanbindung, nur ohne Uhr. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], qualifiers = "w360dp-h780dp-xhdpi")
+@Config(sdk = [34], qualifiers = "de-w360dp-h780dp-xhdpi")
 class MainActivityTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 

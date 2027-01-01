@@ -88,10 +88,10 @@ class ShareTest {
         assertFalse("geheimer-schluessel" in text)
         assertFalse("openstreetmap" in answer.headers["Content-Security-Policy"]!!)
         fun config(vararg env: Pair<String, String>) = Config.fromEnvironment(mapOf("LAUFTAKT_URL" to URL, *env))
-        assertEquals(MapSource.openStreetMap(), config("LAUFTAKT_CARTO_KEY" to "a", "LAUFTAKT_CARTO_KEY_TEILEN" to " ").sharedMap)
-        val both = config("LAUFTAKT_CARTO_KEY" to "a", "LAUFTAKT_CARTO_KEY_TEILEN" to "b")
+        assertEquals(MapSource.openStreetMap(), config("LAUFTAKT_CARTO_KEY" to "a", "LAUFTAKT_CARTO_KEY_SHARED" to " ").sharedMap)
+        val both = config("LAUFTAKT_CARTO_KEY" to "a", "LAUFTAKT_CARTO_KEY_SHARED" to "b")
         assertEquals(listOf(MapSource.carto("a"), MapSource.carto("b"), "a"), listOf(both.map, both.sharedMap, both.appMapKey))
-        assertNull(config("LAUFTAKT_KARTE" to "aus", "LAUFTAKT_CARTO_KEY_TEILEN" to "b").sharedMap)
+        assertNull(config("LAUFTAKT_MAP" to "off", "LAUFTAKT_CARTO_KEY_SHARED" to "b").sharedMap)
     }
 
     @Test fun mapCanBeOffForEveryone() = server(map = null) { assertNull(Json.decodeFromString<SharedRunAnswer>(open(link(share(anna))).bodyAsText()).map) }

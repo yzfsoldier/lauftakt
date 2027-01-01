@@ -1,5 +1,6 @@
 package de.lauftakt.ui
 
+import de.lauftakt.tr
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,27 +47,27 @@ internal fun ShoeSettings(state: AppState, actions: AppActions) {
     val runs = remember(history) { history.orEmpty().map { it.id to it.distanceM } }
     val distances = remember(box, runs) { box.distances(runs) }
     Panel {
-        Text("Schuhe", style = MaterialTheme.typography.titleMedium)
-        Label("Neue Läufe zählen automatisch für den aktiven Schuh. Bei jedem Lauf kannst du auch einen anderen wählen.")
+        Text(tr("Schuhe", "Shoes"), style = MaterialTheme.typography.titleMedium)
+        Label(tr("Neue Läufe zählen automatisch für den aktiven Schuh. Bei jedem Lauf kannst du auch einen anderen wählen.", "New runs count automatically for the active pair. You can also choose a different pair for each run."))
         for (shoe in box.shoes) {
             Row(
-                Modifier.fillMaxWidth().clickable(onClickLabel = "Bearbeiten") { editing = shoe.id }.padding(vertical = 8.dp),
+                Modifier.fillMaxWidth().clickable(onClickLabel = tr("Bearbeiten", "Edit")) { editing = shoe.id }.padding(vertical = 8.dp),
                 Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(shoe.model, style = MaterialTheme.typography.bodyLarge)
                     Label(
                         listOfNotNull(
-                            shoe.size.takeIf { it.isNotEmpty() }?.let { "Größe $it" },
-                            if (history == null) "Kilometer werden geladen …" else "${formatKm(distances.getValue(shoe.id))} km",
+                            shoe.size.takeIf { it.isNotEmpty() }?.let { tr("Größe $it", "Size $it") },
+                            if (history == null) tr("Kilometer werden geladen …", "Loading kilometres …") else "${formatKm(distances.getValue(shoe.id))} km",
                         ).joinToString(" · "),
                     )
                 }
-                if (shoe == box.active) Text("Aktiv", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                if (shoe == box.active) Text(tr("Aktiv", "Active"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             }
         }
         val id = editing
-        if (id == null) FilledTonalButton({ editing = "" }) { Text("Schuh hinzufügen") }
+        if (id == null) FilledTonalButton({ editing = "" }) { Text(tr("Schuh hinzufügen", "Add shoes")) }
         // Je Schuh ein eigenes Formular, sonst blieben beim Wechsel die Eingaben des vorigen stehen.
         else key(id) { ShoeForm(box[id], box, actions) { editing = null } }
     }
@@ -83,21 +84,21 @@ private fun ShoeForm(shoe: Shoe?, box: ShoeBox, actions: AppActions, onClose: ()
     if (deleting && shoe != null) {
         AlertDialog(
             onDismissRequest = { deleting = false },
-            title = { Text("Schuh löschen?") },
-            text = { Text("${shoe.label} wird gelöscht. Die Läufe bleiben, sind aber keinem Schuh mehr zugeordnet.") },
-            confirmButton = { TextButton({ actions.deleteShoe(shoe.id); onClose() }) { Text("Löschen") } },
-            dismissButton = { TextButton({ deleting = false }) { Text("Abbrechen") } },
+            title = { Text(tr("Schuh löschen?", "Delete shoes?")) },
+            text = { Text(tr("${shoe.label} wird gelöscht. Die Läufe bleiben, sind aber keinem Schuh mehr zugeordnet.", "${shoe.label} will be deleted. The runs stay, but no longer belong to any shoes.")) },
+            confirmButton = { TextButton({ actions.deleteShoe(shoe.id); onClose() }) { Text(tr("Löschen", "Delete")) } },
+            dismissButton = { TextButton({ deleting = false }) { Text(tr("Abbrechen", "Cancel")) } },
         )
     }
-    Text(if (shoe == null) "Neuer Schuh" else "Schuh bearbeiten", style = MaterialTheme.typography.titleSmall)
-    OutlinedTextField(model, { model = it.take(Shoe.MAX_MODEL) }, Modifier.fillMaxWidth(), label = { Text("Modell") }, singleLine = true)
-    OutlinedTextField(size, { size = it.take(Shoe.MAX_SIZE) }, Modifier.fillMaxWidth(), label = { Text("Größe") }, singleLine = true)
+    Text(if (shoe == null) tr("Neuer Schuh", "New shoes") else tr("Schuh bearbeiten", "Edit shoes"), style = MaterialTheme.typography.titleSmall)
+    OutlinedTextField(model, { model = it.take(Shoe.MAX_MODEL) }, Modifier.fillMaxWidth(), label = { Text(tr("Modell", "Model")) }, singleLine = true)
+    OutlinedTextField(size, { size = it.take(Shoe.MAX_SIZE) }, Modifier.fillMaxWidth(), label = { Text(tr("Größe", "Size")) }, singleLine = true)
     OutlinedTextField(
-        start, { start = it.take(8) }, Modifier.fillMaxWidth(), label = { Text("Schon gelaufene Kilometer") }, singleLine = true, isError = startM == null,
-        supportingText = { Text(if (startM == null) "Bitte als Zahl, etwa 412,5" else "Bevor Lauftakt mitgezählt hat") },
+        start, { start = it.take(8) }, Modifier.fillMaxWidth(), label = { Text(tr("Schon gelaufene Kilometer", "Kilometres already run")) }, singleLine = true, isError = startM == null,
+        supportingText = { Text(if (startM == null) tr("Bitte als Zahl, etwa 412,5", "Please enter a number, for example 412.5") else tr("Bevor Lauftakt mitgezählt hat", "Before Lauftakt started counting")) },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
     )
-    SwitchRow("Aktiv", "Gilt für Läufe ab jetzt", active) { active = it }
+    SwitchRow(tr("Aktiv", "Active"), tr("Gilt für Läufe ab jetzt", "Applies to runs from now on"), active) { active = it }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(
             {
@@ -105,9 +106,9 @@ private fun ShoeForm(shoe: Shoe?, box: ShoeBox, actions: AppActions, onClose: ()
                 onClose()
             },
             enabled = model.isNotBlank() && startM != null,
-        ) { Text("Speichern") }
-        TextButton(onClose) { Text("Abbrechen") }
-        if (shoe != null) TextButton({ deleting = true }) { Text("Löschen") }
+        ) { Text(tr("Speichern", "Save")) }
+        TextButton(onClose) { Text(tr("Abbrechen", "Cancel")) }
+        if (shoe != null) TextButton({ deleting = true }) { Text(tr("Löschen", "Delete")) }
     }
 }
 
@@ -119,14 +120,14 @@ internal fun RunShoePanel(runId: Long, box: ShoeBox, /** Null heißt ohne Schuh.
     Panel {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Schuh", style = MaterialTheme.typography.titleMedium)
-                Label(box.of(runId)?.label ?: "Kein Schuh")
+                Text(tr("Schuh", "Shoes"), style = MaterialTheme.typography.titleMedium)
+                Label(box.of(runId)?.label ?: tr("Kein Schuh", "No shoes"))
             }
             Box {
-                FilledTonalButton({ open = true }) { Text("Schuh ändern") }
+                FilledTonalButton({ open = true }) { Text(tr("Schuh ändern", "Change shoes")) }
                 DropdownMenu(open, { open = false }) {
                     for (shoe in box.shoes) DropdownMenuItem({ Text(shoe.label) }, onClick = { open = false; onChoose(shoe.id) })
-                    DropdownMenuItem({ Text("Ohne Schuh") }, onClick = { open = false; onChoose(null) })
+                    DropdownMenuItem({ Text(tr("Ohne Schuh", "Without shoes")) }, onClick = { open = false; onChoose(null) })
                 }
             }
         }

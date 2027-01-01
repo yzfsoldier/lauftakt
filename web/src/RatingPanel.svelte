@@ -1,11 +1,12 @@
 <script lang="ts">
+  import { tr } from './lang'
   import { api, type Rating } from './api'
   import type { Load } from './session'
 
   let { id, rating, load, onsaved }: { id: string; rating: Rating | null; load: Load; onsaved: () => Promise<void> } = $props()
-  const feelings = [['😫', 'Sehr schlecht'], ['🙁', 'Schlecht'], ['😐', 'Okay'], ['🙂', 'Gut'], ['😄', 'Sehr gut']] as const
+  const feelings = [['😫', tr('Sehr schlecht', 'Very bad')], ['🙁', tr('Schlecht', 'Bad')], ['😐', tr('Okay', 'Okay')], ['🙂', tr('Gut', 'Good')], ['😄', tr('Sehr gut', 'Very good')]] as const
   /** Wie RunRating.effortLabel in der App. */
-  const efforts = ['sehr leicht', 'sehr leicht', 'leicht', 'leicht', 'mittel', 'mittel', 'anstrengend', 'anstrengend', 'sehr anstrengend', 'maximal']
+  const efforts = [tr('sehr leicht', 'very easy'), tr('sehr leicht', 'very easy'), tr('leicht', 'easy'), tr('leicht', 'easy'), tr('mittel', 'moderate'), tr('mittel', 'moderate'), tr('anstrengend', 'hard'), tr('anstrengend', 'hard'), tr('sehr anstrengend', 'very hard'), tr('maximal', 'maximal')]
   let editing = $state(false)
   let busy = $state(false)
   let error = $state('')
@@ -36,40 +37,40 @@
 </script>
 
 <section class="panel">
-  <h2>Deine Bewertung</h2>
+  <h2>{tr('Deine Bewertung', 'Your rating')}</h2>
   {#if editing}
     <form onsubmit={save}>
       <label>
-        <span class="row">Anstrengung <span class="soft">{effort ? `${effort} von 10, ${efforts[effort - 1]}` : 'keine Angabe'}</span></span>
+        <span class="row">{tr('Anstrengung', 'Effort')} <span class="soft">{effort ? tr(`${effort} von 10, ${efforts[effort - 1]}`, `${effort} of 10, ${efforts[effort - 1]}`) : tr('keine Angabe', 'not set')}</span></span>
         <input type="range" min="0" max="10" bind:value={effort} />
       </label>
       <div>
-        <p class="row">Gefühl <span class="soft">{feeling ? feelings[feeling - 1][1] : 'keine Angabe'}</span></p>
-        <div class="faces" role="group" aria-label="Gefühl">
+        <p class="row">{tr('Gefühl', 'Feeling')} <span class="soft">{feeling ? feelings[feeling - 1][1] : tr('keine Angabe', 'not set')}</span></p>
+        <div class="faces" role="group" aria-label={tr('Gefühl', 'Feeling')}>
           <!-- Nochmaliges Klicken nimmt die Auswahl zurück. -->
           {#each feelings as [symbol, name], i (name)}
             <button type="button" class="face" aria-pressed={feeling === i + 1} aria-label={name} title={name} onclick={() => (feeling = feeling === i + 1 ? 0 : i + 1)}>{symbol}</button>
           {/each}
         </div>
       </div>
-      <label>Notizen <textarea bind:value={note} rows="4" maxlength="1000"></textarea></label>
+      <label>{tr('Notizen', 'Notes')} <textarea bind:value={note} rows="4" maxlength="1000"></textarea></label>
       {#if error}<p class="error" role="alert">{error}</p>{/if}
       <div class="actions">
-        <button class="main" disabled={busy}>Speichern</button>
-        <button type="button" onclick={() => (editing = false)} disabled={busy}>Abbrechen</button>
+        <button class="main" disabled={busy}>{tr('Speichern', 'Save')}</button>
+        <button type="button" onclick={() => (editing = false)} disabled={busy}>{tr('Abbrechen', 'Cancel')}</button>
       </div>
     </form>
   {:else}
     {#if rating}
       <dl>
-        {#if rating.effort !== null}<div><dt>Anstrengung</dt><dd>{rating.effort} von 10, {rating.effortLabel}</dd></div>{/if}
-        {#if rating.feeling !== null}<div><dt>Gefühl</dt><dd>{rating.symbol} {rating.feeling}</dd></div>{/if}
+        {#if rating.effort !== null}<div><dt>{tr('Anstrengung', 'Effort')}</dt><dd>{tr(`${rating.effort} von 10, ${rating.effortLabel}`, `${rating.effort} of 10, ${rating.effortLabel}`)}</dd></div>{/if}
+        {#if rating.feeling !== null}<div><dt>{tr('Gefühl', 'Feeling')}</dt><dd>{rating.symbol} {rating.feeling}</dd></div>{/if}
       </dl>
       {#if rating.note}<p class="note">{rating.note}</p>{/if}
     {:else}
-      <p class="soft">Wie anstrengend war der Lauf, und wie hast du dich gefühlt?</p>
+      <p class="soft">{tr('Wie anstrengend war der Lauf, und wie hast du dich gefühlt?', 'How hard was the run, and how did you feel?')}</p>
     {/if}
-    <button class="start" onclick={edit}>{rating ? 'Bearbeiten' : 'Lauf bewerten'}</button>
+    <button class="start" onclick={edit}>{rating ? tr('Bearbeiten', 'Edit') : tr('Lauf bewerten', 'Rate this run')}</button>
   {/if}
 </section>
 

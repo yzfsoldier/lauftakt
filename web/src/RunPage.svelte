@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from './lang'
   import { onMount } from 'svelte'
   import { api, type MapSource, type Run, type SharedRun } from './api'
   import { ALTITUDE_STEPS, known, paceScale } from './chart'
@@ -57,20 +58,20 @@
   const more = $derived(
     run
       ? ([
-          ['Höchster Puls', run.maxHeartRate, '/min'], ['Abstieg', run.descentM, ' m'], ['Kalorien', run.calories, ' kcal'],
-          ['Leistung im Schnitt', run.powerW, ' W'],
-          ['Training Effect (1–5)', run.trainingEffect === null ? null : decimal(run.trainingEffect, 1), ''],
-          ['Erste Hälfte', pace(run.firstHalfPace), ' min/km'], ['Zweite Hälfte', pace(run.secondHalfPace), ' min/km'],
-          ['Pausen', run.pauses ? `${run.pauses}, zusammen ${duration(run.pausedMs)}` : null, ''],
+          [tr('Höchster Puls', 'Highest heart rate'), run.maxHeartRate, '/min'], [tr('Abstieg', 'Descent'), run.descentM, ' m'], [tr('Kalorien', 'Calories'), run.calories, ' kcal'],
+          [tr('Leistung im Schnitt', 'Average power'), run.powerW, ' W'],
+          [tr('Training Effect (1–5)', 'Training Effect (1–5)'), run.trainingEffect === null ? null : decimal(run.trainingEffect, 1), ''],
+          [tr('Erste Hälfte', 'First half'), pace(run.firstHalfPace), ' min/km'], [tr('Zweite Hälfte', 'Second half'), pace(run.secondHalfPace), ' min/km'],
+          [tr('Pausen', 'Breaks'), run.pauses ? tr(`${run.pauses}, zusammen ${duration(run.pausedMs)}`, `${run.pauses}, ${duration(run.pausedMs)} in total`) : null, ''],
         ] as const).filter(([, value]) => value !== null)
       : [],
   )
   const forms = $derived(
     run
       ? [
-          { key: 'contact', label: 'Kontakt', shown: run.contactMs !== null },
-          { key: 'oscillation', label: 'Vertikal', shown: run.oscillationCm !== null },
-          { key: 'step', label: 'Schritt', shown: run.stepM !== null },
+          { key: 'contact', label: tr('Kontakt', 'Contact'), shown: run.contactMs !== null },
+          { key: 'oscillation', label: tr('Vertikal', 'Vertical'), shown: run.oscillationCm !== null },
+          { key: 'step', label: tr('Schritt', 'Stride'), shown: run.stepM !== null },
         ].filter((f) => f.shown)
       : [],
   )
@@ -80,79 +81,79 @@
 </script>
 
 <main>
-  {#if !shared}<a class="back" href="/" onclick={follow}>← Verlauf</a>{/if}
+  {#if !shared}<a class="back" href="/" onclick={follow}>{tr('← Verlauf', '← History')}</a>{/if}
   {#if error}
     <p class="error" role="alert">{error}</p>
   {:else if !run}
-    <p class="soft">Lauf wird geladen …</p>
+    <p class="soft">{tr('Lauf wird geladen …', 'Loading run …')}</p>
   {:else}
     <div>
       <h1>{run.name}</h1>
-      <p class="soft">{dateTime(run.id, timezone)} Uhr</p>
+      <p class="soft">{tr(`${dateTime(run.id, timezone)} Uhr`, `${dateTime(run.id, timezone)}`)}</p>
     </div>
     {#if located}
       <section class="route">
         <RouteMap course={run.course} {source} bind:picked />
         {#if scale}
           <div class="legend soft">
-            <span>{pace(scale.slow)} langsamer</span>
-            <span>{scale.hasTarget ? 'Ziel' : 'Mitte'} {pace(scale.center)}</span>
-            <span>{pace(scale.fast)} schneller</span>
+            <span>{tr(`${pace(scale.slow)} langsamer`, `${pace(scale.slow)} slower`)}</span>
+            <span>{scale.hasTarget ? tr('Ziel', 'Target') : tr('Mitte', 'Middle')} {pace(scale.center)}</span>
+            <span>{tr(`${pace(scale.fast)} schneller`, `${pace(scale.fast)} faster`)}</span>
           </div>
         {/if}
       </section>
     {/if}
     <div class="metrics">
-      <Metric label="Distanz" value={km(run.distanceM)} unit="km" />
-      <Metric label="Laufzeit" value={duration(run.durationMs)} />
-      <Metric label="Tempo" value={pace(run.pace)} unit="min/km" />
-      <Metric label="Schritte" value={run.cadence} unit="/min" />
+      <Metric label={tr('Distanz', 'Distance')} value={km(run.distanceM)} unit="km" />
+      <Metric label={tr('Laufzeit', 'Time')} value={duration(run.durationMs)} />
+      <Metric label={tr('Tempo', 'Pace')} value={pace(run.pace)} unit="min/km" />
+      <Metric label={tr('Schritte', 'Steps')} value={run.cadence} unit="/min" />
       {#if run.heartRate !== null || run.ascentM !== null}
-        <Metric label="Puls im Schnitt" value={run.heartRate} unit="/min" />
-        <Metric label="Anstieg" value={run.ascentM} unit="m" />
+        <Metric label={tr('Puls im Schnitt', 'Average heart rate')} value={run.heartRate} unit="/min" />
+        <Metric label={tr('Anstieg', 'Ascent')} value={run.ascentM} unit="m" />
       {/if}
     </div>
     <div class="columns">
       <div class="stack">
         <section class="panel">
-          <h2>Tempoverlauf</h2>
+          <h2>{tr('Tempoverlauf', 'Pace over distance')}</h2>
           <RunChart
-            name="Tempo" course={run.course} values={run.course.pace} steps={[15, 30, 60, 120, 300]} unit="min/km" lowOnTop tolerance={run.tolerance}
-            hint={run.targetPace === null ? 'min/km' : 'min/km, grün: Zielbereich ±3 %'} missing="Stand" format={(v) => pace(Math.round(v))} average={run.pace} bind:picked
+            name={tr('Tempo', 'Pace')} course={run.course} values={run.course.pace} steps={[15, 30, 60, 120, 300]} unit="min/km" lowOnTop tolerance={run.tolerance}
+            hint={run.targetPace === null ? 'min/km' : tr('min/km, grün: Zielbereich ±3 %', 'min/km, green: target range ±3 %')} missing={tr('Stand', 'standing')} format={(v) => pace(Math.round(v))} average={run.pace} bind:picked
           />
         </section>
         {#if run.heartRate !== null}
           <section class="panel">
-            <h2>Pulsverlauf</h2>
-            <RunChart name="Puls" course={run.course} values={run.course.heartRate} steps={[5, 10, 20, 50]} unit="Schläge/min" hint="Schläge/min" format={whole} average={run.heartRate} bind:picked />
+            <h2>{tr('Pulsverlauf', 'Heart rate over distance')}</h2>
+            <RunChart name={tr('Puls', 'Heart rate')} course={run.course} values={run.course.heartRate} steps={[5, 10, 20, 50]} unit={tr('Schläge/min', 'bpm')} hint={tr('Schläge/min', 'Beats per minute')} format={whole} average={run.heartRate} bind:picked />
           </section>
         {/if}
         {#if chosen}
           <section class="panel">
-            <h2>Laufwerte</h2>
+            <h2>{tr('Laufwerte', 'Running form')}</h2>
             <dl>
-              {#if run.contactMs !== null}<div><dt>Bodenkontaktzeit</dt><dd>{run.contactMs} ms</dd></div>{/if}
-              {#if run.oscillationCm !== null}<div><dt>Vertikale Bewegung</dt><dd>{decimal(run.oscillationCm, 1)} cm</dd></div>{/if}
-              {#if run.stepM !== null}<div><dt>Schrittlänge</dt><dd>{decimal(run.stepM, 2)} m</dd></div>{/if}
+              {#if run.contactMs !== null}<div><dt>{tr('Bodenkontaktzeit', 'Ground contact time')}</dt><dd>{run.contactMs} ms</dd></div>{/if}
+              {#if run.oscillationCm !== null}<div><dt>{tr('Vertikale Bewegung', 'Vertical oscillation')}</dt><dd>{decimal(run.oscillationCm, 1)} cm</dd></div>{/if}
+              {#if run.stepM !== null}<div><dt>{tr('Schrittlänge', 'Stride length')}</dt><dd>{decimal(run.stepM, 2)} m</dd></div>{/if}
             </dl>
             {#if forms.length > 1}
-              <div class="choice" role="group" aria-label="Diagramm">
+              <div class="choice" role="group" aria-label={tr('Diagramm', 'Chart')}>
                 {#each forms as f (f.key)}<button aria-pressed={f.key === chosen} onclick={() => (form = f.key)}>{f.label}</button>{/each}
               </div>
             {/if}
             {#if chosen === 'contact'}
-              <RunChart name="Bodenkontaktzeit" course={run.course} values={run.course.contactMs} steps={[5, 10, 20, 50]} unit="ms" hint="Millisekunden je Schritt" format={whole} average={run.contactMs} bind:picked />
+              <RunChart name={tr('Bodenkontaktzeit', 'Ground contact time')} course={run.course} values={run.course.contactMs} steps={[5, 10, 20, 50]} unit="ms" hint={tr('Millisekunden je Schritt', 'Milliseconds per step')} format={whole} average={run.contactMs} bind:picked />
             {:else if chosen === 'oscillation'}
-              <RunChart name="Vertikale Bewegung" course={run.course} values={run.course.oscillationCm} steps={[0.5, 1, 2, 5]} unit="cm" hint="Auf und Ab in cm" format={(v) => decimal(v, 1)} average={run.oscillationCm} bind:picked />
+              <RunChart name={tr('Vertikale Bewegung', 'Vertical oscillation')} course={run.course} values={run.course.oscillationCm} steps={[0.5, 1, 2, 5]} unit="cm" hint={tr('Auf und Ab in cm', 'Up and down in cm')} format={(v) => decimal(v, 1)} average={run.oscillationCm} bind:picked />
             {:else}
-              <RunChart name="Schrittlänge" course={run.course} values={run.course.stepM?.map((v) => (v === null ? null : v * 100))} steps={[5, 10, 20, 50]} unit="m" hint="Meter je Schritt" format={(v) => decimal(v / 100, 2)} average={run.stepM === null ? null : run.stepM * 100} bind:picked />
+              <RunChart name={tr('Schrittlänge', 'Stride length')} course={run.course} values={run.course.stepM?.map((v) => (v === null ? null : v * 100))} steps={[5, 10, 20, 50]} unit="m" hint={tr('Meter je Schritt', 'Metres per step')} format={(v) => decimal(v / 100, 2)} average={run.stepM === null ? null : run.stepM * 100} bind:picked />
             {/if}
           </section>
         {/if}
         {#if heights.length > 1}
           <section class="panel">
-            <h2>Höhenprofil</h2>
-            <RunChart name="Höhe" course={run.course} values={run.course.altitudeM} steps={ALTITUDE_STEPS} unit="m" hint="Meter über dem Meer" format={whole} average={heights.reduce((a, b) => a + b, 0) / heights.length} relief={false} bind:picked />
+            <h2>{tr('Höhenprofil', 'Elevation')}</h2>
+            <RunChart name={tr('Höhe', 'Elevation')} course={run.course} values={run.course.altitudeM} steps={ALTITUDE_STEPS} unit="m" hint={tr('Meter über dem Meer', 'Metres above sea level')} format={whole} average={heights.reduce((a, b) => a + b, 0) / heights.length} relief={false} bind:picked />
           </section>
         {/if}
       </div>
@@ -165,22 +166,22 @@
         {#if run.weather}<WeatherPanel weather={run.weather} />{/if}
         {#if run.onTarget !== null && run.tooFast !== null && run.targetPace !== null}
           <section class="panel">
-            <h2>Zieltempo {pace(run.targetPace)} min/km</h2>
+            <h2>{tr(`Zieltempo ${pace(run.targetPace)} min/km`, `Target pace ${pace(run.targetPace)} min/km`)}</h2>
             <dl>
-              <div><dt>Tempo passt (±3 %)</dt><dd>{good} %</dd></div>
-              <div><dt>Zu schnell</dt><dd>{fast} %</dd></div>
-              <div><dt>Zu langsam</dt><dd>{Math.max(0, 100 - good - fast)} %</dd></div>
+              <div><dt>{tr('Tempo passt (±3 %)', 'On pace (±3 %)')}</dt><dd>{good} %</dd></div>
+              <div><dt>{tr('Zu schnell', 'Too fast')}</dt><dd>{fast} %</dd></div>
+              <div><dt>{tr('Zu langsam', 'Too slow')}</dt><dd>{Math.max(0, 100 - good - fast)} %</dd></div>
             </dl>
           </section>
         {/if}
         {#if run.splits.length}
           <section class="panel">
-            <h2>Kilometer</h2>
+            <h2>{tr('Kilometer', 'Kilometres')}</h2>
             <dl>{#each run.splits as split (split.label)}<div><dt>{split.label}</dt><dd>{pace(split.pace)} min/km</dd></div>{/each}</dl>
           </section>
         {/if}
         <section class="panel">
-          <h2>Weitere Werte</h2>
+          <h2>{tr('Weitere Werte', 'More values')}</h2>
           <dl>{#each more as [label, value, unit] (label)}<div><dt>{label}</dt><dd>{value}{unit}</dd></div>{/each}</dl>
         </section>
       </div>
@@ -189,21 +190,21 @@
     <SharePanel {id} {located} {load} />
     <section class="panel remove">
       {#if asking}
-        <p>Der Lauf verschwindet auch auf dem Handy. Im Papierkorb lässt er sich 30 Tage lang wiederherstellen.</p>
+        <p>{tr('Der Lauf verschwindet auch auf dem Handy. Im Papierkorb lässt er sich 30 Tage lang wiederherstellen.', 'The run also disappears from your phone. You can restore it from the trash for 30 days.')}</p>
         {#if removeError}<p class="error" role="alert">{removeError}</p>{/if}
         <div>
-          <button class="main" onclick={remove} disabled={busy}>In den Papierkorb</button>
-          <button onclick={() => (asking = false)} disabled={busy}>Abbrechen</button>
+          <button class="main" onclick={remove} disabled={busy}>{tr('In den Papierkorb', 'Move to trash')}</button>
+          <button onclick={() => (asking = false)} disabled={busy}>{tr('Abbrechen', 'Cancel')}</button>
         </div>
       {:else}
         <div>
-          <a class="button" href="/api/runs/{id}/csv" download>Als CSV exportieren</a>
-          <button onclick={() => (asking = true)}>Lauf löschen</button>
+          <a class="button" href="/api/runs/{id}/csv" download>{tr('Als CSV exportieren', 'Export as CSV')}</a>
+          <button onclick={() => (asking = true)}>{tr('Lauf löschen', 'Delete run')}</button>
         </div>
       {/if}
     </section>
     {:else if run.name.includes(' in ')}
-      <p class="soft">Ortsname: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap-Mitwirkende</a></p>
+      <p class="soft">{tr('Ortsname: ©', 'Place name: ©')} <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">{tr('OpenStreetMap-Mitwirkende', 'OpenStreetMap contributors')}</a></p>
     {/if}
   {/if}
 </main>

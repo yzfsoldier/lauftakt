@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from './lang'
   import { api, message, type User } from './api'
 
   let { onenter }: { onenter: (user: User) => void } = $props()
@@ -24,19 +25,19 @@
 </script>
 
 <form class="panel" onsubmit={submit}>
-  <h1>Server einrichten</h1>
-  <p class="soft">Lege dein Konto an. Es verwaltet später auch die anderen Nutzer.</p>
+  <h1>{tr('Server einrichten', 'Set up the server')}</h1>
+  <p class="soft">{tr('Lege dein Konto an. Es verwaltet später auch die anderen Nutzer.', 'Create your account. It will also manage the other users later.')}</p>
   <label>
-    Einrichtungscode
+    {tr('Einrichtungscode', 'Setup code')}
     <input bind:value={code} name="code" autocomplete="off" autocapitalize="none" spellcheck="false" required />
-    <small>Steht im Log des Servers und gilt bis zum nächsten Start.</small>
+    <small>{tr('Steht im Log des Servers und gilt bis zum nächsten Start.', 'You will find it in the server log. It works until the next start.')}</small>
   </label>
-  <label>Name <input bind:value={name} name="username" autocomplete="username" autocapitalize="none" required minlength="2" maxlength="40" /></label>
+  <label>{tr('Name', 'Name')} <input bind:value={name} name="username" autocomplete="username" autocapitalize="none" required minlength="2" maxlength="40" /></label>
   <label>
-    Passwort
+    {tr('Passwort', 'Password')}
     <input bind:value={password} name="password" type="password" autocomplete="new-password" required minlength="10" maxlength="200" />
-    <small>Mindestens 10 Zeichen.</small>
+    <small>{tr('Mindestens 10 Zeichen.', 'At least 10 characters.')}</small>
   </label>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
-  <button class="main" disabled={busy}>Konto anlegen</button>
+  <button class="main" disabled={busy}>{tr('Konto anlegen', 'Create account')}</button>
 </form>

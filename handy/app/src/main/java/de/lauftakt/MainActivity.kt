@@ -61,14 +61,14 @@ class MainActivity : ComponentActivity(), AppActions {
         val id = exportId
         if (uri != null) changeHistory { recording ->
             runs.export(id, uri, recording)
-            "Lauf exportiert"
+            tr("Lauf exportiert", "Run exported")
         }
     }
     private val zipTarget = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
-        if (uri != null) changeHistory { recording -> "Exportiert: ${count(runs.exportAll(uri, recording))}" }
+        if (uri != null) changeHistory { recording -> tr("Exportiert: ${count(runs.exportAll(uri, recording))}", "Exported: ${count(runs.exportAll(uri, recording))}") }
     }
     private val bluetoothPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) afterPermission() else Toast.makeText(this, "Ohne „Geräte in der Nähe“ kommt die App nicht an die Uhr.", Toast.LENGTH_LONG).show()
+        if (granted) afterPermission() else Toast.makeText(this, tr("Ohne „Geräte in der Nähe“ kommt die App nicht an die Uhr.", "Without “Nearby devices” the app cannot reach the watch."), Toast.LENGTH_LONG).show()
     }
     private var afterPermission = {}
     private var watchingValues = false
@@ -113,7 +113,7 @@ class MainActivity : ComponentActivity(), AppActions {
     private fun finishLogin(intent: Intent) {
         val link = intent.data?.takeIf { it.scheme == "lauftakt" && it.host == "anmeldung" } ?: return
         if (!ServerSync.finishLogin(this, link)) return
-        Toast.makeText(this, "Weiter unter „Einstellungen“ → „Eigener Server“", Toast.LENGTH_LONG).show()
+        Toast.makeText(this, tr("Weiter unter „Einstellungen“ → „Eigener Server“", "Continue under “Settings” → “Your own server”"), Toast.LENGTH_LONG).show()
         if (::reader.isInitialized) refresh()
     }
 
@@ -122,7 +122,7 @@ class MainActivity : ComponentActivity(), AppActions {
             try {
                 startActivity(Intent(Intent.ACTION_VIEW, page))
             } catch (e: ActivityNotFoundException) {
-                Toast.makeText(this, "Auf dem Handy fehlt ein Browser.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, tr("Auf dem Handy fehlt ein Browser.", "There is no browser on this phone."), Toast.LENGTH_LONG).show()
             }
         }
         refresh()
@@ -205,9 +205,9 @@ class MainActivity : ComponentActivity(), AppActions {
 
     override fun installUpdate() {
         when {
-            !updateAllowed() -> Toast.makeText(this, "Gerade läuft noch etwas. Bitte gleich noch einmal versuchen.", Toast.LENGTH_LONG).show()
+            !updateAllowed() -> Toast.makeText(this, tr("Gerade läuft noch etwas. Bitte gleich noch einmal versuchen.", "Something is still running. Please try again in a moment."), Toast.LENGTH_LONG).show()
             !packageManager.canRequestPackageInstalls() -> {
-                Toast.makeText(this, "Bitte Lauftakt erlauben, Apps zu installieren, und danach erneut tippen.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, tr("Bitte Lauftakt erlauben, Apps zu installieren, und danach erneut tippen.", "Please allow Lauftakt to install apps, then tap again."), Toast.LENGTH_LONG).show()
                 startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.fromParts("package", packageName, null)))
             }
             else -> Updater.install(this)
@@ -243,6 +243,14 @@ class MainActivity : ComponentActivity(), AppActions {
         settings.setVolume(value)
         WatchService.applyVolume()
         refresh()
+    }
+
+    override fun setLanguage(code: String) {
+        if (code == settings.language()) return
+        settings.setLanguage(code)
+        WatchService.languageChanged()
+        // Baut alle Bildschirme neu auf, die Einstellungen bleiben dabei offen.
+        recreate()
     }
 
     override fun setSpeech(on: Boolean) {
@@ -285,13 +293,13 @@ class MainActivity : ComponentActivity(), AppActions {
     override suspend fun unshareRun(id: Long) = ServerSync.unshare(this, id)
 
     override fun sendLink(url: String) {
-        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url), "Lauf teilen"))
+        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url), tr("Lauf teilen", "Share run")))
     }
 
     override fun shareLiveProtocol() {
-        val text = LiveLink.protocolText().ifEmpty { "Noch keine direkte Verbindung aufgebaut." }
+        val text = LiveLink.protocolText().ifEmpty { tr("Noch keine direkte Verbindung aufgebaut.", "No direct connection has been made yet.") }
         startActivity(Intent.createChooser(
-            Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Protokoll teilen"))
+            Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), tr("Protokoll teilen", "Share log")))
     }
 
     override fun fetchFromWatch() {
@@ -371,7 +379,7 @@ class MainActivity : ComponentActivity(), AppActions {
     override fun deleteRun(id: Long) = changeHistory(upload = true) { recording ->
         ServerSync.deleting(this, id)
         ServerSync.remove(this, id, recording)
-        "Lauf gelöscht"
+        tr("Lauf gelöscht", "Run deleted")
     }
 
     override fun saveRating(id: Long, rating: RunRating) = changeHistory(upload = true) {
@@ -414,7 +422,7 @@ class MainActivity : ComponentActivity(), AppActions {
                     action(recording)
                 } catch (e: Exception) {
                     Log.e("Lauftakt", "Aktion im Verlauf", e)
-                    "Fehlgeschlagen: ${e.message}"
+                    tr("Fehlgeschlagen: ${e.message}", "Failed: ${e.message}")
                 }
                 val loaded = runs.load(recording)
                 ReportRunner.load(RunRepository.directory(this@MainActivity))
@@ -436,14 +444,14 @@ class MainActivity : ComponentActivity(), AppActions {
     /** Steigt, wenn die Uhr oder der Server den Verlauf geändert hat. */
     private fun changes() = WatchFetcher.changes + ServerSync.changes
 
-    private fun count(runs: Int) = if (runs == 1) "1 Lauf" else "$runs Läufe"
+    private fun count(runs: Int) = if (runs == 1) tr("1 Lauf", "1 run") else tr("$runs Läufe", "$runs runs")
 
     private fun describe(result: RunRepository.ImportResult) = listOfNotNull(
-        "Importiert: ${count(result.added)}",
-        "Ergänzt: ${count(result.completed)}".takeIf { result.completed > 0 },
-        "${result.known} schon vorhanden".takeIf { result.known > 0 },
-        "${result.unreadable} nicht lesbar".takeIf { result.unreadable > 0 },
-        "${result.otherSports} kein Lauf".takeIf { result.otherSports > 0 },
+        tr("Importiert: ${count(result.added)}", "Imported: ${count(result.added)}"),
+        tr("Ergänzt: ${count(result.completed)}", "Completed: ${count(result.completed)}").takeIf { result.completed > 0 },
+        tr("${result.known} schon vorhanden", "${result.known} already there").takeIf { result.known > 0 },
+        tr("${result.unreadable} nicht lesbar", "${result.unreadable} not readable").takeIf { result.unreadable > 0 },
+        tr("${result.otherSports} kein Lauf", "${result.otherSports} not a run").takeIf { result.otherSports > 0 },
     ).joinToString(", ")
 
     private companion object {

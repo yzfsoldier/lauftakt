@@ -1,23 +1,26 @@
 package de.lauftakt.stats
 
+import de.lauftakt.Lang
+import de.lauftakt.tr
 import de.lauftakt.history.RunRecord
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
-import java.util.Locale
 import kotlin.math.roundToInt
 
-enum class Period(val label: String, val previous: String) {
-    WEEK("Woche", "Woche davor"),
-    MONTH("Monat", "Monat davor"),
-    YEAR("Jahr", "Jahr davor"),
-    TOTAL("Gesamt", ""),
+enum class Period(private val de: String, private val en: String, private val previousDe: String, private val previousEn: String) {
+    WEEK("Woche", "Week", "Woche davor", "Week before"),
+    MONTH("Monat", "Month", "Monat davor", "Month before"),
+    YEAR("Jahr", "Year", "Jahr davor", "Year before"),
+    TOTAL("Gesamt", "Total", "", "");
+
+    val label: String get() = tr(de, en)
+    val previous: String get() = tr(previousDe, previousEn)
 }
 
 /** Zeitraum mit Ende ausschließlich. */
@@ -60,10 +63,10 @@ class Statistics(private val zone: ZoneId) {
     }
 
     fun title(period: Period, span: Span): String = when (period) {
-        Period.WEEK -> "${span.start.format(DAY)} – ${span.end.minusDays(1).format(DAY)}"
-        Period.MONTH -> span.start.format(MONTH)
+        Period.WEEK -> tr("${span.start.format(day)} – ${span.end.minusDays(1).format(day)}", "${span.start.format(day)} – ${span.end.minusDays(1).format(day)}")
+        Period.MONTH -> span.start.format(month)
         Period.YEAR -> "${span.start.year}"
-        Period.TOTAL -> "Alle Läufe"
+        Period.TOTAL -> tr("Alle Läufe", "All runs")
     }
 
     fun within(runs: List<RunRecord>, span: Span) = runs.filter { date(it) in span }
@@ -85,17 +88,17 @@ class Statistics(private val zone: ZoneId) {
         val days = generateSequence(span.start) { it.plusDays(1) }.takeWhile { it < span.end }
         return when (period) {
             Period.WEEK -> group(runs, days.toList(), { it }) { day ->
-                day.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.GERMANY).trimEnd('.') to day.format(DAY_NAME)
+                day.dayOfWeek.getDisplayName(TextStyle.SHORT, Lang.current.locale).trimEnd('.') to day.format(dayName)
             }
             Period.MONTH -> group(runs, days.toList(), { it }) { day ->
-                (if (day.dayOfMonth % 7 == 1) "${day.dayOfMonth}" else "") to day.format(DAY_NAME)
+                (if (day.dayOfMonth % 7 == 1) "${day.dayOfMonth}" else "") to day.format(dayName)
             }
-            Period.YEAR -> group(runs, months(span), YearMonth::from) { month ->
-                month.month.getDisplayName(TextStyle.NARROW, Locale.GERMANY) to month.format(MONTH)
+            Period.YEAR -> group(runs, months(span), YearMonth::from) {
+                it.month.getDisplayName(TextStyle.NARROW, Lang.current.locale) to it.format(month)
             }
             Period.TOTAL ->
                 if (months(span).size <= MAX_MONTH_BARS) {
-                    group(runs, months(span), YearMonth::from) { it.format(MONTH_SHORT) to it.format(MONTH) }
+                    group(runs, months(span), YearMonth::from) { it.format(monthShort) to it.format(month) }
                 } else {
                     group(runs, (span.start.year..span.end.minusDays(1).year).toList(), LocalDate::getYear) { "$it" to "$it" }
                 }
@@ -163,9 +166,9 @@ class Statistics(private val zone: ZoneId) {
         /** Kurze Läufe treffen das Zieltempo zu leicht. */
         private const val MIN_ON_TARGET_M = 3000
         private const val MAX_MONTH_BARS = 24L
-        private val DAY = DateTimeFormatter.ofPattern("d. MMM", Locale.GERMANY)
-        private val DAY_NAME = DateTimeFormatter.ofPattern("EE, d. MMM", Locale.GERMANY)
-        private val MONTH = DateTimeFormatter.ofPattern("LLLL yyyy", Locale.GERMANY)
-        private val MONTH_SHORT = DateTimeFormatter.ofPattern("LLL yy", Locale.GERMANY)
+        private val day get() = Lang.date("d. MMM", "d MMM")
+        private val dayName get() = Lang.date("EE, d. MMM", "EE, d MMM")
+        private val month get() = Lang.date("LLLL yyyy", "LLLL yyyy")
+        private val monthShort get() = Lang.date("LLL yy", "LLL yy")
     }
 }

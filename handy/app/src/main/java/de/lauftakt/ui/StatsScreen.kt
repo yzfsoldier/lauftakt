@@ -1,5 +1,7 @@
 package de.lauftakt.ui
 
+import de.lauftakt.Lang
+import de.lauftakt.tr
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -57,17 +59,17 @@ fun StatsScreen(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("Statistik", Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.headlineSmall)
+        Text(tr("Statistik", "Statistics"), Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.headlineSmall)
         PeriodPicker(period) {
             period = it
             offset = 0
         }
         if (runs.isEmpty()) {
             Panel {
-                if (state.history == null) Label("Läufe werden geladen …")
+                if (state.history == null) Label(tr("Läufe werden geladen …", "Loading runs …"))
                 else {
-                    Text("Noch keine Läufe", style = MaterialTheme.typography.titleMedium)
-                    Label("Nach deinem ersten Lauf findest du hier Statistiken und Rekorde.")
+                    Text(tr("Noch keine Läufe", "No runs yet"), style = MaterialTheme.typography.titleMedium)
+                    Label(tr("Nach deinem ersten Lauf findest du hier Statistiken und Rekorde.", "After your first run you will find statistics and records here."))
                 }
             }
             return@Column
@@ -75,7 +77,7 @@ fun StatsScreen(
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (period != Period.TOTAL) {
                 IconButton({ offset-- }, enabled = runs.any { statistics.date(it) < span.start }) {
-                    Icon(painterResource(R.drawable.ic_previous), "Früherer Zeitraum")
+                    Icon(painterResource(R.drawable.ic_previous), tr("Früherer Zeitraum", "Earlier period"))
                 }
             }
             Text(
@@ -84,7 +86,7 @@ fun StatsScreen(
             )
             if (period != Period.TOTAL) {
                 IconButton({ offset++ }, enabled = offset < 0) {
-                    Icon(painterResource(R.drawable.ic_next), "Späterer Zeitraum")
+                    Icon(painterResource(R.drawable.ic_next), tr("Späterer Zeitraum", "Later period"))
                 }
             }
         }
@@ -100,14 +102,14 @@ fun StatsScreen(
                 }
                 Label("${period.previous}: ${formatKm(before)} km")
             }
-            if (selected.isEmpty()) Label("Keine Läufe in diesem Zeitraum")
+            if (selected.isEmpty()) Label(tr("Keine Läufe in diesem Zeitraum", "No runs in this period"))
             else DistanceBars(remember(period, span, selected) { statistics.buckets(period, span, selected) })
         }
         if (selected.isNotEmpty()) Metrics(period, statistics.weeks(span), summary)
         val records = remember(runs) { statistics.records(runs) }
         Panel {
-            Text("Rekorde", style = MaterialTheme.typography.titleMedium)
-            Label("Aus allen Läufen. Bestzeiten zählen auch innerhalb längerer Läufe, Pausen eingerechnet.")
+            Text(tr("Rekorde", "Records"), style = MaterialTheme.typography.titleMedium)
+            Label(tr("Aus allen Läufen. Bestzeiten zählen auch innerhalb längerer Läufe, Pausen eingerechnet.", "From all runs. Best times also count within longer runs, breaks included."))
             records.forEach { RecordRow(it) { id -> actions.openRun(id) } }
         }
     }
@@ -129,14 +131,14 @@ private fun PeriodPicker(selected: Period, onSelect: (Period) -> Unit) {
 @Composable
 private fun Metrics(period: Period, weeks: Int, summary: Summary) {
     val metrics = listOfNotNull(
-        Triple("Läufe", "${summary.runs}", ""),
-        Triple("Laufzeit", formatDuration(summary.durationMs), ""),
-        summary.paceSeconds?.let { Triple("Tempo", formatPace(it), "min/km") },
-        Triple("Pro Lauf", formatKm(summary.distanceM / summary.runs), "km"),
-        if (period == Period.TOTAL) Triple("Pro Woche", formatKm(summary.distanceM / weeks), "km") else null,
-        summary.onTarget?.let { Triple("Tempo passte", "${(it * 100).roundToInt()}", "%") },
-        summary.heartRate?.let { Triple("Puls im Schnitt", "$it", "/min") },
-        summary.ascentM?.let { Triple("Anstieg", "$it", "m") },
+        Triple(tr("Läufe", "Runs"), "${summary.runs}", ""),
+        Triple(tr("Laufzeit", "Time"), formatDuration(summary.durationMs), ""),
+        summary.paceSeconds?.let { Triple(tr("Tempo", "Pace"), formatPace(it), "min/km") },
+        Triple(tr("Pro Lauf", "Per run"), formatKm(summary.distanceM / summary.runs), "km"),
+        if (period == Period.TOTAL) Triple(tr("Pro Woche", "Per week"), formatKm(summary.distanceM / weeks), "km") else null,
+        summary.onTarget?.let { Triple(tr("Tempo passte", "On pace"), "${(it * 100).roundToInt()}", "%") },
+        summary.heartRate?.let { Triple(tr("Puls im Schnitt", "Average heart rate"), "$it", "/min") },
+        summary.ascentM?.let { Triple(tr("Anstieg", "Ascent"), "$it", "m") },
     )
     metrics.chunked(2).forEach { row ->
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -155,26 +157,26 @@ private fun RecordRow(record: Record, onOpen: (Long) -> Unit) {
     ) {
         Column(Modifier.weight(1f)) {
             Text(recordName(record.kind), style = MaterialTheme.typography.bodyLarge)
-            Label((if (id == null) "ab " else "") + record.date.format(recordDate))
+            Label((if (id == null) tr("ab ", "from ") else "") + record.date.format(recordDate))
         }
         Text(recordValue(record), style = numberStyle(20))
     }
 }
 
-private val recordDate = DateTimeFormatter.ofPattern("d. MMM yyyy", Locale.GERMANY)
+private val recordDate get() = Lang.date("d. MMM yyyy", "d MMM yyyy")
 
 private fun recordName(kind: Record.Kind) = when (kind) {
     is Record.BestTime -> when (kind.meters) {
-        21_098 -> "Schnellster Halbmarathon"
-        42_195 -> "Schnellster Marathon"
-        1000 -> "Schnellster Kilometer"
-        else -> "Schnellste ${kind.meters / 1000} km"
+        21_098 -> tr("Schnellster Halbmarathon", "Fastest half marathon")
+        42_195 -> tr("Schnellster Marathon", "Fastest marathon")
+        1000 -> tr("Schnellster Kilometer", "Fastest kilometre")
+        else -> tr("Schnellste ${kind.meters / 1000} km", "Fastest ${kind.meters / 1000} km")
     }
-    Record.Other.LONGEST_RUN -> "Längster Lauf"
-    Record.Other.BEST_WEEK -> "Stärkste Woche"
-    Record.Other.WEEK_STREAK -> "Wochen in Folge gelaufen"
-    Record.Other.MOST_ASCENT -> "Meiste Höhenmeter"
-    Record.Other.BEST_ON_TARGET -> "Beste Tempotreue (ab 3 km)"
+    Record.Other.LONGEST_RUN -> tr("Längster Lauf", "Longest run")
+    Record.Other.BEST_WEEK -> tr("Stärkste Woche", "Best week")
+    Record.Other.WEEK_STREAK -> tr("Wochen in Folge gelaufen", "Weeks in a row with a run")
+    Record.Other.MOST_ASCENT -> tr("Meiste Höhenmeter", "Most ascent")
+    Record.Other.BEST_ON_TARGET -> tr("Beste Tempotreue (ab 3 km)", "Best pace accuracy (from 3 km)")
 }
 
 private fun recordValue(record: Record) = when (record.kind) {

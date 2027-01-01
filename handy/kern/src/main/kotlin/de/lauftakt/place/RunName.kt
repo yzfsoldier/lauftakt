@@ -1,5 +1,6 @@
 package de.lauftakt.place
 
+import de.lauftakt.tr
 import de.lauftakt.history.RunRecord
 import java.time.Instant
 import java.time.ZoneId
@@ -11,13 +12,13 @@ object RunName {
 
     fun of(startedAtMs: Long, place: String?, zone: ZoneId): String {
         val time = when (Instant.ofEpochMilli(startedAtMs).atZone(zone).hour) {
-            in 5..9 -> "Morgenlauf"
-            in 10..11 -> "Vormittagslauf"
-            in 12..13 -> "Mittagslauf"
-            in 14..17 -> "Nachmittagslauf"
-            in 18..21 -> "Abendlauf"
-            else -> "Nachtlauf"
+            in 5..9 -> tr("Morgenlauf", "Morning run")
+            in 10..11 -> tr("Vormittagslauf", "Late morning run")
+            in 12..13 -> tr("Mittagslauf", "Midday run")
+            in 14..17 -> tr("Nachmittagslauf", "Afternoon run")
+            in 18..21 -> tr("Abendlauf", "Evening run")
+            else -> tr("Nachtlauf", "Night run")
         }
-        return if (place.isNullOrEmpty()) time else "$time in $place"
+        return if (place.isNullOrEmpty()) time else tr("$time in $place", "$time in $place")
     }
 }

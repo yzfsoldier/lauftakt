@@ -1,5 +1,6 @@
 package de.lauftakt.server
 
+import de.lauftakt.tr
 import de.lauftakt.shoes.Shoe
 import de.lauftakt.shoes.ShoeBox
 import de.lauftakt.sync.SharedSetting
@@ -37,7 +38,7 @@ class ShoeStore(private val db: Database, private val clock: Clock) {
         db.transaction {
             val old = read(userId)
             val new = change(old, clock.millis())
-            if (new.entries.size > MAX_ENTRIES) throw InvalidInput("Das sind zu viele Schuhe.")
+            if (new.entries.size > MAX_ENTRIES) throw InvalidInput(tr("Das sind zu viele Schuhe.", "These are too many shoes."))
             for ((name, it) in new.entries) if (old.entries[name] != it) update(
                 "INSERT OR REPLACE INTO shoes (user_id, name, value, changed_at) VALUES (?, ?, ?, ?)", userId, name, it.value, it.at,
             )
@@ -54,7 +55,7 @@ class ShoeStore(private val db: Database, private val clock: Clock) {
     }
 }
 
-private fun noShoe(): Nothing = throw ApiError(HttpStatusCode.NotFound, "Diesen Schuh gibt es nicht.")
+private fun noShoe(): Nothing = throw ApiError(HttpStatusCode.NotFound, tr("Diesen Schuh gibt es nicht.", "This pair of shoes does not exist."))
 
 /** Schuhe des angemeldeten Nutzers im Browser. */
 internal fun Route.shoes(store: RunStore) {
@@ -72,7 +73,7 @@ internal fun Route.shoes(store: RunStore) {
         val request = call.receive<ShoeRequest>()
         val shoe = Shoe(request.id ?: UUID.randomUUID().toString(), request.model.trim(), request.size.trim(), request.startM)
         if (shoe.model.isEmpty() || shoe.model.length > Shoe.MAX_MODEL || shoe.size.length > Shoe.MAX_SIZE || shoe.startM !in 0..Shoe.MAX_START_M) {
-            throw InvalidInput("Diese Angaben zum Schuh sind nicht gültig.")
+            throw InvalidInput(tr("Diese Angaben zum Schuh sind nicht gültig.", "These details about the shoes are not valid."))
         }
         withContext(Dispatchers.IO) {
             store.shoes.change(call.session.user.id) { box, now ->

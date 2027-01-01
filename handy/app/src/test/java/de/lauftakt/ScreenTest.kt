@@ -1,5 +1,10 @@
 package de.lauftakt
 
+import org.junit.After
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.semantics.SemanticsProperties
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.activity.ComponentActivity
@@ -81,6 +86,7 @@ class ScreenTest {
         override fun changePace(steps: Int) { calls += "pace $steps" }
         override fun changeCadence(steps: Int) { calls += "cadence $steps" }
         override fun setVolume(value: Int) { calls += "volume" }
+        override fun setLanguage(code: String) { calls += "language $code" }
         override fun setSpeech(on: Boolean) { calls += "speech $on" }
         override fun setAutoStart(on: Boolean) { calls += "autoStart $on" }
         override fun openBatterySettings() { calls += "battery" }
@@ -169,6 +175,36 @@ class ScreenTest {
         compose.onNodeWithContentDescription("Zieltempo verringern").performClick()
         compose.onNodeWithText("Jetzt starten").performClick()
         assertEquals(listOf("pace 1", "pace -1", "startOrStop"), calls)
+    }
+
+    @After fun resetLanguage() { Lang.default = Language.GERMAN }
+
+    @Test @Config(qualifiers = "w360dp-h4200dp-xhdpi") fun everythingIsShownInEnglish() {
+        Lang.default = Language.ENGLISH
+        val run = RunParser.parse(RunSamples.sensorRun().lineSequence())!!
+        show(running.copy(status = "Receiving data", run = running.run!!.copy(lastCue = "On pace."), history = listOf(run), diagnostics = emptyList()), dark = false)
+        compose.onNodeWithText("12 s per km too fast").assertIsDisplayed()
+        compose.onNodeWithText("4.21").assertExists()
+        save("english_run")
+        fun noGerman() {
+            val german = compose.onAllNodes(hasText("", substring = true), useUnmergedTree = true).fetchSemanticsNodes()
+                .flatMap { it.config.getOrElse(SemanticsProperties.Text) { emptyList() } }.map { it.text }
+                .filter { text -> text != "Deutsch" && Regex("[äöüßÄÖÜ„]|\\b(der|die|das|und|nicht|Lauf|Läufe)\\b").containsMatchIn(text) }
+            assertEquals(emptyList<String>(), german)
+        }
+        noGerman()
+        for (page in listOf("History", "Statistics", "Settings")) {
+            compose.onAllNodesWithText(page).onLast().performClick()
+            save("english_${page.lowercase()}")
+            noGerman()
+        }
+        compose.onNodeWithText("Same as the phone").assertIsSelected()
+        compose.onNodeWithText("Deutsch").performClick()
+        assertEquals("language de", calls.last())
+        compose.onAllNodesWithText("History").onLast().performClick()
+        compose.onNodeWithText("Afternoon run").performClick()
+        save("english_run_page")
+        noGerman()
     }
 
     @Test fun runningScreenShowsDeviationAndStops() {

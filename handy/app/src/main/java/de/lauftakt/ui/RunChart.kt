@@ -1,5 +1,7 @@
 package de.lauftakt.ui
 
+import de.lauftakt.Lang
+import de.lauftakt.tr
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -29,7 +31,6 @@ import androidx.compose.ui.unit.dp
 import de.lauftakt.history.RunPoint
 import de.lauftakt.history.RunParser
 import de.lauftakt.history.Slope
-import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -64,49 +65,49 @@ fun PaceChart(points: List<RunPoint>, average: Float?) {
         }
     }
     RunChart(
-        "Tempo", remember(points) { points.map { Sample(it.distanceM, it.pace) } }, zone,
+        tr("Tempo", "Pace"), remember(points) { points.map { Sample(it.distanceM, it.pace) } }, zone,
         steps = listOf(15, 30, 60, 120, 300), lowOnTop = true, unit = "min/km",
-        hint = if (zone.isEmpty()) "min/km" else "min/km, grün: Zielbereich ±3 %", missing = "Stand", format = ::formatPace, average = average, relief = points,
+        hint = if (zone.isEmpty()) "min/km" else tr("min/km, grün: Zielbereich ±3 %", "min/km, green: target range ±3 %"), missing = tr("Stand", "standing"), format = ::formatPace, average = average, relief = points,
     )
 }
 
 @Composable
 fun HeartRateChart(points: List<RunPoint>, average: Float?) = RunChart(
-    "Puls", remember(points) { points.map { Sample(it.distanceM, it.heartRate) } }, emptyList(),
-    steps = listOf(5, 10, 20, 50), lowOnTop = false, unit = "Schläge/min",
-    hint = "Schläge/min", missing = "kein Messwert", format = Int::toString, average = average,
+    tr("Puls", "Heart rate"), remember(points) { points.map { Sample(it.distanceM, it.heartRate) } }, emptyList(),
+    steps = listOf(5, 10, 20, 50), lowOnTop = false, unit = tr("Schläge/min", "bpm"),
+    hint = tr("Schläge/min", "Beats per minute"), missing = tr("kein Messwert", "no reading"), format = Int::toString, average = average,
     relief = points,
 )
 
 @Composable
 fun AltitudeChart(points: List<RunPoint>) = RunChart(
-    "Höhe", remember(points) { points.map { Sample(it.distanceM, it.altitudeM) } }, emptyList(),
+    tr("Höhe", "Elevation"), remember(points) { points.map { Sample(it.distanceM, it.altitudeM) } }, emptyList(),
     steps = ALTITUDE_STEPS, lowOnTop = false, unit = "m",
-    hint = "Meter über dem Meer", missing = "kein Messwert", format = Int::toString,
+    hint = tr("Meter über dem Meer", "Metres above sea level"), missing = tr("kein Messwert", "no reading"), format = Int::toString,
     average = remember(points) { points.mapNotNull { it.altitudeM }.takeIf { it.isNotEmpty() }?.average()?.toFloat() },
 )
 
 @Composable
 fun ContactChart(points: List<RunPoint>, average: Float?) = RunChart(
-    "Bodenkontaktzeit", remember(points) { points.map { Sample(it.distanceM, it.contactMs) } }, emptyList(),
+    tr("Bodenkontaktzeit", "Ground contact time"), remember(points) { points.map { Sample(it.distanceM, it.contactMs) } }, emptyList(),
     steps = listOf(5, 10, 20, 50), lowOnTop = false, unit = "ms",
-    hint = "Millisekunden je Schritt", missing = "kein Messwert", format = Int::toString, average = average, relief = points,
+    hint = tr("Millisekunden je Schritt", "Milliseconds per step"), missing = tr("kein Messwert", "no reading"), format = Int::toString, average = average, relief = points,
 )
 
 /** Das Diagramm rechnet mit ganzen Zahlen, deshalb hier in Millimetern. */
 @Composable
 fun OscillationChart(points: List<RunPoint>, average: Float?) = RunChart(
-    "Vertikale Bewegung", remember(points) { points.map { p -> Sample(p.distanceM, p.oscillationCm?.let { it * 10 }) } }, emptyList(),
+    tr("Vertikale Bewegung", "Vertical oscillation"), remember(points) { points.map { p -> Sample(p.distanceM, p.oscillationCm?.let { it * 10 }) } }, emptyList(),
     steps = listOf(5, 10, 20, 50), lowOnTop = false, unit = "cm",
-    hint = "Auf und Ab in cm", missing = "kein Messwert", format = { String.format(Locale.GERMANY, "%.1f", it / 10.0) },
+    hint = tr("Auf und Ab in cm", "Up and down in cm"), missing = tr("kein Messwert", "no reading"), format = { Lang.number("%.1f", it / 10.0) },
     average = average?.let { it * 10 }, relief = points,
 )
 
 @Composable
 fun StepChart(points: List<RunPoint>, average: Float?) = RunChart(
-    "Schrittlänge", remember(points) { points.map { p -> Sample(p.distanceM, p.stepM?.let { it * 100 }) } }, emptyList(),
+    tr("Schrittlänge", "Stride length"), remember(points) { points.map { p -> Sample(p.distanceM, p.stepM?.let { it * 100 }) } }, emptyList(),
     steps = listOf(5, 10, 20, 50), lowOnTop = false, unit = "m",
-    hint = "Meter je Schritt", missing = "kein Messwert", format = { String.format(Locale.GERMANY, "%.2f", it / 100.0) },
+    hint = tr("Meter je Schritt", "Metres per step"), missing = tr("kein Messwert", "no reading"), format = { Lang.number("%.2f", it / 100.0) },
     average = average?.let { it * 100 }, relief = points,
 )
 
@@ -127,22 +128,22 @@ private fun RunChart(
         if (heights.size > 1) chartAxis(heights.mapNotNull { it.value }, emptyList(), ALTITUDE_STEPS) else null
     }
     if (points.count { it.value != null } < 2) {
-        Label("Zu wenige Messwerte für ein Diagramm")
+        Label(tr("Zu wenige Messwerte für ein Diagramm", "Too few readings for a chart"))
         return
     }
     var picked by remember(points) { mutableStateOf<Sample?>(null) }
     Column {
         Label(
             picked?.let { p ->
-                "Bei ${formatKm(p.distanceM)} km: " + (p.value?.let { "${format(it.roundToInt())} $unit" } ?: missing)
+                tr("Bei ${formatKm(p.distanceM)} km: ", "At ${formatKm(p.distanceM)} km: ") + (p.value?.let { "${format(it.roundToInt())} $unit" } ?: missing)
             } ?: hint,
         )
-        if (average != null) Label("Gestrichelt: Ø ${format(average.roundToInt())} $unit")
+        if (average != null) Label(tr("Gestrichelt: Ø ${format(average.roundToInt())} $unit", "Dashed: Ø ${format(average.roundToInt())} $unit"))
         if (heights.size > 1) {
             // Eine eigene Zeile gleicher Höhe, damit das Diagramm beim Antippen nicht verrutscht.
             Label(
-                "Grau: Höhenprofil, " + (picked?.let { Slope.at(relief, it.distanceM) }?.let { "hier ${formatSlope(it)} Steigung" }
-                    ?: "${heights.minOf { it.value!! }.roundToInt()} bis ${heights.maxOf { it.value!! }.roundToInt()} m"),
+                tr("Grau: Höhenprofil, ", "Grey: elevation, ") + (picked?.let { Slope.at(relief, it.distanceM) }?.let { tr("hier ${formatSlope(it)} Steigung", "gradient here ${formatSlope(it)}") }
+                    ?: tr("${heights.minOf { it.value!! }.roundToInt()} bis ${heights.maxOf { it.value!! }.roundToInt()} m", "${heights.minOf { it.value!! }.roundToInt()} to ${heights.maxOf { it.value!! }.roundToInt()} m")),
             )
         }
     }
@@ -166,7 +167,7 @@ private fun RunChart(
 
     Canvas(
         Modifier.fillMaxWidth().height(220.dp)
-            .semantics { contentDescription = "Diagramm $name über ${formatKm(total)} km" }
+            .semantics { contentDescription = tr("Diagramm $name über ${formatKm(total)} km", "$name chart over ${formatKm(total)} km") }
             .pointerInput(points, left) {
                 val start = left + 8.dp.toPx()
                 fun pick(x: Float) {

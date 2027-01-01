@@ -14,7 +14,6 @@ import de.lauftakt.ui.SettingsState
 import de.lauftakt.ui.UpdateState
 import de.lauftakt.update.Updater
 import de.lauftakt.weather.WeatherStore
-import java.util.Locale
 import kotlin.math.roundToInt
 
 /** Übersetzt den Zustand des Dienstes und die Einstellungen in das, was die Oberfläche anzeigt. */
@@ -31,6 +30,7 @@ internal class StateReader(private val context: Context, private val settings: S
             settings = SettingsState(
                 usualCadence = settings.usualCadence(),
                 volume = settings.volume(),
+                language = settings.language(),
                 speech = settings.speech(),
                 autoStart = settings.autoStart(),
                 batteryRestricted = !context.getSystemService(PowerManager::class.java)
@@ -87,8 +87,8 @@ internal class StateReader(private val context: Context, private val settings: S
             deviation = speed?.let { (it / settings.targetSpeed() - 1).toFloat() },
             beat = controller.beat().roundToInt(),
             beatNote = when {
-                WatchService.muted -> " (stumm)"
-                WatchService.run.paused() || !controller.beatOn() -> " (Pause)"
+                WatchService.muted -> tr(" (stumm)", " (muted)")
+                WatchService.run.paused() || !controller.beatOn() -> tr(" (Pause)", " (break)")
                 else -> ""
             },
             cadence = sample?.cadence()?.takeIf { it >= 0 },
@@ -105,18 +105,18 @@ internal class StateReader(private val context: Context, private val settings: S
         val sample = WatchService.latest ?: return emptyList()
         val stats = WatchService.stats
         return listOf(
-            "Letzte Nachricht vor" to age(now - stats.lastArrivalMs),
-            "Aktuelles Tempo der Uhr" to "${sample.pace()} min/km",
-            "Puls" to (sample.heartRate().takeIf { it > 0 }?.let { "$it/min" } ?: "–"),
-            "Schrittlänge" to (sample.stepLengthM().takeUnless { it.isNaN() }
-                ?.let { String.format(Locale.GERMANY, "%.2f m", it) } ?: "–"),
-            "Empfangen" to "${stats.received}",
-            "Verloren" to "${stats.lost}",
-            "Größte Lücke" to "${stats.maxGapMs} ms",
-            "Zusatzverzögerung" to "${stats.extraDelayMs} ms (max. ${stats.maxExtraDelayMs})",
-            "Bestätigung an Uhr nach" to "${sample.lastAckMs()} ms",
-            "Sendefehler" to "${sample.errors()}",
-            "Übersprungene Sekunden" to "${sample.skipped()}",
+            tr("Letzte Nachricht vor", "Last message") to age(now - stats.lastArrivalMs),
+            tr("Aktuelles Tempo der Uhr", "Current pace from the watch") to "${sample.pace()} min/km",
+            tr("Puls", "Heart rate") to (sample.heartRate().takeIf { it > 0 }?.let { "$it/min" } ?: "–"),
+            tr("Schrittlänge", "Stride length") to (sample.stepLengthM().takeUnless { it.isNaN() }
+                ?.let { Lang.number("%.2f m", it) } ?: "–"),
+            tr("Empfangen", "Received") to "${stats.received}",
+            tr("Verloren", "Lost") to "${stats.lost}",
+            tr("Größte Lücke", "Largest gap") to "${stats.maxGapMs} ms",
+            tr("Zusatzverzögerung", "Extra delay") to "${stats.extraDelayMs} ms (max. ${stats.maxExtraDelayMs})",
+            tr("Bestätigung an Uhr nach", "Reply to watch after") to "${sample.lastAckMs()} ms",
+            tr("Sendefehler", "Send errors") to "${sample.errors()}",
+            tr("Übersprungene Sekunden", "Skipped seconds") to "${sample.skipped()}",
         ) + (sample.extras()?.let(::sensors) ?: emptyList())
     }
 
@@ -125,27 +125,27 @@ internal class StateReader(private val context: Context, private val settings: S
         if (link.valuesAt < 0) return emptyList()
         val v = link.values
         return listOf(
-            "Letzter Wert vor" to age(now - link.valuesAt),
-            "Puls" to (v.heartRate?.let { "$it/min" } ?: "–"),
-            "Ruhepuls" to (v.restingHeartRate?.let { "$it/min" } ?: "–"),
-            "Schritte heute" to (v.steps?.let { steps ->
-                String.format(Locale.GERMANY, "%,d", steps) + (v.stepGoal?.let { String.format(Locale.GERMANY, " von %,d", it) } ?: "")
+            tr("Letzter Wert vor", "Last value") to age(now - link.valuesAt),
+            tr("Puls", "Heart rate") to (v.heartRate?.let { "$it/min" } ?: "–"),
+            tr("Ruhepuls", "Resting heart rate") to (v.restingHeartRate?.let { "$it/min" } ?: "–"),
+            tr("Schritte heute", "Steps today") to (v.steps?.let { steps ->
+                Lang.number("%,d", steps) + (v.stepGoal?.let { Lang.number(tr(" von %,d", " of %,d"), it) } ?: "")
             } ?: "–"),
-            "Atemfrequenz" to (v.breaths?.let { "$it/min" } ?: "–"),
+            tr("Atemfrequenz", "Breathing rate") to (v.breaths?.let { "$it/min" } ?: "–"),
         )
     }
 
-    private fun age(ms: Long) = if (ms < 100_000) String.format(Locale.GERMANY, "%.1f s", ms / 1000.0) else "${ms / 60_000} min"
+    private fun age(ms: Long) = if (ms < 100_000) Lang.number("%.1f s", ms / 1000.0) else "${ms / 60_000} min"
 
     /** Zeigt schon vor dem Lauf, welche Werte die Uhr liefert. */
     private fun sensors(extras: WatchSample.Extras) = listOf(
-        "GPS-Empfang" to (extras.gpsQuality()?.let { "$it von 4" } ?: "–"),
-        "Position" to if (extras.latitude() != null) "vorhanden" else "–",
-        "Höhe" to (extras.altitudeM()?.let { "${it.roundToInt()} m" } ?: "–"),
-        "Anstieg / Abstieg" to "${extras.ascentM() ?: "–"} / ${extras.descentM() ?: "–"} m",
-        "Kalorien" to (extras.calories()?.let { "$it kcal" } ?: "–"),
-        "Leistung" to (extras.powerW()?.let { "$it W" } ?: "–"),
-        "Training Effect" to (extras.trainingEffect()?.let { String.format(Locale.GERMANY, "%.1f", it) } ?: "–"),
+        tr("GPS-Empfang", "GPS reception") to (extras.gpsQuality()?.let { tr("$it von 4", "$it of 4") } ?: "–"),
+        tr("Position", "Position") to if (extras.latitude() != null) tr("vorhanden", "available") else "–",
+        tr("Höhe", "Elevation") to (extras.altitudeM()?.let { "${it.roundToInt()} m" } ?: "–"),
+        tr("Anstieg / Abstieg", "Ascent / descent") to "${extras.ascentM() ?: "–"} / ${extras.descentM() ?: "–"} m",
+        tr("Kalorien", "Calories") to (extras.calories()?.let { "$it kcal" } ?: "–"),
+        tr("Leistung", "Power") to (extras.powerW()?.let { "$it W" } ?: "–"),
+        "Training Effect" to (extras.trainingEffect()?.let { Lang.number("%.1f", it) } ?: "–"),
     )
 
     private companion object {

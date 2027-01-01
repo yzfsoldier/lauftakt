@@ -1,5 +1,6 @@
 package de.lauftakt.ui
 
+import de.lauftakt.tr
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -36,26 +37,26 @@ data class ServerState(
 @Composable
 fun ServerSettings(server: ServerState, actions: AppActions) {
     Panel {
-        Text("Eigener Server", style = MaterialTheme.typography.titleMedium)
+        Text(tr("Eigener Server", "Your own server"), style = MaterialTheme.typography.titleMedium)
         when {
             server.user == null -> Login(server, actions)
             !server.confirmed || server.preview != null -> Preview(server, server.user, actions)
             else -> {
-                Label("Angemeldet als ${server.user} bei ${server.address}")
+                Label(tr("Angemeldet als ${server.user} bei ${server.address}", "Signed in as ${server.user} at ${server.address}"))
                 Label(
-                    if (server.twoWay) "Läufe, Bewertungen, Berichte und Trainingseinstellungen gleichen sich von selbst ab. Gelöschte Läufe liegen 30 Tage im Papierkorb auf dem Server."
-                    else "Bisher lädt die App nur hoch. Neu ist der Abgleich in beide Richtungen: Dann kommen auch Läufe vom Server auf das Handy, und Löschen gilt auf beiden Seiten.",
+                    if (server.twoWay) tr("Läufe, Bewertungen, Berichte und Trainingseinstellungen gleichen sich von selbst ab. Gelöschte Läufe liegen 30 Tage im Papierkorb auf dem Server.", "Runs, ratings, reports and training settings sync by themselves. Deleted runs stay in the trash on the server for 30 days.")
+                    else tr("Bisher lädt die App nur hoch. Neu ist der Abgleich in beide Richtungen: Dann kommen auch Läufe vom Server auf das Handy, und Löschen gilt auf beiden Seiten.", "So far the app only uploads. Syncing in both directions is new: runs then also come from the server to your phone, and deleting applies to both sides."),
                 )
                 if (server.status.isNotEmpty()) Label(server.status)
-                if (!server.twoWay) Button(actions::checkServer, enabled = !server.busy) { Text("Abgleich einrichten") }
+                if (!server.twoWay) Button(actions::checkServer, enabled = !server.busy) { Text(tr("Abgleich einrichten", "Set up syncing")) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(actions::syncRuns, enabled = !server.busy) { Text(if (server.twoWay) "Jetzt abgleichen" else "Jetzt hochladen") }
-                    TextButton(actions::leaveServer, enabled = !server.busy) { Text("Abmelden") }
+                    FilledTonalButton(actions::syncRuns, enabled = !server.busy) { Text(if (server.twoWay) tr("Jetzt abgleichen", "Sync now") else tr("Jetzt hochladen", "Upload now")) }
+                    TextButton(actions::leaveServer, enabled = !server.busy) { Text(tr("Abmelden", "Sign out")) }
                 }
             }
         }
         if (server.backup && server.user != null) {
-            TextButton(actions::restoreBackup, enabled = !server.busy) { Text("Sicherung von der Einrichtung einlesen") }
+            TextButton(actions::restoreBackup, enabled = !server.busy) { Text(tr("Sicherung von der Einrichtung einlesen", "Restore the backup from the setup")) }
         }
     }
 }
@@ -63,41 +64,41 @@ fun ServerSettings(server: ServerState, actions: AppActions) {
 @Composable
 private fun Login(server: ServerState, actions: AppActions) {
     var address by rememberSaveable { mutableStateOf(server.address) }
-    Label("Gleicht deine Läufe samt Strecken und Bewertungen mit deinem Lauftakt-Server ab. Vorher zeigt die App, was sich ändern würde.")
+    Label(tr("Gleicht deine Läufe samt Strecken und Bewertungen mit deinem Lauftakt-Server ab. Vorher zeigt die App, was sich ändern würde.", "Syncs your runs, including routes and ratings, with your Lauftakt server. The app first shows you what would change."))
     OutlinedTextField(
-        address, { address = it }, Modifier.fillMaxWidth(), label = { Text("Adresse des Servers") }, singleLine = true,
+        address, { address = it }, Modifier.fillMaxWidth(), label = { Text(tr("Adresse des Servers", "Address of the server")) }, singleLine = true,
         placeholder = { Text("lauf.example.de") },
         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri),
     )
     if (server.status.isNotEmpty()) Label(server.status)
-    Button({ actions.loginToServer(address) }, enabled = address.isNotBlank() && !server.busy) { Text("Im Browser anmelden") }
+    Button({ actions.loginToServer(address) }, enabled = address.isNotBlank() && !server.busy) { Text(tr("Im Browser anmelden", "Sign in in the browser")) }
 }
 
 @Composable
 private fun Preview(server: ServerState, user: String, actions: AppActions) {
-    Label("Angemeldet als $user bei ${server.address}. Der Abgleich hat noch nicht begonnen.")
+    Label(tr("Angemeldet als $user bei ${server.address}. Der Abgleich hat noch nicht begonnen.", "Signed in as $user at ${server.address}. Syncing has not started yet."))
     val preview = server.preview
     if (preview != null) {
         val changes = listOfNotNull(
-            "${runs(preview.upload)} auf den Server".takeIf { preview.upload > 0 },
-            "${runs(preview.download)} vom Server auf das Handy".takeIf { preview.download > 0 },
-            "${runs(preview.different)} mit Abweichungen, es gilt die vollständigere Fassung und die spätere Bewertung".takeIf { preview.different > 0 },
-            "${runs(preview.deleteThere)} auf dem Server in den Papierkorb".takeIf { preview.deleteThere > 0 },
+            tr("${runs(preview.upload)} auf den Server", "${runs(preview.upload)} to the server").takeIf { preview.upload > 0 },
+            tr("${runs(preview.download)} vom Server auf das Handy", "${runs(preview.download)} from the server to your phone").takeIf { preview.download > 0 },
+            tr("${runs(preview.different)} mit Abweichungen, es gilt die vollständigere Fassung und die spätere Bewertung", "${runs(preview.different)} with differences, the more complete version and the later rating count").takeIf { preview.different > 0 },
+            tr("${runs(preview.deleteThere)} auf dem Server in den Papierkorb", "${runs(preview.deleteThere)} on the server to the trash").takeIf { preview.deleteThere > 0 },
         )
-        if (changes.isEmpty() && preview.deleteHere == 0) Text("Handy und Server haben schon denselben Stand.")
+        if (changes.isEmpty() && preview.deleteHere == 0) Text(tr("Handy und Server haben schon denselben Stand.", "Phone and server are already up to date."))
         changes.forEach { Text("• $it") }
-        if (preview.deleteHere > 0) Text("• ${runs(preview.deleteHere)} auf dem Handy löschen, weil auf dem Server gelöscht", color = MaterialTheme.colorScheme.error)
-        Label("Auf dem Server liegen bisher ${runs(preview.onServer)}. Eine Sicherung deiner Läufe ist in der App angelegt.")
+        if (preview.deleteHere > 0) Text(tr("• ${runs(preview.deleteHere)} auf dem Handy löschen, weil auf dem Server gelöscht", "• Delete ${runs(preview.deleteHere)} on your phone, because deleted on the server"), color = MaterialTheme.colorScheme.error)
+        Label(tr("Auf dem Server liegen bisher ${runs(preview.onServer)}. Eine Sicherung deiner Läufe ist in der App angelegt.", "The server has ${runs(preview.onServer)} so far. A backup of your runs has been made in the app."))
         preview.otherAccount?.let {
-            Text("Achtung: Bisher war das Handy mit $it verbunden. Jetzt kämen alle Läufe auch in dieses Konto.", color = MaterialTheme.colorScheme.error)
+            Text(tr("Achtung: Bisher war das Handy mit $it verbunden. Jetzt kämen alle Läufe auch in dieses Konto.", "Careful: so far this phone was connected with $it. All runs would now also go into this account."), color = MaterialTheme.colorScheme.error)
         }
     }
     if (server.status.isNotEmpty()) Label(server.status)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (preview != null) Button(actions::confirmSync, enabled = !server.busy) { Text("Abgleich starten") }
-        else FilledTonalButton(actions::checkServer, enabled = !server.busy) { Text("Erneut vergleichen") }
-        TextButton(actions::leaveServer, enabled = !server.busy) { Text("Abmelden") }
+        if (preview != null) Button(actions::confirmSync, enabled = !server.busy) { Text(tr("Abgleich starten", "Start syncing")) }
+        else FilledTonalButton(actions::checkServer, enabled = !server.busy) { Text(tr("Erneut vergleichen", "Compare again")) }
+        TextButton(actions::leaveServer, enabled = !server.busy) { Text(tr("Abmelden", "Sign out")) }
     }
 }
 
-private fun runs(count: Int) = if (count == 1) "1 Lauf" else "$count Läufe"
+private fun runs(count: Int) = if (count == 1) tr("1 Lauf", "1 run") else tr("$count Läufe", "$count runs")

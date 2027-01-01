@@ -1,5 +1,6 @@
 package de.lauftakt.sync
 
+import de.lauftakt.tr
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
@@ -54,7 +55,7 @@ class SyncMemory(val file: File) {
         })
         val temp = File(file.path + ".tmp")
         temp.writeText(json.toString())
-        if (!temp.renameTo(file)) throw IOException("${file.name} nicht gespeichert")
+        if (!temp.renameTo(file)) throw IOException(tr("${file.name} nicht gespeichert", "${file.name} not saved"))
     }
 
     private companion object {

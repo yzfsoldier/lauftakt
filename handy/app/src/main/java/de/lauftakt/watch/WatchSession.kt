@@ -1,5 +1,6 @@
 package de.lauftakt.watch
 
+import de.lauftakt.tr
 import java.io.ByteArrayOutputStream
 import java.util.zip.Inflater
 
@@ -108,7 +109,7 @@ class WatchSession(
     /** Anmeldungen sind ungesichert, gehen also gelegentlich verloren. Doppelte sind für die Uhr harmlos. */
     private fun register(service: Int, attempt: Int = 1) {
         waitFor(3000) {
-            if (attempt < 4) register(service, attempt + 1) else fail("Die Uhr antwortet nicht auf die Anmeldung.")
+            if (attempt < 4) register(service, attempt + 1) else fail(tr("Die Uhr antwortet nicht auf die Anmeldung.", "The watch does not respond to the sign-on."))
         }
         link.send(Writer().u8(0).u8(REGISTER).u64(CLIENT).u16(service).u8(RELIABLE).bytes())
     }
@@ -199,7 +200,7 @@ class WatchSession(
                 open.remove(key)?.reliable?.close()
                 listener.log("Uhr schließt Kanal %02x (Dienst %04x)".format(handle, service))
                 if (RealtimeService.of(service) != null) return
-                if (service == GFDI) fail("Die Uhr hat die Verbindung zur App beendet.") else streamDone()
+                if (service == GFDI) fail(tr("Die Uhr hat die Verbindung zur App beendet.", "The watch ended the connection to the app.")) else streamDone()
             }
             else -> listener.log("Verwaltung, Typ $type")
         }
@@ -212,14 +213,14 @@ class WatchSession(
             switches++
             listener.log("Kanal belegt, die Uhr nennt %04x als frei".format(free))
             timer?.cancel()
-            link.switchTo(free) { ok -> if (ok) register(service) else fail("Der freie Kanal %04x fehlt auf der Uhr.".format(free)) }
+            link.switchTo(free) { ok -> if (ok) register(service) else fail(tr("Der freie Kanal %04x fehlt auf der Uhr.", "The free channel %04x is missing on the watch.").format(free)) }
             return
         }
         if (status != 0) return fail(when (status) {
-            1 -> "Die Uhr kennt den Dienst %04x nicht.".format(service)
-            2 -> "Die Uhr verlangt erst eine Freigabe."
-            IN_USE -> "Der Kanal ist durch eine andere App belegt, vermutlich Garmin Connect."
-            else -> "Die Uhr lehnt die Anmeldung ab (Status $status)."
+            1 -> tr("Die Uhr kennt den Dienst %04x nicht.", "The watch does not know service %04x.").format(service)
+            2 -> tr("Die Uhr verlangt erst eine Freigabe.", "The watch asks for permission first.")
+            IN_USE -> tr("Der Kanal ist durch eine andere App belegt, vermutlich Garmin Connect.", "The channel is taken by another app, probably Garmin Connect.")
+            else -> tr("Die Uhr lehnt die Anmeldung ab (Status $status).", "The watch rejects the sign-on (status $status).")
         })
         if (open.values.any { it.service == service }) return // Antwort auf eine wiederholte Anmeldung
         val handle = r.u8()
@@ -236,7 +237,7 @@ class WatchSession(
             waitFor(10_000) { listener.log("Keine Begrüßung, frage trotzdem nach Dateien"); requestList() }
         } else {
             write(key, Writer().u8(0).u8(0).u16(streamHandle).u16(0).bytes())
-            waitFor(20_000) { fail("Die Uhr beginnt die Übertragung nicht.") }
+            waitFor(20_000) { fail(tr("Die Uhr beginnt die Übertragung nicht.", "The watch does not start the transfer.")) }
         }
     }
 
@@ -403,7 +404,7 @@ class WatchSession(
     private fun listed(note: String) {
         listener.log("$note. ${found.size} Aktivitäten")
         stage = Stage.LOAD
-        waitFor(60_000) { fail("Die Auswahl der Läufe dauert zu lange.") }
+        waitFor(60_000) { fail(tr("Die Auswahl der Läufe dauert zu lange.", "Selecting the runs takes too long.")) }
         listener.listed(found.toList()) { files ->
             if (over || queue.isNotEmpty() || current != null) return@listed
             queue += files
@@ -449,7 +450,7 @@ class WatchSession(
     private fun requestItem(file: WatchFile) {
         val item = file.item!!
         val uid = item.message(1)!!
-        waitFor(20_000) { fail("Die Uhr antwortet nicht auf die Dateianfrage.") }
+        waitFor(20_000) { fail(tr("Die Uhr antwortet nicht auf die Dateianfrage.", "The watch does not respond to the file request.")) }
         sendFileService(ProtoWriter().message(PULL_REQUEST) {
             message(1) {
                 message(1) { fixed64(1, uid.long(1) ?: 0); fixed64(2, uid.long(2) ?: 0) }
@@ -499,7 +500,7 @@ class WatchSession(
     private fun pullAnswer(answer: ProtoMessage) {
         val result = answer.long(1) ?: 0
         if (current == null) return
-        if (result != 0L) return skip("Die Uhr gibt die Datei nicht frei (Ergebnis $result).")
+        if (result != 0L) return skip(tr("Die Uhr gibt die Datei nicht frei (Ergebnis $result).", "The watch does not release the file (result $result)."))
         streamHandle = (answer.long(3) ?: 0).toInt()
         stream.reset()
         streamStarted = false
@@ -509,7 +510,7 @@ class WatchSession(
     private fun streamData(data: ByteArray) {
         waitFor(15_000) { streamDone() }
         if (!streamStarted) {
-            if (data.size < 3 || data.take(3).any { it.toInt() != 0 }) return fail("Unerwarteter Beginn der Übertragung: ${data.hex()}")
+            if (data.size < 3 || data.take(3).any { it.toInt() != 0 }) return fail(tr("Unerwarteter Beginn der Übertragung: ${data.hex()}", "Unexpected start of the transfer: ${data.hex()}"))
             streamStarted = true
             stream.write(data, 3, data.size - 3)
         } else stream.write(data, 0, data.size)
@@ -523,7 +524,7 @@ class WatchSession(
             link.send(Writer().u8(0).u8(CLOSE).u64(CLIENT).u16(FILE_TRANSFER).u8(channel.handle).bytes())
         }
         val packed = stream.toByteArray()
-        loaded(inflate(packed) ?: return skip("Die Datei kam unvollständig an (${packed.size} Byte)."))
+        loaded(inflate(packed) ?: return skip(tr("Die Datei kam unvollständig an (${packed.size} Byte).", "The file arrived incomplete (${packed.size} bytes).")))
     }
 
     private fun inflate(packed: ByteArray): ByteArray? {
@@ -551,16 +552,16 @@ class WatchSession(
 
     private fun startOld(index: Int, done: (ByteArray) -> Unit) {
         oldDownload = OldDownload(index, done)
-        waitFor(20_000) { fail("Die Uhr antwortet nicht auf die Anfrage nach Datei $index.") }
+        waitFor(20_000) { fail(tr("Die Uhr antwortet nicht auf die Anfrage nach Datei $index.", "The watch does not respond to the request for file $index.")) }
         sendMessage(DOWNLOAD_REQUEST, Writer().u16(index).u32(0).u8(1).u16(0).u32(0).u8(0).bytes())
     }
 
     private fun oldStarted(status: Int, r: Reader) {
         val download = oldDownload ?: return
         val result = if (status == ACK) r.u8() else -1
-        if (result != 0) return skip("Die Uhr gibt Datei ${download.index} nicht frei (Status $status, Ergebnis $result).")
+        if (result != 0) return skip(tr("Die Uhr gibt Datei ${download.index} nicht frei (Status $status, Ergebnis $result).", "The watch does not release file ${download.index} (status $status, result $result)."))
         download.size = r.u32()
-        if (download.size > MAX_FILE) return skip("Datei ${download.index} ist unerwartet groß.")
+        if (download.size > MAX_FILE) return skip(tr("Datei ${download.index} ist unerwartet groß.", "File ${download.index} is unexpectedly large."))
         listener.log("Datei ${download.index}: ${download.size} Byte")
         if (download.size == 0L) oldFinished(download)
     }
@@ -578,7 +579,7 @@ class WatchSession(
         download.crc = sum
         download.data.write(data, 0, data.size)
         answer(0)
-        waitFor(15_000) { fail("Die Übertragung ist stehen geblieben.") }
+        waitFor(15_000) { fail(tr("Die Übertragung ist stehen geblieben.", "The transfer has stalled.")) }
         if (download.size >= 0 && download.data.size() >= download.size) oldFinished(download)
     }
 

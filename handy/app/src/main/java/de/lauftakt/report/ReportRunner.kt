@@ -1,5 +1,6 @@
 package de.lauftakt.report
 
+import de.lauftakt.tr
 import android.content.Context
 import android.os.PowerManager
 import android.util.Log
@@ -43,7 +44,7 @@ object ReportRunner {
         val marker = marker(directory)
         if (!busy && marker.exists()) {
             marker.readText().toLongOrNull()?.let {
-                job = Job(it, "Die App wurde beendet, bevor der Bericht fertig war. Versuche es noch einmal.")
+                job = Job(it, tr("Die App wurde beendet, bevor der Bericht fertig war. Versuche es noch einmal.", "The app was closed before the report was finished. Please try again."))
             }
             marker.delete()
         }
@@ -72,7 +73,7 @@ object ReportRunner {
                     e.message
                 } catch (e: Exception) {
                     Log.e(TAG, "Bericht", e)
-                    "Der Bericht konnte nicht erstellt werden."
+                    tr("Der Bericht konnte nicht erstellt werden.", "The report could not be created.")
                 }
                 if (finish(directory, started, error)) {
                     ReportService.notifyResult(context, runId, error)
@@ -128,7 +129,7 @@ object ReportRunner {
     private fun write(directory: File, runId: Long, report: RunReport, at: Long) {
         val temp = File(directory, "bericht.tmp")
         temp.writeText(report.toJson())
-        if (!temp.renameTo(file(directory, runId))) throw IOException("Bericht nicht gespeichert")
+        if (!temp.renameTo(file(directory, runId))) throw IOException(tr("Bericht nicht gespeichert", "Report not saved"))
         file(directory, runId).setLastModified(at)
         reports = reports + (runId to report)
     }

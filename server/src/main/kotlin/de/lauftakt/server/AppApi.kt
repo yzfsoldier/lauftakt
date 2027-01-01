@@ -1,5 +1,6 @@
 package de.lauftakt.server
 
+import de.lauftakt.tr
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.request.receive
@@ -52,7 +53,7 @@ class AppCodes(private val clock: Clock) {
 
     @Synchronized
     fun create(session: Session, challenge: String, device: String): String {
-        if (!CHALLENGE.matches(challenge)) throw InvalidInput("Der Link aus der App ist unvollständig. Bitte beginne dort noch einmal.")
+        if (!CHALLENGE.matches(challenge)) throw InvalidInput(tr("Der Link aus der App ist unvollständig. Bitte beginne dort noch einmal.", "The link from the app is incomplete. Please start again in the app."))
         val now = clock.millis()
         // Je Sitzung nur einer, sonst könnte sich der Speicher füllen.
         waiting.values.removeIf { it.expires <= now || it.session == session.id }
@@ -70,7 +71,7 @@ class AppCodes(private val clock: Clock) {
     }
 
     private fun deviceLabel(device: String) =
-        "Lauftakt-App auf ${device.filter { it.isLetterOrDigit() || it in " .-_()+" }.trim().take(40).ifEmpty { "Android" }}"
+        tr("Lauftakt-App auf ${device.filter { it.isLetterOrDigit() || it in " .-_()+" }.trim().take(40).ifEmpty { "Android" }}", "Lauftakt app on ${device.filter { it.isLetterOrDigit() || it in " .-_()+" }.trim().take(40).ifEmpty { "Android" }}")
 
     private companion object {
         const val LIFETIME_MS = 5 * 60_000L
@@ -94,7 +95,7 @@ internal fun Route.appToken(codes: AppCodes, accounts: Accounts, clock: Clock) {
         if (!attempts.allow(call.address())) tooMany()
         val (token, user) = withContext(Dispatchers.IO) {
             codes.take(request.code, request.verifier)?.let { (session, device) -> accounts.startAppSession(session, device) }
-        } ?: throw ApiError(HttpStatusCode.Forbidden, "Die Anmeldung ist abgelaufen. Bitte beginne in der App noch einmal.")
+        } ?: throw ApiError(HttpStatusCode.Forbidden, tr("Die Anmeldung ist abgelaufen. Bitte beginne in der App noch einmal.", "The sign-in has expired. Please start again in the app."))
         call.respond(AppTokenAnswer(token, user.name))
     }
 }
@@ -123,7 +124,7 @@ internal fun Route.sync(config: Config, accounts: Accounts, store: RunStore, sur
             result.completed > 0 -> call.respond(UploadAnswer("completed"))
             result.known > 0 -> call.respond(UploadAnswer("known"))
             result.trashed > 0 -> call.respond(UploadAnswer("deleted"))
-            else -> throw ApiError(HttpStatusCode.UnprocessableEntity, "Diese Aufzeichnung ist nicht lesbar.")
+            else -> throw ApiError(HttpStatusCode.UnprocessableEntity, tr("Diese Aufzeichnung ist nicht lesbar.", "This recording cannot be read."))
         }
     }
     get("/sync/runs/{id}") {
@@ -138,7 +139,7 @@ internal fun Route.sync(config: Config, accounts: Accounts, store: RunStore, sur
         val request = call.receive<RatingRequest>()
         val id = call.parameters["id"]?.toLongOrNull()
         if (id == null || !withContext(Dispatchers.IO) { store.rate(call.session.user.id, id, request.rating, request.changedAt) }) {
-            throw ApiError(HttpStatusCode.NotFound, "Diesen Lauf gibt es nicht.")
+            throw ApiError(HttpStatusCode.NotFound, tr("Diesen Lauf gibt es nicht.", "This run does not exist."))
         }
         call.respond(HttpStatusCode.NoContent)
     }

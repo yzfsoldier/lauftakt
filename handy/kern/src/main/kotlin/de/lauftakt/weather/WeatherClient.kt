@@ -1,5 +1,6 @@
 package de.lauftakt.weather
 
+import de.lauftakt.tr
 import de.lauftakt.history.RunRecord
 import org.json.JSONException
 import org.json.JSONObject
@@ -73,7 +74,7 @@ class WeatherClient(private val load: (String) -> String) {
             connection.useCaches = false
                 connection.readTimeout = 20_000
                 connection.setRequestProperty("User-Agent", agent)
-                if (connection.responseCode != 200) throw IOException("Wetterdienst meldet ${connection.responseCode}")
+                if (connection.responseCode != 200) throw IOException(tr("Wetterdienst meldet ${connection.responseCode}", "Weather service reports ${connection.responseCode}"))
                 return connection.inputStream.bufferedReader().use { it.readText() }
             } finally {
                 connection.disconnect()

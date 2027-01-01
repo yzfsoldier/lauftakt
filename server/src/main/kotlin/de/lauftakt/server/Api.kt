@@ -1,5 +1,6 @@
 package de.lauftakt.server
 
+import de.lauftakt.tr
 import io.ktor.http.CacheControl
 import io.ktor.http.ContentType
 import io.ktor.http.Cookie
@@ -90,6 +91,7 @@ fun Application.lauftakt(
         surroundings.close()
         reports.close()
     }
+    languages()
     install(ContentNegotiation) { json() }
     install(AutoHeadResponse)
     install(RequestBodyLimit) {
@@ -104,11 +106,11 @@ fun Application.lauftakt(
     install(StatusPages) {
         exception<ApiError> { call, e -> call.respond(e.status, ErrorAnswer(e.message!!)) }
         exception<InvalidInput> { call, e -> call.respond(HttpStatusCode.UnprocessableEntity, ErrorAnswer(e.message!!)) }
-        exception<BadRequestException> { call, _ -> call.respond(HttpStatusCode.BadRequest, ErrorAnswer("Die Anfrage ist unvollständig oder fehlerhaft.")) }
-        exception<PayloadTooLargeException> { call, _ -> call.respond(HttpStatusCode.PayloadTooLarge, ErrorAnswer("Die Anfrage ist zu groß.")) }
+        exception<BadRequestException> { call, _ -> call.respond(HttpStatusCode.BadRequest, ErrorAnswer(tr("Die Anfrage ist unvollständig oder fehlerhaft.", "The request is incomplete or faulty."))) }
+        exception<PayloadTooLargeException> { call, _ -> call.respond(HttpStatusCode.PayloadTooLarge, ErrorAnswer(tr("Die Anfrage ist zu groß.", "The request is too large."))) }
         exception<Throwable> { call, e ->
             log.error("Fehler bei {} {}", call.request.httpMethod.value, call.request.path(), e)
-            call.respond(HttpStatusCode.InternalServerError, ErrorAnswer("Auf dem Server ist ein Fehler aufgetreten."))
+            call.respond(HttpStatusCode.InternalServerError, ErrorAnswer(tr("Auf dem Server ist ein Fehler aufgetreten.", "An error occurred on the server.")))
         }
     }
     install(SafeHeaders) { mapHosts = listOfNotNull(config.map?.host, config.sharedMap?.host).distinct() }
@@ -149,9 +151,9 @@ fun Application.lauftakt(
                 shareRun("/runs/{id}", config, shares)
                 ownShares(config, shares, runs)
                 // null heißt: Karte ausgeschaltet
-                get("/map") { call.respond(MapAnswer(config.map)) }
+                get("/map") { call.respond(MapAnswer(config.map?.translated())) }
             }
-            route("{...}") { handle { throw ApiError(HttpStatusCode.NotFound, "Das gibt es hier nicht.") } }
+            route("{...}") { handle { throw ApiError(HttpStatusCode.NotFound, tr("Das gibt es hier nicht.", "There is nothing here.")) } }
         }
         config.web?.let { directory ->
             // Diese Dateinamen enthalten eine Prüfsumme ihres Inhalts. Fehlt eine, darf keine Startseite an ihre Stelle treten.
@@ -194,13 +196,13 @@ private fun Route.open(config: Config, accounts: Accounts, administration: Admin
     post("/setup") {
         val request = call.receive<SetupRequest>()
         withContext(Dispatchers.IO) {
-            if (accounts.hasUsers()) throw ApiError(HttpStatusCode.Conflict, "Der Server ist schon eingerichtet.")
+            if (accounts.hasUsers()) throw ApiError(HttpStatusCode.Conflict, tr("Der Server ist schon eingerichtet.", "The server has already been set up."))
             if (!setupAttempts.allow(call.address())) tooMany()
             if (!MessageDigest.isEqual(request.code.trim().lowercase().toByteArray(), setupCode.toByteArray())) {
-                throw ApiError(HttpStatusCode.Forbidden, "Der Einrichtungscode stimmt nicht. Er steht im Log des Servers.")
+                throw ApiError(HttpStatusCode.Forbidden, tr("Der Einrichtungscode stimmt nicht. Er steht im Log des Servers.", "The setup code is wrong. You will find it in the server log."))
             }
             val user = accounts.createFirstAdmin(request.name, request.password, request.timezone)
-                ?: throw ApiError(HttpStatusCode.Conflict, "Der Server ist schon eingerichtet.")
+                ?: throw ApiError(HttpStatusCode.Conflict, tr("Der Server ist schon eingerichtet.", "The server has already been set up."))
             cookies.set(call, accounts.startSession(user, call.device()))
             call.respond(user.answer())
         }
@@ -214,7 +216,7 @@ private fun Route.open(config: Config, accounts: Accounts, administration: Admin
         withContext(Dispatchers.IO) {
             administration.requirePasswords(config)
             val user = accounts.login(name, request.password)
-                ?: throw ApiError(HttpStatusCode.Unauthorized, "Name oder Passwort stimmt nicht.")
+                ?: throw ApiError(HttpStatusCode.Unauthorized, tr("Name oder Passwort stimmt nicht.", "The name or password is wrong."))
             loginsByBoth.reset("$address $name")
             loginsByName.reset(name)
             cookies.set(call, accounts.startSession(user, call.device()))
@@ -242,7 +244,7 @@ private fun Route.account(accounts: Accounts, administration: Administration, ru
         val key = "${call.session.user.id}"
         if (!passwordAttempts.allow(key)) tooMany()
         val changed = withContext(Dispatchers.IO) { accounts.changePassword(call.session, request.current, request.new) }
-        if (!changed) throw ApiError(HttpStatusCode.UnprocessableEntity, "Das bisherige Passwort stimmt nicht.")
+        if (!changed) throw ApiError(HttpStatusCode.UnprocessableEntity, tr("Das bisherige Passwort stimmt nicht.", "The current password is wrong."))
         passwordAttempts.reset(key)
         call.respond(HttpStatusCode.NoContent)
     }
@@ -258,8 +260,8 @@ private fun Route.account(accounts: Accounts, administration: Administration, ru
         if (!passwordAttempts.allow("${user.id}")) tooMany()
         withContext(Dispatchers.IO) {
             if (accounts.hasPassword(user)) {
-                if (!accounts.knowsPassword(user, request.confirmation)) throw InvalidInput("Das Passwort stimmt nicht.")
-            } else if (Accounts.normalize(request.confirmation) != user.name) throw InvalidInput("Der eingegebene Name stimmt nicht.")
+                if (!accounts.knowsPassword(user, request.confirmation)) throw InvalidInput(tr("Das Passwort stimmt nicht.", "The password is wrong."))
+            } else if (Accounts.normalize(request.confirmation) != user.name) throw InvalidInput(tr("Der eingegebene Name stimmt nicht.", "The name you entered is wrong."))
             runs.remove(user.id) { administration.leave(user) }
         }
         cookies.clear(call)
@@ -272,7 +274,7 @@ private fun Route.account(accounts: Accounts, administration: Administration, ru
     delete("/me/devices/{id}") {
         val id = call.parameters["id"]?.toLongOrNull()
         if (id == null || !withContext(Dispatchers.IO) { accounts.endSession(call.session.user, id) }) {
-            throw ApiError(HttpStatusCode.NotFound, "Dieses Gerät ist nicht mehr angemeldet.")
+            throw ApiError(HttpStatusCode.NotFound, tr("Dieses Gerät ist nicht mehr angemeldet.", "This device is no longer signed in."))
         }
         if (id == call.session.id) cookies.clear(call)
         call.respond(HttpStatusCode.NoContent)
@@ -282,7 +284,7 @@ private fun Route.account(accounts: Accounts, administration: Administration, ru
 internal fun User.answer() = UserAnswer(name, role == Role.ADMIN, timezone)
 
 internal fun tooMany(): Nothing =
-    throw ApiError(HttpStatusCode.TooManyRequests, "Zu viele Versuche. Bitte warte 15 Minuten.")
+    throw ApiError(HttpStatusCode.TooManyRequests, tr("Zu viele Versuche. Bitte warte 15 Minuten.", "Too many attempts. Please wait 15 minutes."))
 
 /** Den letzten Eintrag setzt der eigene Reverse Proxy, die davor kann der Absender erfinden. */
 internal fun ApplicationCall.address(): String =
@@ -295,7 +297,7 @@ internal fun deviceName(agent: String): String {
     fun find(vararg names: Pair<String, String>) = names.firstOrNull { it.first in agent }?.second
     val browser = find("Edg/" to "Edge", "OPR/" to "Opera", "Firefox/" to "Firefox", "SamsungBrowser/" to "Samsung Internet", "Chrome/" to "Chrome", "Safari/" to "Safari")
     val system = find("Android" to "Android", "iPhone" to "iPhone", "iPad" to "iPad", "Windows" to "Windows", "Mac OS X" to "Mac", "Linux" to "Linux")
-    return listOfNotNull(browser ?: "Unbekannter Browser", system).joinToString(" auf ")
+    return listOfNotNull(browser ?: tr("Unbekannter Browser", "Unknown browser"), system).joinToString(tr(" auf ", " on "))
 }
 
 /** Für Skripte unlesbar und nur an diesen Server geschickt. */
@@ -327,7 +329,7 @@ private val LoginRequired = createRouteScopedPlugin("LoginRequired", ::LoginConf
         val token = if (cookies != null) cookies.get(call)
         else call.request.header(HttpHeaders.Authorization)?.takeIf { it.startsWith("Bearer ") }?.removePrefix("Bearer ")
         val session = token?.let { withContext(Dispatchers.IO) { accounts.session(it, app = cookies == null) } }
-            ?: throw ApiError(HttpStatusCode.Unauthorized, "Bitte melde dich an.")
+            ?: throw ApiError(HttpStatusCode.Unauthorized, tr("Bitte melde dich an.", "Please sign in."))
         if (session.renewed) cookies?.set(call, token)
         call.attributes.put(SessionKey, session)
     }
@@ -345,7 +347,7 @@ private val SameOrigin = createApplicationPlugin("SameOrigin", ::OriginConfig) {
         // Diese Adressen beachten kein Cookie, eine fremde Seite könnte dort also nichts im Namen des Nutzers tun.
         val forApp = call.request.path().let { it == APP_TOKEN_PATH || it.startsWith("$SYNC_PATH/") }
         if (!reading && !forApp && call.request.header(HttpHeaders.Origin) != origin) {
-            throw ApiError(HttpStatusCode.Forbidden, "Die Anfrage kommt nicht von $origin. Stimmt LAUFTAKT_URL mit der Adresse im Browser überein?")
+            throw ApiError(HttpStatusCode.Forbidden, tr("Die Anfrage kommt nicht von $origin. Stimmt LAUFTAKT_URL mit der Adresse im Browser überein?", "The request does not come from $origin. Does LAUFTAKT_URL match the address in the browser?"))
         }
     }
 }

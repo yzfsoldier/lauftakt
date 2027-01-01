@@ -1,5 +1,6 @@
 package de.lauftakt.server
 
+import de.lauftakt.tr
 import org.slf4j.LoggerFactory
 import org.sqlite.SQLiteConfig
 import java.io.Closeable
@@ -25,10 +26,10 @@ class Database(directory: Path) : Closeable {
         try {
             Files.createDirectories(directory)
         } catch (e: IOException) {
-            throw ConfigException("Der Datenordner $directory lässt sich nicht anlegen.")
+            throw ConfigException(tr("Der Datenordner $directory lässt sich nicht anlegen.", "The data folder $directory cannot be created."))
         }
         if (!Files.isWritable(directory)) {
-            throw ConfigException("Der Datenordner $directory ist nicht beschreibbar. Er muss dem Nutzer gehören, unter dem der Server läuft.")
+            throw ConfigException(tr("Der Datenordner $directory ist nicht beschreibbar. Er muss dem Nutzer gehören, unter dem der Server läuft.", "The data folder $directory is not writable. It must belong to the user the server runs as."))
         }
         val file = directory.resolve("lauftakt.db")
         // Andere Nutzer des Rechners geht der Inhalt nichts an. SQLite übernimmt die Rechte für die Dateien daneben.
@@ -38,7 +39,7 @@ class Database(directory: Path) : Closeable {
         connection = try {
             open(file)
         } catch (e: SQLException) {
-            throw ConfigException("Die Datenbank ist nicht lesbar (${e.message}). Ist sie beschädigt, zeigt „lauftakt wiederherstellen“ die vorhandenen Kopien.")
+            throw ConfigException(tr("Die Datenbank ist nicht lesbar (${e.message}). Ist sie beschädigt, zeigt „lauftakt wiederherstellen“ die vorhandenen Kopien.", "The database cannot be read (${e.message}). If it is damaged, “lauftakt wiederherstellen” lists the existing copies."))
         }
         try {
             migrate(directory)
@@ -77,7 +78,7 @@ class Database(directory: Path) : Closeable {
     private fun migrate(directory: Path) {
         val version = connection.query("PRAGMA user_version") { it.getInt(1) }.single()
         if (version > MIGRATIONS.size) {
-            throw ConfigException("Die Datenbank stammt von einer neueren Version des Servers. Bitte den Server aktualisieren.")
+            throw ConfigException(tr("Die Datenbank stammt von einer neueren Version des Servers. Bitte den Server aktualisieren.", "The database comes from a newer version of the server. Please update the server."))
         }
         if (version == MIGRATIONS.size) return
         if (version > 0) {

@@ -1,5 +1,6 @@
 package de.lauftakt.ui
 
+import de.lauftakt.tr
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -85,12 +86,12 @@ fun Stepper(
         modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
     ) {
-        StepButton(R.drawable.ic_remove, "$name verringern") { onStep(-1) }
+        StepButton(R.drawable.ic_remove, tr("$name verringern", "Decrease ${name.lowercase()}")) { onStep(-1) }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(value, style = numberStyle(size))
             Label(unit)
         }
-        StepButton(R.drawable.ic_add, "$name erhöhen") { onStep(1) }
+        StepButton(R.drawable.ic_add, tr("$name erhöhen", "Increase ${name.lowercase()}")) { onStep(1) }
     }
 }
 

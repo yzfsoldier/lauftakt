@@ -1,5 +1,6 @@
 package de.lauftakt.ui
 
+import de.lauftakt.tr
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -36,21 +37,21 @@ fun ReportPanel(runId: Long, state: AppState, onCreate: () -> Unit) {
     val job = state.reportJob
     val busy = job != null && job.error == null
     Panel {
-        Text("KI-Bericht", style = MaterialTheme.typography.titleMedium)
+        Text(tr("KI-Bericht", "AI report"), style = MaterialTheme.typography.titleMedium)
         if (report != null) ReportText(report)
         if (busy && job?.runId == runId) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
-            Label("Der Bericht wird erstellt. Das dauert meist ein bis drei Minuten. " +
-                "Du kannst die App solange verlassen.")
+            Label(tr("Der Bericht wird erstellt. Das dauert meist ein bis drei Minuten. ", "The report is being written. This usually takes one to three minutes. ") +
+                tr("Du kannst die App solange verlassen.", "You can leave the app in the meantime."))
         } else if (available) {
             if (job?.runId == runId && job.error != null) {
                 Text(job.error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
             }
-            if (report == null) Label("Wertet den Lauf aus und vergleicht ihn mit dem vorherigen.")
+            if (report == null) Label(tr("Wertet den Lauf aus und vergleicht ihn mit dem vorherigen.", "Analyses the run and compares it with the previous one."))
             FilledTonalButton(onCreate, enabled = !busy) {
-                Text(if (report == null) "Bericht erstellen" else "Neu erstellen")
+                Text(if (report == null) tr("Bericht erstellen", "Create report") else tr("Neu erstellen", "Create again"))
             }
-            if (busy) Label("Gerade entsteht der Bericht zu einem anderen Lauf.")
+            if (busy) Label(tr("Gerade entsteht der Bericht zu einem anderen Lauf.", "A report for another run is being written right now."))
         }
     }
 }
@@ -76,7 +77,7 @@ private fun ReportText(report: RunReport) {
             Modifier.fillMaxWidth(), RoundedCornerShape(14.dp), MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Für den nächsten Lauf", style = MaterialTheme.typography.titleSmall)
+                Text(tr("Für den nächsten Lauf", "For your next run"), style = MaterialTheme.typography.titleSmall)
                 report.suggestions.forEachIndexed { i, it ->
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
@@ -93,9 +94,9 @@ private fun ReportText(report: RunReport) {
         }
     }
     if (report.unknownNumbers.isNotEmpty()) {
-        Small(AnnotatedString("Nicht in deinen Messwerten gefunden: ${report.unknownNumbers.joinToString(" · ")}"))
+        Small(AnnotatedString(tr("Nicht in deinen Messwerten gefunden: ${report.unknownNumbers.joinToString(" · ")}", "Not found in your data: ${report.unknownNumbers.joinToString(" · ")}")))
     }
-    Small(AnnotatedString("Von einer KI geschrieben (${report.model}). Kann Fehler enthalten."))
+    Small(AnnotatedString(tr("Von einer KI geschrieben (${report.model}). Kann Fehler enthalten.", "Written by an AI (${report.model}). May contain mistakes.")))
 }
 
 @Composable
@@ -118,17 +119,17 @@ fun emphasized(text: String): AnnotatedString = buildAnnotatedString {
 fun ReportSettings(settings: SettingsState, actions: AppActions) {
     var goal by rememberSaveable(settings.goal) { mutableStateOf(settings.goal) }
     Panel {
-        Text("Ziel und KI-Berichte", style = MaterialTheme.typography.titleMedium)
+        Text(tr("Ziel und KI-Berichte", "Goal and AI reports"), style = MaterialTheme.typography.titleMedium)
         OutlinedTextField(
             goal, { goal = it.take(Training.MAX_GOAL) }, Modifier.fillMaxWidth(),
-            label = { Text("Dein Ziel") }, minLines = 2,
-            supportingText = { Text("In eigenen Worten. Danach richten sich die Vorschläge im Bericht.") },
+            label = { Text(tr("Dein Ziel", "Your goal")) }, minLines = 2,
+            supportingText = { Text(tr("In eigenen Worten. Danach richten sich die Vorschläge im Bericht.", "In your own words. The suggestions in the report follow it.")) },
         )
-        FilledTonalButton({ actions.saveGoal(goal.trim()) }, enabled = goal.trim() != settings.goal) { Text("Übernehmen") }
+        FilledTonalButton({ actions.saveGoal(goal.trim()) }, enabled = goal.trim() != settings.goal) { Text(tr("Übernehmen", "Apply")) }
         Label(
-            if (settings.serverReports) "Berichte erstellt dein Lauftakt-Server. Das Sprachmodell dort erhält dein Ziel, Kennzahlen und Verlauf des Laufs " +
-                "sowie die Kennzahlen des vorherigen, jeweils mit Wetter, Bewertung und Notizen, aber keine GPS-Positionen."
-            else "Berichte gibt es, wenn die App mit deinem Lauftakt-Server verbunden und dort ein Sprachmodell eingerichtet ist.",
+            if (settings.serverReports) tr("Berichte erstellt dein Lauftakt-Server. Das Sprachmodell dort erhält dein Ziel, Kennzahlen und Verlauf des Laufs ", "Your Lauftakt server writes the reports. The language model there receives your goal, key figures and the course of the run ") +
+                tr("sowie die Kennzahlen des vorherigen, jeweils mit Wetter, Bewertung und Notizen, aber keine GPS-Positionen.", "as well as the key figures of the previous one, each with weather, rating and notes, but no GPS positions.")
+            else tr("Berichte gibt es, wenn die App mit deinem Lauftakt-Server verbunden und dort ein Sprachmodell eingerichtet ist.", "Reports are available when the app is connected to your Lauftakt server and a language model is set up there."),
         )
     }
 }

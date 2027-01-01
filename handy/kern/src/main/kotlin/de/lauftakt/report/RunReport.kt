@@ -1,5 +1,7 @@
 package de.lauftakt.report
 
+import de.lauftakt.Lang
+import de.lauftakt.Language
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -31,6 +33,7 @@ data class RunReport(
         private const val MAX_POINTS = 3
         private val DATE = Regex("""\b\d{1,2}\.\s?\d{1,2}\.""")
         private val THOUSANDS = Regex("""\b(\d)\.(\d{3})\b""")
+        private val THOUSANDS_ENGLISH = Regex("""\b(\d),(\d{3})\b""")
         private val NUMBER = Regex("""\d+(?:[:.,]\d+)*""")
 
         /** Liest die Antwort des Modells; null, wenn sie nicht das verlangte Format hat. */
@@ -74,7 +77,9 @@ data class RunReport(
             null
         }
 
-        private fun numbers(text: String): Set<String> =
-            NUMBER.findAll(text.replace(DATE, " ").replace(THOUSANDS, "$1$2")).map { it.value }.toSet()
+        /** Punkt und Komma bedeuten im Englischen das Gegenteil, und ein Datum sieht dort anders aus. */
+        private fun numbers(text: String): Set<String> = NUMBER.findAll(
+            if (Lang.current == Language.ENGLISH) text.replace(THOUSANDS_ENGLISH, "$1$2") else text.replace(DATE, " ").replace(THOUSANDS, "$1$2"),
+        ).map { it.value }.toSet()
     }
 }

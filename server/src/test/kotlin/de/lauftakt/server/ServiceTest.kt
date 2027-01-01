@@ -262,9 +262,9 @@ class ServiceTest {
         assertNull(config("LAUFTAKT_UPDATE_KEY" to " ").updateKey)
         assertEquals("g", config("LAUFTAKT_UPDATE_KEY" to "g").updateKey)
         assertNull(app().state().updateKey)
-        assertFalse(config("LAUFTAKT_WETTER" to "aus").weather || config("LAUFTAKT_ORTE" to "aus").places)
-        assertEquals("http://ki:8000/v1", config("LAUFTAKT_KI_URL" to "http://ki:8000/").ai!!.url)
-        assertEquals("https://ki.example.de/api/v1", config("LAUFTAKT_KI_URL" to "https://ki.example.de/api/v1/", "LAUFTAKT_KI_KEY" to "k").ai!!.also { assertEquals("k", it.key) }.url)
-        for (bad in listOf("ki.example.de", "ftp://ki", "https://a:b@ki/v1")) assertThrows(bad, ConfigException::class.java) { config("LAUFTAKT_KI_URL" to bad) }
+        assertFalse(config("LAUFTAKT_WEATHER" to "off").weather || config("LAUFTAKT_PLACES" to "off").places)
+        assertEquals("http://ki:8000/v1", config("LAUFTAKT_AI_URL" to "http://ki:8000/").ai!!.url)
+        assertEquals("https://ki.example.de/api/v1", config("LAUFTAKT_AI_URL" to "https://ki.example.de/api/v1/", "LAUFTAKT_AI_KEY" to "k").ai!!.also { assertEquals("k", it.key) }.url)
+        for (bad in listOf("ki.example.de", "ftp://ki", "https://a:b@ki/v1")) assertThrows(bad, ConfigException::class.java) { config("LAUFTAKT_AI_URL" to bad) }
     }
 }

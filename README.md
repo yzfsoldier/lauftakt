@@ -198,7 +198,7 @@ Tageszeit (Morgen ab 5, Vormittag ab 10, Mittag ab 12, Nachmittag ab 14, Abend a
 
 Ein selbst betriebenes Sprachmodell (OpenAI-kompatible Schnittstelle, etwa Strata) wertet auf
 Knopfdruck einen Lauf aus. Seit App 0.36 fragt es nur noch der eigene Lauftakt-Server, dort stehen
-Adresse und Schlüssel (`LAUFTAKT_KI_URL`, siehe „Server“). Die App braucht dafür die Verbindung zum
+Adresse und Schlüssel (`LAUFTAKT_AI_URL`, siehe „Server“). Die App braucht dafür die Verbindung zum
 Server; in ihr stellt man nur noch das eigene Ziel ein. Vorhandene Berichte bleiben auch ohne ihn lesbar.
 
 - Ohne Pfad ergänzt der Server `/v1`. Verwendet wird das erste Modell aus `/v1/models`.
@@ -210,6 +210,23 @@ Server; in ihr stellt man nur noch das eigene Ziel ein. Vorhandene Berichte blei
   Laufs ab 1 km, aber keine GPS-Positionen.
 - Berichte liegen neben den Läufen (`bericht_<id>.json`) und sind nicht Teil der Sicherung.
 - `report/ReportRequest.kt` enthält Anweisung und Daten, erprobt mit Qwen4-35B-A3B und Denkmodus.
+
+## Sprache (ab 0.41 und Server 0.10)
+
+App und Web gibt es auf Deutsch und Englisch.
+
+- **App:** „Einstellungen“ → „Sprache“, auch für Ansagen und Benachrichtigungen. Ohne Auswahl gilt die Sprache des
+  Handys. Für Ansagen muss die Sprachausgabe von Android die Sprache installiert haben.
+- **Web:** „Konto“ → „Sprache“, vor der Anmeldung und bei geteilten Läufen unten bzw. oben auf der Seite. Ohne Auswahl
+  gilt die Sprache des Browsers. Die Wahl liegt in einem Cookie und gilt nur für diesen Browser.
+- **Andere Sprachen** auf Handy oder Browser bekommen Englisch.
+- **Mails und KI-Berichte** entstehen in der Sprache, in der man sie anfordert. Vorhandene Berichte bleiben, wie sie sind.
+- **Datenfeld der Uhr:** folgt der Sprache der Uhr, betrifft nur das Wort „FEHLER“.
+
+Nur deutsch bleiben das Log des Servers und das Verbindungsprotokoll der Uhr.
+
+Neue Texte stehen immer mit `tr("Deutsch", "English")` in beiden Sprachen im Code, im Web mit `tr` aus `web/src/lang.ts`,
+in Java mit `Lang.tr`. Nicht in Konstanten oder Feldern ablegen, sonst bleiben sie beim Wechsel in der alten Sprache.
 
 ## Oberfläche erweitern (ab 0.8)
 
@@ -270,7 +287,7 @@ kommt von `main`. Zum Herunterladen den Server einmal anmelden, mit einem GitHub
 - Die Adresse im Browser muss genau `LAUFTAKT_URL` entsprechen, sonst lehnt der Server Änderungen ab.
 - Uploads dürfen bis zu 200 MB groß sein. Viele Reverse Proxys erlauben weniger, bei nginx hilft `client_max_body_size 200m;`.
 - Karte: Der Browser lädt die Kacheln direkt von OpenStreetMap, der Anbieter sieht also den Kartenausschnitt und die
-  IP-Adresse. `LAUFTAKT_KARTE=aus` zeigt stattdessen nur den Umriss der Strecke. Mit `LAUFTAKT_CARTO_KEY` kommt die Karte von
+  IP-Adresse. `LAUFTAKT_MAP=off` zeigt stattdessen nur den Umriss der Strecke. Mit `LAUFTAKT_CARTO_KEY` kommt die Karte von
   CARTO; der Schlüssel ist für angemeldete Nutzer sichtbar. Auch die App bekommt ihn beim Abgleich, deshalb darf er bei CARTO
   nicht auf eine Domain beschränkt sein.
   Zeigen die Kacheln einen Hinweis statt der Karte, stimmt der Schlüssel nicht.
@@ -290,9 +307,10 @@ importierte Läufe. Im Web lassen sich Läufe bewerten, Berichte erstellen und u
 
 | Variable | Wert |
 |---|---|
-| `LAUFTAKT_KI_URL` | Adresse des Sprachmodells mit einer Schnittstelle wie bei OpenAI, etwa `https://ki.example.de/v1`. Im eigenen Netz geht auch `http://`. Ohne sie gibt es weder im Web noch in der App neue Berichte. |
-| `LAUFTAKT_KI_KEY` | Schlüssel dafür, falls nötig; oder `LAUFTAKT_KI_KEY_FILE` mit dem Pfad einer Datei |
-| `LAUFTAKT_WETTER`, `LAUFTAKT_ORTE` | `aus` schaltet den Abruf bei Open-Meteo oder Nominatim ab. Beide erfahren nur eine gerundete Position. |
+| `LAUFTAKT_AI_URL` | Adresse des Sprachmodells mit einer Schnittstelle wie bei OpenAI, etwa `https://ki.example.de/v1`. Im eigenen Netz geht auch `http://`. Ohne sie gibt es weder im Web noch in der App neue Berichte. |
+| `LAUFTAKT_AI_KEY` | Schlüssel dafür, falls nötig; oder `LAUFTAKT_AI_KEY_FILE` mit dem Pfad einer Datei |
+| `LAUFTAKT_LANGUAGE` | `de` (Vorgabe) oder `en` für Einrichtungscode, Fehler in der Konfiguration und Befehle im Container. Web und App wählen ihre Sprache selbst. |
+| `LAUFTAKT_WEATHER`, `LAUFTAKT_PLACES` | `off` schaltet den Abruf bei Open-Meteo oder Nominatim ab. Beide erfahren nur eine gerundete Position. |
 
 - Auch die Berichte aus der App erstellt der Server. Adresse und Schlüssel verlassen ihn nicht, App 0.36 löscht die früher auf dem
   Handy eingetragenen.
@@ -306,17 +324,17 @@ hinterlegen ihre Adresse unter „Konto“ und bestätigen sie über einen Link;
 | Variable | Wert |
 |---|---|
 | `SMTP_HOST` | Mailserver, etwa `smtp.example.de`. Ohne ihn verschickt der Server nichts. |
-| `SMTP_VERSCHLUESSELUNG` | `starttls` (Vorgabe), `tls` oder `aus` (nur ohne Anmeldung, etwa für einen Mailserver im eigenen Netz) |
-| `SMTP_PORT` | sonst 587 bei `starttls`, 465 bei `tls`, 25 bei `aus` |
+| `SMTP_ENCRYPTION` | `starttls` (Vorgabe), `tls` oder `off` (nur ohne Anmeldung, etwa für einen Mailserver im eigenen Netz) |
+| `SMTP_PORT` | sonst 587 bei `starttls`, 465 bei `tls`, 25 bei `off` |
 | `SMTP_USER`, `SMTP_PASSWORD` | Zugangsdaten, falls nötig; oder `SMTP_PASSWORD_FILE` mit dem Pfad einer Datei |
 | `SMTP_FROM` | Absender, etwa `Lauftakt <lauftakt@example.de>`; sonst `SMTP_USER` |
 
 Zum Testen die eigene Adresse unter „Konto“ eintragen. Klappt der Versand nicht, steht der Grund im Log.
 
-**Registrierung** (ab Server 0.3): Normalerweise legen nur Admins Konten an oder laden ein. Mit `LAUFTAKT_REGISTRIERUNG=an` darf
+**Registrierung** (ab Server 0.3): Normalerweise legen nur Admins Konten an oder laden ein. Mit `LAUFTAKT_REGISTRATION=on` darf
 das jeder, der die Seite erreicht. Mit SMTP muss er zuerst seine E-Mail-Adresse bestätigen. Ohne SMTP bremst nur eine Grenze
 von 5 Versuchen je Adresse und Viertelstunde, das ist für einen Server im Internet nicht zu empfehlen. Für Authentik gilt
-stattdessen `OIDC_NEUE_KONTEN`.
+stattdessen `OIDC_NEW_ACCOUNTS`.
 
 **Authentik** (ab Server 0.3, freiwillig):
 
@@ -332,8 +350,8 @@ stattdessen `OIDC_NEUE_KONTEN`.
 | `OIDC_ISSUER` | „OpenID Configuration Issuer“ des Providers, etwa `https://auth.example.de/application/o/lauftakt/` |
 | `OIDC_CLIENT_ID` | Client ID |
 | `OIDC_CLIENT_SECRET` | Client Secret; oder `OIDC_CLIENT_SECRET_FILE` mit dem Pfad einer Datei |
-| `OIDC_ADMIN_GRUPPE` | freiwillig: Wer in dieser Gruppe ist, wird bei der Anmeldung Admin, alle anderen verlieren die Rolle. Der letzte Admin behält sie. |
-| `OIDC_NEUE_KONTEN` | `aus`: nur verknüpfte Konten dürfen herein. Sonst entsteht bei der ersten Anmeldung ein neues. |
+| `OIDC_ADMIN_GROUP` | freiwillig: Wer in dieser Gruppe ist, wird bei der Anmeldung Admin, alle anderen verlieren die Rolle. Der letzte Admin behält sie. |
+| `OIDC_NEW_ACCOUNTS` | `off`: nur verknüpfte Konten dürfen herein. Sonst entsteht bei der ersten Anmeldung ein neues. |
 | `OIDC_NAME` | Beschriftung des Knopfs, sonst „Authentik“ |
 
 3. Das vorhandene Konto **zuerst verknüpfen**: mit Passwort anmelden, dann „Konto“ → „Mit Authentik verknüpfen“. Wer sich
@@ -364,7 +382,7 @@ Notizen und KI-Bericht noch den Namen des Kontos.
 - Der Link gilt, bis man ihn beendet, den Lauf löscht oder das Konto gesperrt wird. Alle geteilten Läufe stehen unter „Konto“.
 - Die Karte kommt dort von OpenStreetMap, denn den Schlüssel aus `LAUFTAKT_CARTO_KEY` sollen Fremde nicht sehen. Für CARTO im
   [Dashboard](https://dashboard.basemaps.carto.com) einen zweiten Schlüssel anlegen, ihn dort auf die eigene Webseite beschränken
-  (nur der Name wie `lauf.example.de`) und als `LAUFTAKT_CARTO_KEY_TEILEN` eintragen. Jeder mit einem Link kann ihn sehen, deshalb nie
+  (nur der Name wie `lauf.example.de`) und als `LAUFTAKT_CARTO_KEY_SHARED` eintragen. Jeder mit einem Link kann ihn sehen, deshalb nie
   den Hauptschlüssel nehmen. Über den Server weiterleiten darf man die Karten nicht, das
   [verbietet CARTO](https://carto.com/legal/basemap-terms/).
 - Suchmaschinen sollen die Seiten nicht aufnehmen.
@@ -401,7 +419,7 @@ Datenbank unter `sicherung/` im Datenordner an und behält die letzten 14. Wann 
 **Entwickeln** (JDK 17 oder neuer, Node 24):
 
     cd server && ./gradlew test
-    cd server && LAUFTAKT_URL=http://localhost:8080 LAUFTAKT_DATEN=/tmp/lauftakt ./gradlew run
+    cd server && LAUFTAKT_URL=http://localhost:8080 LAUFTAKT_DATA=/tmp/lauftakt ./gradlew run
     cd web && npm ci && npm run dev     # leitet /api an Port 8080 weiter
     cd web && npm run check
 

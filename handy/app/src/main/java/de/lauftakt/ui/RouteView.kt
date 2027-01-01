@@ -1,5 +1,6 @@
 package de.lauftakt.ui
 
+import de.lauftakt.tr
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -70,7 +71,7 @@ private val DarkMap = ColorFilter.colorMatrix(
 /** Umriss der Strecke ohne Karte. Dabei gehen keine Positionen ins Internet. */
 @Composable
 fun RouteOutline(points: List<RunPoint>, windFrom: Int? = null) {
-    Label("Ring: Start, Punkt: Ziel. Norden ist oben." + if (windFrom != null) " Der Pfeil zeigt, wohin der Wind weht." else "")
+    Label(tr("Ring: Start, Punkt: Ziel. Norden ist oben.", "Ring: start, dot: finish. North is up.") + if (windFrom != null) tr(" Der Pfeil zeigt, wohin der Wind weht.", " The arrow shows where the wind is blowing.") else "")
     Route(points, windFrom, null, null, Modifier.fillMaxWidth().height(260.dp))
     RouteLegend(points)
 }
@@ -169,7 +170,7 @@ private fun Route(
         }
         Canvas(
             Modifier.fillMaxSize().clipToBounds().background(if (map) MaterialTheme.colorScheme.surfaceContainerHigh else surface)
-                .semantics { contentDescription = if (map) "Karte der Strecke" else "Umriss der Strecke" },
+                .semantics { contentDescription = if (map) tr("Karte der Strecke", "Map of the route") else tr("Umriss der Strecke", "Outline of the route") },
         ) {
             tiles.forEach { (tile, left, above) ->
                 images[tile]?.let { image ->

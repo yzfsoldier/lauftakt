@@ -1,5 +1,6 @@
 package de.lauftakt.server
 
+import de.lauftakt.tr
 import de.lauftakt.history.FitFile
 import de.lauftakt.history.GarminRun
 import de.lauftakt.history.RunParser
@@ -168,7 +169,7 @@ class RunStore(internal val db: Database, private val directory: Path, private v
 
     private fun importing(userId: Long, fromApp: Boolean = false, restore: Boolean = false, block: Import.() -> Unit): ImportResult = locked(userId) {
         // Das Konto kann gelöscht worden sein, während der Import wartete.
-        if (db.transaction { query("SELECT 1 FROM users WHERE id = ?", userId) {}.isEmpty() }) throw InvalidInput("Dieses Konto gibt es nicht mehr.")
+        if (db.transaction { query("SELECT 1 FROM users WHERE id = ?", userId) {}.isEmpty() }) throw InvalidInput(tr("Dieses Konto gibt es nicht mehr.", "This account no longer exists."))
         Import(userId, fromApp, restore).apply(block).finish()
     }
 
@@ -204,7 +205,7 @@ class RunStore(internal val db: Database, private val directory: Path, private v
             }
             shoes.box(userId).takeIf { it.entries.isNotEmpty() }?.let { add(ShoeBox.FILE, it.toJson().toByteArray()) }
             // Eine unvollständige Sicherung soll auffallen.
-            if (missing.isNotEmpty()) add("FEHLENDE_LAEUFE.txt", missing.joinToString("\n", "Diese Aufzeichnungen fehlen auf dem Server:\n").toByteArray())
+            if (missing.isNotEmpty()) add("FEHLENDE_LAEUFE.txt", missing.joinToString("\n", tr("Diese Aufzeichnungen fehlen auf dem Server:\n", "These recordings are missing on the server:\n")).toByteArray())
         }
     }
 
@@ -265,7 +266,7 @@ class RunStore(internal val db: Database, private val directory: Path, private v
 
     /** Ersetzt die Bewertung, null entfernt sie. False, wenn dieser Nutzer den Lauf nicht hat. */
     fun rate(userId: Long, id: Long, json: String?, changedAt: Long? = null): Boolean {
-        val rating = json?.let { RunRating.fromJson(it) ?: throw InvalidInput("Diese Bewertung ist nicht lesbar.") }
+        val rating = json?.let { RunRating.fromJson(it) ?: throw InvalidInput(tr("Diese Bewertung ist nicht lesbar.", "This rating cannot be read.")) }
         return db.transaction {
             // Eine vorgehende Uhr soll nicht dauerhaft gewinnen.
             val at = minOf(changedAt ?: Long.MAX_VALUE, clock.millis())
@@ -311,7 +312,7 @@ class RunStore(internal val db: Database, private val directory: Path, private v
     /** Übernimmt einen Bericht vom Handy, außer der vorhandene ist neuer. False, wenn dieser Nutzer den Lauf nicht hat. */
     fun putReport(userId: Long, id: Long, json: String, at: Long): Boolean {
         val report = json.takeIf { it.length <= MAX_REPORT }?.let(RunReport::fromJson)
-        if (report == null || at !in 1..LATEST) throw InvalidInput("Dieser Bericht ist nicht lesbar.")
+        if (report == null || at !in 1..LATEST) throw InvalidInput(tr("Dieser Bericht ist nicht lesbar.", "This report cannot be read."))
         return db.transaction {
             update("UPDATE runs SET report = ?, report_at = ? WHERE user_id = ? AND id = ? AND ifnull(report_at, 0) < ?", report.toJson(), at, userId, id, at)
             query("SELECT 1 FROM runs WHERE user_id = ? AND id = ? AND deleted_at IS NULL", userId, id) {}.isNotEmpty()
@@ -325,7 +326,7 @@ class RunStore(internal val db: Database, private val directory: Path, private v
 
     /** Je Einstellung gewinnt die spätere Änderung. */
     fun saveTraining(userId: Long, settings: Map<String, SharedSetting>) {
-        val clean = settings.map { (name, it) -> Triple(name, Training.clean(name, it.value) ?: throw InvalidInput("Diese Einstellung ist nicht gültig."), it.at) }
+        val clean = settings.map { (name, it) -> Triple(name, Training.clean(name, it.value) ?: throw InvalidInput(tr("Diese Einstellung ist nicht gültig.", "This setting is not valid.")), it.at) }
         db.transaction {
             for ((name, value, at) in clean) update(
                 """INSERT INTO training (user_id, name, value, changed_at) VALUES (?, ?, ?, ?) ON CONFLICT (user_id, name)
@@ -362,7 +363,7 @@ class RunStore(internal val db: Database, private val directory: Path, private v
                 while (true) {
                     val entry = zip.nextEntry ?: break
                     if (entry.isDirectory) continue
-                    if (++files > MAX_FILES || bytes > MAX_UNPACKED) throw InvalidInput("Das ZIP enthält zu viele oder zu große Dateien.")
+                    if (++files > MAX_FILES || bytes > MAX_UNPACKED) throw InvalidInput(tr("Das ZIP enthält zu viele oder zu große Dateien.", "The ZIP contains too many files or files that are too large."))
                     if (entry.name == ShoeBox.FILE) {
                         ShoeBox.parse(zip.readNBytes(MAX_SHOES).decodeToString())?.let { shoes.merge(userId, it) }
                         continue
@@ -476,7 +477,7 @@ class RunStore(internal val db: Database, private val directory: Path, private v
         }
 
         private fun parse(csv: String): RunRecord =
-            RunParser.parse(csv.lineSequence())?.takeIf { it.startedAtMs in 1..LATEST } ?: throw IOException("Keine Aufzeichnung")
+            RunParser.parse(csv.lineSequence())?.takeIf { it.startedAtMs in 1..LATEST } ?: throw IOException(tr("Keine Aufzeichnung", "Not a recording"))
 
         private fun save(csv: String, record: RunRecord, fit: ByteArray?, fromGarmin: Boolean) {
             write(csvFile(userId, record.id), csv.toByteArray())

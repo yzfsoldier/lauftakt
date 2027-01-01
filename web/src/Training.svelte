@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from './lang'
   import { onMount } from 'svelte'
   import { api, type TrainingValues } from './api'
   import { pace } from './format'
@@ -28,7 +29,7 @@
     const [, minutes, seconds] = target.trim().match(/^(\d):([0-5]\d)$/) ?? []
     const seconds_ = Number(minutes) * 60 + Number(seconds)
     if (target.trim() && !(seconds_ >= 210 && seconds_ <= 540)) {
-      error = 'Das Zieltempo muss zwischen 3:30 und 9:00 min/km liegen, etwa 5:30.'
+      error = tr('Das Zieltempo muss zwischen 3:30 und 9:00 min/km liegen, etwa 5:30.', 'The target pace must be between 3:30 and 9:00 min/km, for example 5:30.')
       return
     }
     busy = true
@@ -42,18 +43,18 @@
 </script>
 
 <section class="panel">
-  <h2>Training</h2>
-  <p class="soft">Gleicht sich mit der App ab. Es gilt die spätere Änderung.</p>
+  <h2>{tr('Training', 'Training')}</h2>
+  <p class="soft">{tr('Gleicht sich mit der App ab. Es gilt die spätere Änderung.', 'Syncs with the app. The later change counts.')}</p>
   <form onsubmit={save}>
     <label>
-      Dein Ziel <textarea bind:value={goal} rows="2" maxlength="300"></textarea>
-      <small>In eigenen Worten. Danach richten sich die Vorschläge im KI-Bericht.</small>
+      {tr('Dein Ziel', 'Your goal')} <textarea bind:value={goal} rows="2" maxlength="300"></textarea>
+      <small>{tr('In eigenen Worten. Danach richten sich die Vorschläge im KI-Bericht.', 'In your own words. The suggestions in the AI report follow it.')}</small>
     </label>
-    <label>Zieltempo in min/km <input bind:value={target} placeholder="5:30" inputmode="text" maxlength="4" required={values?.pace != null} /></label>
-    <label>Gewohnte Schrittfrequenz <input type="number" bind:value={cadence} min="145" max="200" step="1" required={values?.cadence != null} /></label>
+    <label>{tr('Zieltempo in min/km', 'Target pace in min/km')} <input bind:value={target} placeholder="5:30" inputmode="text" maxlength="4" required={values?.pace != null} /></label>
+    <label>{tr('Gewohnte Schrittfrequenz', 'Usual cadence')} <input type="number" bind:value={cadence} min="145" max="200" step="1" required={values?.cadence != null} /></label>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
-    {#if done}<p class="done" role="status">Gespeichert.</p>{/if}
-    <button disabled={busy || !values}>Speichern</button>
+    {#if done}<p class="done" role="status">{tr('Gespeichert.', 'Saved.')}</p>{/if}
+    <button disabled={busy || !values}>{tr('Speichern', 'Save')}</button>
   </form>
 </section>
 

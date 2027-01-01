@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from './lang'
   import { api, message, type User } from './api'
 
   let { onenter }: { onenter: (user: User) => void } = $props()
@@ -22,12 +23,12 @@
 </script>
 
 <form class="panel" onsubmit={submit}>
-  <h1>Neues Passwort</h1>
+  <h1>{tr('Neues Passwort', 'New password')}</h1>
   <label>
-    Neues Passwort
+    {tr('Neues Passwort', 'New password')}
     <input bind:value={password} type="password" autocomplete="new-password" required minlength="10" maxlength="200" />
-    <small>Mindestens 10 Zeichen. Alle anderen Geräte werden abgemeldet.</small>
+    <small>{tr('Mindestens 10 Zeichen. Alle anderen Geräte werden abgemeldet.', 'At least 10 characters. All other devices will be signed out.')}</small>
   </label>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
-  <button class="main" disabled={busy}>Passwort speichern</button>
+  <button class="main" disabled={busy}>{tr('Passwort speichern', 'Save password')}</button>
 </form>

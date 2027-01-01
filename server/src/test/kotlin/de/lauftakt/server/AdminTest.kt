@@ -342,7 +342,7 @@ class AdminTest {
         assertNull(oidc())
         assertNull(oidc("OIDC_ISSUER" to " "))
         val secret = folder.newFile().apply { writeText("geheim\n") }
-        val found = oidc(issuer, "OIDC_CLIENT_ID" to "id", "OIDC_CLIENT_SECRET_FILE" to secret.path, "OIDC_NEUE_KONTEN" to "aus", "OIDC_ADMIN_GRUPPE" to "chefs")
+        val found = oidc(issuer, "OIDC_CLIENT_ID" to "id", "OIDC_CLIENT_SECRET_FILE" to secret.path, "OIDC_NEW_ACCOUNTS" to "off", "OIDC_ADMIN_GROUP" to "chefs")
         assertEquals(OidcConfig("https://auth.example.de/application/o/lauftakt", "id", "geheim", "Authentik", "chefs", false), found)
         assertFalse("geheim" in found.toString())
         for (bad in listOf(

@@ -65,6 +65,25 @@ final class Settings {
         prefs.edit().putBoolean("ansagen", on).apply();
     }
 
+    /** Kürzel der gewählten Sprache; leer heißt: wie das Handy. */
+    String language() {
+        return prefs.getString("sprache", "");
+    }
+
+    void setLanguage(String code) {
+        prefs.edit().putString("sprache", code).apply();
+        applyLanguage();
+    }
+
+    /** Ist das Handy weder auf Deutsch noch auf Englisch gestellt, gilt Englisch. */
+    void applyLanguage() {
+        Language chosen = Language.Companion.of(language());
+        if (chosen == null) {
+            chosen = Language.Companion.of(android.content.res.Resources.getSystem().getConfiguration().getLocales().get(0).getLanguage());
+        }
+        Lang.setDefault(chosen == null ? Language.ENGLISH : chosen);
+    }
+
     boolean autoStart() {
         return prefs.getBoolean("autostart", false);
     }

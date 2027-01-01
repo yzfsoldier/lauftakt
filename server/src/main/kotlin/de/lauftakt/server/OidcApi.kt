@@ -1,5 +1,6 @@
 package de.lauftakt.server
 
+import de.lauftakt.tr
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
@@ -70,7 +71,7 @@ internal fun Route.oidcLink(server: Config, config: OidcConfig, client: OidcClie
     val attempts = Throttle(10, clock)
     fun check(user: User, password: String) {
         if (!attempts.allow("${user.id}")) tooMany()
-        if (!accounts.knowsPassword(user, password)) throw ApiError(HttpStatusCode.UnprocessableEntity, "Das Passwort stimmt nicht.")
+        if (!accounts.knowsPassword(user, password)) throw ApiError(HttpStatusCode.UnprocessableEntity, tr("Das Passwort stimmt nicht.", "The password is wrong."))
         attempts.reset("${user.id}")
     }
 
@@ -99,7 +100,7 @@ private suspend fun begin(config: OidcConfig, start: () -> Pair<String, String>)
     withContext(Dispatchers.IO) { start() }
 } catch (e: OidcException) {
     log.warn("{} ist nicht erreichbar oder falsch eingerichtet: {}", config.label, reason(e))
-    throw ApiError(HttpStatusCode.BadGateway, "${config.label} ist gerade nicht erreichbar.")
+    throw ApiError(HttpStatusCode.BadGateway, tr("${config.label} ist gerade nicht erreichbar.", "${config.label} cannot be reached right now."))
 }
 
 /** Reicht zur Fehlersuche und enthält weder Code noch Token. */

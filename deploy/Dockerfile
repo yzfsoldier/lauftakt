@@ -19,7 +19,7 @@ RUN useradd --uid 1000 --user-group --no-create-home lauftakt 2>/dev/null || tru
 COPY --from=server /build/server/build/install/lauftakt /app
 COPY --from=web /web/dist /app/web
 ENV PATH="/app/bin:${PATH}" \
-    LAUFTAKT_DATEN=/daten \
+    LAUFTAKT_DATA=/daten \
     LAUFTAKT_WEB=/app/web \
     LAUFTAKT_OPTS="-XX:MaxRAMPercentage=60"
 USER 1000:1000

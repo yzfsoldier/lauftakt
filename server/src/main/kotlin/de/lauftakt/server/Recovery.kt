@@ -1,5 +1,6 @@
 package de.lauftakt.server
 
+import de.lauftakt.tr
 import java.sql.Connection
 import java.time.Clock
 import java.time.Duration
@@ -35,7 +36,7 @@ class Recovery(private val db: Database, private val clock: Clock = Clock.system
 
     /** Schlüssel zum Bestätigen von [email]. Bis dahin gilt die bisherige Adresse. */
     fun changeEmail(user: User, email: String): String = db.transaction {
-        if (isTaken(email)) throw InvalidInput("Diese Adresse gehört schon zu einem Konto.")
+        if (isTaken(email)) throw InvalidInput(tr("Diese Adresse gehört schon zu einem Konto.", "This address already belongs to an account."))
         insert(user, "email", email, EMAIL_LIFETIME)
     }
 
@@ -47,7 +48,7 @@ class Recovery(private val db: Database, private val clock: Clock = Clock.system
     /** Liefert das Konto und die bisherige Adresse; null, wenn der Link nicht (mehr) gilt. */
     fun confirmEmail(token: String): Pair<User, String?>? = db.transaction {
         val (user, email) = find(token, "email") ?: return@transaction null
-        if (isTaken(email)) throw InvalidInput("Diese Adresse gehört schon zu einem Konto.")
+        if (isTaken(email)) throw InvalidInput(tr("Diese Adresse gehört schon zu einem Konto.", "This address already belongs to an account."))
         val old = query("SELECT email FROM users WHERE id = ?", user.id) { it.getString(1) }.single()
         update("UPDATE users SET email = ? WHERE id = ?", email, user.id)
         update("DELETE FROM mail_tokens WHERE user_id = ?", user.id)

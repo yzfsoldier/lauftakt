@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from './lang'
   import { onMount } from 'svelte'
   import { api, type ShareLink } from './api'
   import type { Load } from './session'
@@ -35,33 +36,32 @@
       await navigator.clipboard.writeText(link.url)
       copied = true
     } catch {
-      error = 'Kopieren geht hier nicht. Bitte den Link markieren.'
+      error = tr('Kopieren geht hier nicht. Bitte den Link markieren.', 'Copying does not work here. Please select the link.')
     }
   }
 </script>
 
 <section class="panel">
-  <h2>Lauf teilen</h2>
+  <h2>{tr('Lauf teilen', 'Share run')}</h2>
   <p class="soft">
-    {link?.url ? 'Jeder mit diesem Link sieht den Lauf, auch ohne Konto.' : 'Erstellt einen Link, mit dem jeder diesen Lauf ohne Konto ansehen kann.'}
-    Bewertung, Notizen und KI-Bericht sind nicht dabei.
+    {tr(`${link?.url ? 'Jeder mit diesem Link sieht den Lauf, auch ohne Konto.' : 'Erstellt einen Link, mit dem jeder diesen Lauf ohne Konto ansehen kann.'} Bewertung, Notizen und KI-Bericht sind nicht dabei.`, `${link?.url ? 'Anyone with this link can see the run, even without an account.' : 'Creates a link that lets anyone view this run without an account.'} Rating, notes and AI report are not included.`)}
   </p>
   {#if located}
     <label class="check">
       <input type="checkbox" bind:checked={hideEnds} onchange={() => link?.url && share()} disabled={busy || !link} />
-      <span>Start und Ziel auf der Karte verbergen <small>Strecke im Umkreis von 200 m, etwa um dein Zuhause</small></span>
+      <span>{tr('Start und Ziel auf der Karte verbergen', 'Hide start and finish on the map')} <small>{tr('Strecke im Umkreis von 200 m, etwa um dein Zuhause', 'Route within 200 m, for example around your home')}</small></span>
     </label>
   {/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if link?.url}
     <p class="link">{link.url}</p>
     <div>
-      <button class="main" onclick={copy}>{copied ? 'Kopiert' : 'Link kopieren'}</button>
-      <a class="button" href={link.url} target="_blank" rel="noopener">Ansehen</a>
-      <button onclick={end} disabled={busy}>Nicht mehr teilen</button>
+      <button class="main" onclick={copy}>{copied ? tr('Kopiert', 'Copied') : tr('Link kopieren', 'Copy link')}</button>
+      <a class="button" href={link.url} target="_blank" rel="noopener">{tr('Ansehen', 'View')}</a>
+      <button onclick={end} disabled={busy}>{tr('Nicht mehr teilen', 'Stop sharing')}</button>
     </div>
   {:else}
-    <div><button onclick={share} disabled={busy || !link}>Link erstellen</button></div>
+    <div><button onclick={share} disabled={busy || !link}>{tr('Link erstellen', 'Create link')}</button></div>
   {/if}
 </section>
 

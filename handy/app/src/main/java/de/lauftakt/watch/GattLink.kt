@@ -1,5 +1,6 @@
 package de.lauftakt.watch
 
+import de.lauftakt.tr
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothGatt
@@ -50,7 +51,7 @@ class GattLink(
         if (messages == null) main.postDelayed(connectTimeout, 20_000)
     }
 
-    private val connectTimeout = Runnable { end("Keine Verbindung innerhalb von 20 Sekunden. Ist die Uhr in der Nähe?") }
+    private val connectTimeout = Runnable { end(tr("Keine Verbindung innerhalb von 20 Sekunden. Ist die Uhr in der Nähe?", "No connection within 20 seconds. Is the watch nearby?")) }
 
     /** Schickt noch Ausstehendes ab und gibt die Verbindung frei. */
     fun close() {
@@ -150,7 +151,7 @@ class GattLink(
     private fun discover() {
         if (discovering || closed) return
         discovering = true
-        if (gatt?.discoverServices() != true) end("Die Dienste der Uhr lassen sich nicht abfragen.")
+        if (gatt?.discoverServices() != true) end(tr("Die Dienste der Uhr lassen sich nicht abfragen.", "The services of the watch cannot be queried."))
     }
 
     private val callback = object : BluetoothGattCallback() {
@@ -162,7 +163,7 @@ class GattLink(
                     main.removeCallbacks(connectTimeout)
                     main.postDelayed(connectTimeout, 20_000)
                     if (!g.requestMtu(517)) discover() else main.postDelayed({ discover() }, 3000)
-                } else if (state == BluetoothProfile.STATE_DISCONNECTED) end("Bluetooth-Verbindung getrennt (Status $status).")
+                } else if (state == BluetoothProfile.STATE_DISCONNECTED) end(tr("Bluetooth-Verbindung getrennt (Status $status).", "Bluetooth connection lost (status $status)."))
             }
         }
 
@@ -178,15 +179,15 @@ class GattLink(
             main.post {
                 if (closed) return@post
                 val service = g.getService(SERVICE)
-                    ?: return@post end("Die Uhr bietet den Garmin-Dienst nicht an (Status $status).")
+                    ?: return@post end(tr("Die Uhr bietet den Garmin-Dienst nicht an (Status $status).", "The watch does not offer the Garmin service (status $status)."))
                 val channels = service.characteristics.map { it.uuid.toString().substring(4, 8) }
                 log("Garmin-Dienst mit ${channels.joinToString()}")
                 val first = (0x2810..0x2814).firstOrNull { service.getCharacteristic(uuid(it)) != null }
-                    ?: return@post end("Die Uhr hat keinen passenden Datenkanal.")
+                    ?: return@post end(tr("Die Uhr hat keinen passenden Datenkanal.", "The watch has no suitable data channel."))
                 main.removeCallbacks(connectTimeout)
                 switchTo(first) { ok ->
                     when {
-                        !ok -> end("Der Datenkanal der Uhr lässt sich nicht öffnen.")
+                        !ok -> end(tr("Der Datenkanal der Uhr lässt sich nicht öffnen.", "The data channel of the watch cannot be opened."))
                         messages == null -> connected()
                         else -> openMessages { open ->
                             if (!open) return@openMessages end(NO_MESSAGES)
@@ -238,7 +239,7 @@ class GattLink(
     }
 
     companion object {
-        const val NO_MESSAGES = "Die Uhr bietet den Kanal für App-Nachrichten nicht an."
+        val NO_MESSAGES get() = tr("Die Uhr bietet den Kanal für App-Nachrichten nicht an.", "The watch does not offer the channel for app messages.")
         private fun uuid(short: Int): UUID = UUID.fromString("6a4e%04x-667b-11e3-949a-0800200c9a66".format(short))
         private val SERVICE = uuid(0x2800)
         private val APP_SERVICE = UUID.fromString("6a4e8022-667b-11e3-949a-0800200c9a66")

@@ -1,5 +1,6 @@
 package de.lauftakt.update
 
+import de.lauftakt.tr
 import de.lauftakt.BuildConfig
 import org.json.JSONException
 import org.json.JSONObject
@@ -49,7 +50,7 @@ class ReleaseClient(
                 }
             }
             val sum = digest.digest().joinToString("") { "%02x".format(it) }
-            if (size != release.size || sum != release.sha256) throw UpdateException("Die Datei kam beschädigt an.")
+            if (size != release.size || sum != release.sha256) throw UpdateException(tr("Die Datei kam beschädigt an.", "The file arrived damaged."))
         } catch (e: IOException) {
             target.delete()
             throw e
@@ -62,7 +63,7 @@ class ReleaseClient(
     private fun connect(start: URL, accept: String): HttpURLConnection {
         var url = start
         repeat(4) {
-            if (url.protocol != "https") throw UpdateException("Unsichere Weiterleitung abgelehnt.")
+            if (url.protocol != "https") throw UpdateException(tr("Unsichere Weiterleitung abgelehnt.", "Insecure redirect rejected."))
             val connection = open(url)
             connection.instanceFollowRedirects = false
             connection.useCaches = false
@@ -76,14 +77,14 @@ class ReleaseClient(
             val location = connection.getHeaderField("Location")
             connection.disconnect()
             when (status) {
-                301, 302, 303, 307, 308 -> url = URL(url, location ?: throw UpdateException("GitHub antwortet unvollständig."))
-                401 -> throw UpdateException("GitHub lehnt den Schlüssel ab. Vielleicht ist er abgelaufen.")
-                404 -> throw UpdateException("Keine Veröffentlichung gefunden, oder der Schlüssel darf das Repository nicht lesen.")
-                403, 429 -> throw UpdateException("GitHub verweigert den Zugriff ($status). Der Schlüssel braucht „Contents: Read-only“.")
-                else -> throw UpdateException("GitHub meldet Fehler $status.")
+                301, 302, 303, 307, 308 -> url = URL(url, location ?: throw UpdateException(tr("GitHub antwortet unvollständig.", "GitHub sends an incomplete answer.")))
+                401 -> throw UpdateException(tr("GitHub lehnt den Schlüssel ab. Vielleicht ist er abgelaufen.", "GitHub rejects the key. It may have expired."))
+                404 -> throw UpdateException(tr("Keine Veröffentlichung gefunden, oder der Schlüssel darf das Repository nicht lesen.", "No release found, or the key may not read the repository."))
+                403, 429 -> throw UpdateException(tr("GitHub verweigert den Zugriff ($status). Der Schlüssel braucht „Contents: Read-only“.", "GitHub denies access ($status). The key needs “Contents: Read-only”."))
+                else -> throw UpdateException(tr("GitHub meldet Fehler $status.", "GitHub reports error $status."))
             }
         }
-        throw UpdateException("Zu viele Weiterleitungen.")
+        throw UpdateException(tr("Zu viele Weiterleitungen.", "Too many redirects."))
     }
 
     companion object {
@@ -104,9 +105,9 @@ class ReleaseClient(
                 )
             }?.takeIf {
                 it.url.startsWith("$API/releases/assets/") && it.size in 1..MAX_SIZE && it.sha256.matches(Regex("[0-9a-f]{64}"))
-            } ?: throw UpdateException("Die Veröffentlichung enthält keine passende App-Datei.")
+            } ?: throw UpdateException(tr("Die Veröffentlichung enthält keine passende App-Datei.", "The release contains no matching app file."))
         } catch (e: JSONException) {
-            throw UpdateException("GitHub antwortet unerwartet.")
+            throw UpdateException(tr("GitHub antwortet unerwartet.", "GitHub sends an unexpected answer."))
         }
     }
 }

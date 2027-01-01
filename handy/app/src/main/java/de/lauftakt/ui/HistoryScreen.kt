@@ -1,5 +1,7 @@
 package de.lauftakt.ui
 
+import de.lauftakt.Lang
+import de.lauftakt.tr
 import android.app.Activity
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -156,23 +158,23 @@ private fun RunList(
     ) {
         item {
             Column(Modifier.padding(horizontal = 4.dp)) {
-                Text("Verlauf", style = MaterialTheme.typography.headlineSmall)
+                Text(tr("Verlauf", "History"), style = MaterialTheme.typography.headlineSmall)
                 if (all.isNotEmpty()) {
-                    val count = (if (runs.size == 1) "1 Lauf" else "${runs.size} Läufe") + if (filter.active) " von ${all.size}" else ""
-                    Label("$count, zusammen ${formatKm(runs.sumOf { it.distanceM })} km")
+                    val count = (if (runs.size == 1) tr("1 Lauf", "1 run") else tr("${runs.size} Läufe", "${runs.size} runs")) + if (filter.active) tr(" von ${all.size}", " of ${all.size}") else ""
+                    Label(tr("$count, zusammen ${formatKm(runs.sumOf { it.distanceM })} km", "$count, ${formatKm(runs.sumOf { it.distanceM })} km in total"))
                 }
                 if (status.isNotEmpty()) Label(status)
             }
         }
         if (all.isNotEmpty()) item(key = "filter") { HistoryFilter(filter, years, onFilter) }
-        if (all.isNotEmpty() && runs.isEmpty()) item { Panel { Text("Kein Lauf passt zu dieser Auswahl.") } }
+        if (all.isNotEmpty() && runs.isEmpty()) item { Panel { Text(tr("Kein Lauf passt zu dieser Auswahl.", "No run matches this selection.")) } }
         if (all.isEmpty()) {
             item {
                 Panel {
-                    if (history == null) Label("Läufe werden geladen …")
+                    if (history == null) Label(tr("Läufe werden geladen …", "Loading runs …"))
                     else {
-                        Text("Noch keine Läufe", style = MaterialTheme.typography.titleMedium)
-                        Label("Nach deinem nächsten Lauf erscheint er hier.")
+                        Text(tr("Noch keine Läufe", "No runs yet"), style = MaterialTheme.typography.titleMedium)
+                        Label(tr("Nach deinem nächsten Lauf erscheint er hier.", "Your next run will appear here."))
                     }
                 }
             }
@@ -185,11 +187,11 @@ private fun RunList(
                     horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Label(
-                        (if (short == 1) "1 Aufzeichnung" else "$short Aufzeichnungen") +
-                            " unter $MIN_DISTANCE_M m" + if (showShort) "" else " ausgeblendet",
+                        (if (short == 1) tr("1 Aufzeichnung", "1 recording") else tr("$short Aufzeichnungen", "$short recordings")) +
+                            tr(" unter $MIN_DISTANCE_M m", " under $MIN_DISTANCE_M m") + if (showShort) "" else tr(" ausgeblendet", " hidden"),
                         Modifier.weight(1f),
                     )
-                    TextButton(onToggleShort) { Text(if (showShort) "Ausblenden" else "Anzeigen") }
+                    TextButton(onToggleShort) { Text(if (showShort) tr("Ausblenden", "Hide") else tr("Anzeigen", "Show")) }
                 }
             }
         }
@@ -238,7 +240,7 @@ private fun RunDetails(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onBack) { Icon(painterResource(R.drawable.ic_back), "Zurück zum Verlauf") }
+                IconButton(onBack) { Icon(painterResource(R.drawable.ic_back), tr("Zurück zum Verlauf", "Back to the history")) }
                 RunTitle(name, run, state.weather[run.id], Modifier.weight(1f))
                 RunMenu(onExport, onShare.takeIf { state.server.sharing }) { confirming = true }
             }
@@ -277,8 +279,8 @@ private fun RunDetails(
                     RunTitle(name, run, state.weather[run.id], Modifier.padding(horizontal = 4.dp).padding(top = 4.dp))
                     Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         RouteLegend(run.points, darkMap)
-                        Label("Ring: Start, Punkt: Ziel." + if (wind != null) " Pfeil: Windrichtung." else "")
-                        if (incomplete) Label("Die Karte ist unvollständig. Öffne den Lauf mit Internetverbindung noch einmal.")
+                        Label(tr("Ring: Start, Punkt: Ziel.", "Ring: start, dot: finish.") + if (wind != null) tr(" Pfeil: Windrichtung.", " Arrow: wind direction.") else "")
+                        if (incomplete) Label(tr("Die Karte ist unvollständig. Öffne den Lauf mit Internetverbindung noch einmal.", "The map is incomplete. Open the run once more while online."))
                     }
                     RunContent(run, state, onRate, onReport, onShoe)
                 }
@@ -296,7 +298,7 @@ private fun RunDetails(
         ) {
             val plate = if (covered) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.9f)
             Surface(shape = CircleShape, color = plate) {
-                IconButton(onBack) { Icon(painterResource(R.drawable.ic_back), "Zurück zum Verlauf") }
+                IconButton(onBack) { Icon(painterResource(R.drawable.ic_back), tr("Zurück zum Verlauf", "Back to the history")) }
             }
             Text(
                 if (covered) name else "", Modifier.weight(1f),
@@ -337,56 +339,56 @@ private val SHEET_CORNER = 24.dp
 @Composable
 private fun RunContent(run: RunRecord, state: AppState, onRate: (RunRating) -> Unit, onReport: () -> Unit, onShoe: (String?) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Metric("Distanz", formatKm(run.distanceM), "km", Modifier.weight(1f))
-        Metric("Laufzeit", formatDuration(run.durationMs), "", Modifier.weight(1f))
+        Metric(tr("Distanz", "Distance"), formatKm(run.distanceM), "km", Modifier.weight(1f))
+        Metric(tr("Laufzeit", "Time"), formatDuration(run.durationMs), "", Modifier.weight(1f))
     }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Metric("Tempo", formatPace(run.paceSeconds), "min/km", Modifier.weight(1f))
-        Metric("Schritte", run.cadence?.toString() ?: "–", "/min", Modifier.weight(1f))
+        Metric(tr("Tempo", "Pace"), formatPace(run.paceSeconds), "min/km", Modifier.weight(1f))
+        Metric(tr("Schritte", "Steps"), run.cadence?.toString() ?: "–", "/min", Modifier.weight(1f))
     }
     if (run.heartRate != null || run.ascentM != null) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Metric("Puls im Schnitt", run.heartRate?.toString() ?: "–", "/min", Modifier.weight(1f))
-            Metric("Anstieg", run.ascentM?.toString() ?: "–", "m", Modifier.weight(1f))
+            Metric(tr("Puls im Schnitt", "Average heart rate"), run.heartRate?.toString() ?: "–", "/min", Modifier.weight(1f))
+            Metric(tr("Anstieg", "Ascent"), run.ascentM?.toString() ?: "–", "m", Modifier.weight(1f))
         }
     }
     RatingPanel(state.ratings[run.id], onRate)
     ReportPanel(run.id, state, onReport)
     RunShoePanel(run.id, state.shoes, onShoe)
     Panel {
-        Text("Tempoverlauf", style = MaterialTheme.typography.titleMedium)
+        Text(tr("Tempoverlauf", "Pace over distance"), style = MaterialTheme.typography.titleMedium)
         PaceChart(run.points, run.paceSeconds.toFloat())
     }
     if (run.heartRate != null) {
         Panel {
-            Text("Pulsverlauf", style = MaterialTheme.typography.titleMedium)
+            Text(tr("Pulsverlauf", "Heart rate over distance"), style = MaterialTheme.typography.titleMedium)
             HeartRateChart(run.points, run.heartRate?.toFloat())
         }
     }
     RunningForm(run)
     if (run.points.any { it.altitudeM != null }) {
         Panel {
-            Text("Höhenprofil", style = MaterialTheme.typography.titleMedium)
+            Text(tr("Höhenprofil", "Elevation"), style = MaterialTheme.typography.titleMedium)
             AltitudeChart(run.points)
         }
     }
     if (!state.settings.map && run.points.count { it.latitude != null } > 1) {
         Panel {
-            Text("Strecke", style = MaterialTheme.typography.titleMedium)
+            Text(tr("Strecke", "Route"), style = MaterialTheme.typography.titleMedium)
             RouteOutline(run.points, state.weather[run.id]?.windDirection)
         }
     }
     WeatherPanel(run, state)
     val more = listOfNotNull(
-        run.maxHeartRate?.let { "Höchster Puls" to "$it/min" },
-        run.descentM?.let { "Abstieg" to "$it m" },
-        run.calories?.let { "Kalorien" to "$it kcal" },
-        run.powerW?.let { "Leistung im Schnitt" to "$it W" },
-        run.trainingEffect?.let { "Training Effect (1–5)" to String.format(Locale.GERMANY, "%.1f", it) },
+        run.maxHeartRate?.let { tr("Höchster Puls", "Highest heart rate") to "$it/min" },
+        run.descentM?.let { tr("Abstieg", "Descent") to "$it m" },
+        run.calories?.let { tr("Kalorien", "Calories") to "$it kcal" },
+        run.powerW?.let { tr("Leistung im Schnitt", "Average power") to "$it W" },
+        run.trainingEffect?.let { "Training Effect (1–5)" to Lang.number("%.1f", it) },
     )
     if (more.isNotEmpty()) {
         Panel {
-            Text("Weitere Werte", style = MaterialTheme.typography.titleMedium)
+            Text(tr("Weitere Werte", "More values"), style = MaterialTheme.typography.titleMedium)
             more.forEach { (name, value) -> ValueRow(name, value) }
         }
     }
@@ -397,15 +399,15 @@ private fun RunContent(run: RunRecord, state: AppState, onRate: (RunRating) -> U
         val fast = (tooFast * 100).roundToInt()
         val good = (onTarget * 100).roundToInt()
         Panel {
-            Text("Zieltempo ${formatPace(target)} min/km", style = MaterialTheme.typography.titleMedium)
-            ValueRow("Tempo passt (±3 %)", "$good %")
-            ValueRow("Zu schnell", "$fast %")
-            ValueRow("Zu langsam", "${(100 - good - fast).coerceAtLeast(0)} %")
+            Text(tr("Zieltempo ${formatPace(target)} min/km", "Target pace ${formatPace(target)} min/km"), style = MaterialTheme.typography.titleMedium)
+            ValueRow(tr("Tempo passt (±3 %)", "On pace (±3 %)"), "$good %")
+            ValueRow(tr("Zu schnell", "Too fast"), "$fast %")
+            ValueRow(tr("Zu langsam", "Too slow"), "${(100 - good - fast).coerceAtLeast(0)} %")
         }
     }
     if (run.splits.isNotEmpty()) {
         Panel {
-            Text("Kilometer", style = MaterialTheme.typography.titleMedium)
+            Text(tr("Kilometer", "Kilometres"), style = MaterialTheme.typography.titleMedium)
             run.splits.forEach { ValueRow(it.label, "${formatPace(it.paceSeconds)} min/km") }
         }
     }
@@ -415,12 +417,12 @@ private fun RunContent(run: RunRecord, state: AppState, onRate: (RunRating) -> U
 private fun RunMenu(onExport: () -> Unit, /** null: Teilen geht gerade nicht. */ onShare: (() -> Unit)?, onDelete: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        IconButton({ open = true }) { Icon(painterResource(R.drawable.ic_more), "Weitere Optionen") }
+        IconButton({ open = true }) { Icon(painterResource(R.drawable.ic_more), tr("Weitere Optionen", "More options")) }
         DropdownMenu(open, { open = false }) {
-            if (onShare != null) DropdownMenuItem({ Text("Link teilen") }, onClick = { open = false; onShare() })
-            DropdownMenuItem({ Text("Als CSV exportieren") }, onClick = { open = false; onExport() })
+            if (onShare != null) DropdownMenuItem({ Text(tr("Link teilen", "Share link")) }, onClick = { open = false; onShare() })
+            DropdownMenuItem({ Text(tr("Als CSV exportieren", "Export as CSV")) }, onClick = { open = false; onExport() })
             DropdownMenuItem(
-                { Text("Lauf löschen", color = MaterialTheme.colorScheme.error) },
+                { Text(tr("Lauf löschen", "Delete run"), color = MaterialTheme.colorScheme.error) },
                 onClick = { open = false; onDelete() },
             )
         }
@@ -431,22 +433,22 @@ private fun RunMenu(onExport: () -> Unit, /** null: Teilen geht gerade nicht. */
 private fun DeleteDialog(run: RunRecord, onServer: Boolean, onDelete: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Lauf löschen?") },
+        title = { Text(tr("Lauf löschen?", "Delete run?")) },
         text = {
             Text(
-                "Der Lauf vom ${formatDate(run.startedAtMs)} mit ${formatKm(run.distanceM)} km wird " +
-                    (if (onServer) "in der App gelöscht. Auf dem Server liegt er noch 30 Tage im Papierkorb, der KI-Bericht dazu nicht."
-                    else "endgültig aus der App gelöscht. Bereits exportierte Dateien bleiben erhalten."),
+                tr("Der Lauf vom ${formatDate(run.startedAtMs)} mit ${formatKm(run.distanceM)} km wird ", "The run of ${formatDate(run.startedAtMs)} with ${formatKm(run.distanceM)} km will be ") +
+                    (if (onServer) tr("in der App gelöscht. Auf dem Server liegt er noch 30 Tage im Papierkorb, der KI-Bericht dazu nicht.", "deleted from the app. It stays in the trash on the server for 30 days, but its AI report does not.")
+                    else tr("endgültig aus der App gelöscht. Bereits exportierte Dateien bleiben erhalten.", "permanently deleted from the app. Files you have already exported are kept.")),
             )
         },
         confirmButton = {
-            TextButton(onDelete) { Text("Löschen", color = MaterialTheme.colorScheme.error) }
+            TextButton(onDelete) { Text(tr("Löschen", "Delete"), color = MaterialTheme.colorScheme.error) }
         },
-        dismissButton = { TextButton(onDismiss) { Text("Abbrechen") } },
+        dismissButton = { TextButton(onDismiss) { Text(tr("Abbrechen", "Cancel")) } },
     )
 }
 
-fun formatKm(meters: Int): String = String.format(Locale.GERMANY, "%.2f", meters / 1000.0)
+fun formatKm(meters: Int): String = Lang.number("%.2f", meters / 1000.0)
 
 internal fun formatDuration(ms: Long): String {
     val s = ms / 1000
@@ -454,6 +456,6 @@ internal fun formatDuration(ms: Long): String {
     else String.format(Locale.ROOT, "%d:%02d", s / 60, s % 60)
 }
 
-private val dateFormat = DateTimeFormatter.ofPattern("d. MMM yyyy, HH:mm", Locale.GERMANY)
+private val dateFormat get() = Lang.date("d. MMM yyyy, HH:mm", "d MMM yyyy, HH:mm")
 
 private fun formatDate(ms: Long) = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).format(dateFormat)

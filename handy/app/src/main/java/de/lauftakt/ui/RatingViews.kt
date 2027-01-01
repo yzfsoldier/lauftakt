@@ -1,5 +1,6 @@
 package de.lauftakt.ui
 
+import de.lauftakt.tr
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -38,18 +39,18 @@ import kotlin.math.roundToInt
 fun RatingPanel(rating: RunRating?, onSave: (RunRating) -> Unit) {
     var editing by rememberSaveable { mutableStateOf(false) }
     Panel {
-        Text("Deine Bewertung", style = MaterialTheme.typography.titleMedium)
+        Text(tr("Deine Bewertung", "Your rating"), style = MaterialTheme.typography.titleMedium)
         if (editing) {
             RatingForm(rating ?: RunRating(), { editing = false; onSave(it) }) { editing = false }
             return@Panel
         }
-        if (rating == null) Label("Wie anstrengend war der Lauf, und wie hast du dich gefühlt?")
+        if (rating == null) Label(tr("Wie anstrengend war der Lauf, und wie hast du dich gefühlt?", "How hard was the run, and how did you feel?"))
         else {
-            rating.effort?.let { ValueRow("Anstrengung", effortText(it)) }
-            rating.feeling?.let { ValueRow("Gefühl", "${it.symbol} ${it.label}") }
+            rating.effort?.let { ValueRow(tr("Anstrengung", "Effort"), effortText(it)) }
+            rating.feeling?.let { ValueRow(tr("Gefühl", "Feeling"), "${it.symbol} ${it.label}") }
             if (rating.note.isNotBlank()) Text(rating.note, style = MaterialTheme.typography.bodyMedium)
         }
-        FilledTonalButton({ editing = true }) { Text(if (rating == null) "Lauf bewerten" else "Bearbeiten") }
+        FilledTonalButton({ editing = true }) { Text(if (rating == null) tr("Lauf bewerten", "Rate this run") else tr("Bearbeiten", "Edit")) }
     }
 }
 
@@ -59,13 +60,13 @@ private fun RatingForm(rating: RunRating, onSave: (RunRating) -> Unit, onCancel:
     var effort by rememberSaveable { mutableIntStateOf(rating.effort ?: 0) }
     var feeling by rememberSaveable { mutableStateOf(rating.feeling) }
     var note by rememberSaveable { mutableStateOf(rating.note) }
-    ValueRow("Anstrengung", if (effort == 0) "keine Angabe" else effortText(effort))
+    ValueRow(tr("Anstrengung", "Effort"), if (effort == 0) tr("keine Angabe", "not set") else effortText(effort))
     Slider(
         effort.toFloat(), { effort = it.roundToInt() },
-        Modifier.semantics { contentDescription = "Anstrengung" },
+        Modifier.semantics { contentDescription = tr("Anstrengung", "Effort") },
         valueRange = 0f..RunRating.MAX_EFFORT.toFloat(), steps = RunRating.MAX_EFFORT - 1,
     )
-    ValueRow("Gefühl", feeling?.label ?: "keine Angabe")
+    ValueRow(tr("Gefühl", "Feeling"), feeling?.label ?: tr("keine Angabe", "not set"))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Feeling.entries.forEach { option ->
             // Nochmaliges Tippen nimmt die Auswahl zurück.
@@ -76,11 +77,11 @@ private fun RatingForm(rating: RunRating, onSave: (RunRating) -> Unit, onCancel:
     }
     OutlinedTextField(
         note, { note = it.take(RunRating.MAX_NOTE) }, Modifier.fillMaxWidth(),
-        label = { Text("Notizen") }, minLines = 3, maxLines = 6,
+        label = { Text(tr("Notizen", "Notes")) }, minLines = 3, maxLines = 6,
     )
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button({ onSave(RunRating(effort.takeIf { it > 0 }, feeling, note.trim())) }) { Text("Speichern") }
-        TextButton(onCancel) { Text("Abbrechen") }
+        Button({ onSave(RunRating(effort.takeIf { it > 0 }, feeling, note.trim())) }) { Text(tr("Speichern", "Save")) }
+        TextButton(onCancel) { Text(tr("Abbrechen", "Cancel")) }
     }
 }
 
@@ -97,4 +98,4 @@ private fun FeelingButton(feeling: Feeling, selected: Boolean, modifier: Modifie
     }
 }
 
-private fun effortText(effort: Int) = "$effort von ${RunRating.MAX_EFFORT}, ${RunRating.effortLabel(effort)}"
+private fun effortText(effort: Int) = tr("$effort von ${RunRating.MAX_EFFORT}, ${RunRating.effortLabel(effort)}", "$effort of ${RunRating.MAX_EFFORT}, ${RunRating.effortLabel(effort)}")

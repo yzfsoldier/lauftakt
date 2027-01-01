@@ -1,5 +1,6 @@
 package de.lauftakt.ui
 
+import de.lauftakt.tr
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -52,12 +53,12 @@ internal fun ShareDialog(id: Long, located: Boolean, actions: AppActions, onDism
     val url = link?.url
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Lauf teilen") },
+        title = { Text(tr("Lauf teilen", "Share run")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    (if (url != null) "Jeder mit dem Link sieht diesen Lauf, auch ohne Konto. " else "Mit einem Link kann jeder diesen Lauf ohne Konto im Browser ansehen. ") +
-                        "Bewertung, Notizen und KI-Bericht sind nicht dabei.",
+                    (if (url != null) tr("Jeder mit dem Link sieht diesen Lauf, auch ohne Konto. ", "Anyone with the link can see this run, even without an account. ") else tr("Mit einem Link kann jeder diesen Lauf ohne Konto im Browser ansehen. ", "A link lets anyone view this run in the browser without an account. ")) +
+                        tr("Bewertung, Notizen und KI-Bericht sind nicht dabei.", "Rating, notes and AI report are not included."),
                 )
                 if (located) {
                     Row(
@@ -69,14 +70,14 @@ internal fun ShareDialog(id: Long, located: Boolean, actions: AppActions, onDism
                     ) {
                         Checkbox(hideEnds, null, enabled = !busy && link != null)
                         Column(Modifier.weight(1f)) {
-                            Text("Start und Ziel verbergen", style = MaterialTheme.typography.bodyLarge)
-                            Label("Strecke im Umkreis von 200 m, etwa um dein Zuhause")
+                            Text(tr("Start und Ziel verbergen", "Hide start and finish"), style = MaterialTheme.typography.bodyLarge)
+                            Label(tr("Strecke im Umkreis von 200 m, etwa um dein Zuhause", "Route within 200 m, for example around your home"))
                         }
                     }
                 }
-                if (busy) Label("Frage den Server …")
+                if (busy) Label(tr("Frage den Server …", "Asking the server …"))
                 if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
-                if (url != null) TextButton({ scope.launch { ask { actions.unshareRun(id) } } }, enabled = !busy) { Text("Nicht mehr teilen") }
+                if (url != null) TextButton({ scope.launch { ask { actions.unshareRun(id) } } }, enabled = !busy) { Text(tr("Nicht mehr teilen", "Stop sharing")) }
             }
         },
         confirmButton = {
@@ -86,8 +87,8 @@ internal fun ShareDialog(id: Long, located: Boolean, actions: AppActions, onDism
                     else scope.launch { ask { actions.shareRun(id, hideEnds) }?.url?.let(actions::sendLink) }
                 },
                 enabled = !busy && link != null,
-            ) { Text(if (url != null) "Link senden" else "Link erstellen") }
+            ) { Text(if (url != null) tr("Link senden", "Send link") else tr("Link erstellen", "Create link")) }
         },
-        dismissButton = { TextButton(onDismiss) { Text("Schließen") } },
+        dismissButton = { TextButton(onDismiss) { Text(tr("Schließen", "Close")) } },
     )
 }

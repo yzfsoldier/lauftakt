@@ -1,5 +1,6 @@
 package de.lauftakt.place
 
+import de.lauftakt.tr
 import de.lauftakt.history.RunRecord
 import org.json.JSONException
 import org.json.JSONObject
@@ -41,10 +42,10 @@ class PlaceClient(private val load: (String) -> String) {
                 address != null -> listOf("city", "town", "village", "municipality")
                     .firstNotNullOfOrNull { address.optString(it).ifBlank { null } }.orEmpty()
                 answer.has("error") -> ""
-                else -> throw IOException("Unerwartete Antwort")
+                else -> throw IOException(tr("Unerwartete Antwort", "Unexpected answer"))
             }
         } catch (e: JSONException) {
-            throw IOException("Unerwartete Antwort", e)
+            throw IOException(tr("Unerwartete Antwort", "Unexpected answer"), e)
         }
 
         private fun download(url: String, agent: String): String {
@@ -55,7 +56,7 @@ class PlaceClient(private val load: (String) -> String) {
                 // Der Zwischenspeicher der Karte gilt sonst für die ganze App.
                 connection.useCaches = false
                 connection.setRequestProperty("User-Agent", agent)
-                if (connection.responseCode != 200) throw IOException("Ortsdienst meldet ${connection.responseCode}")
+                if (connection.responseCode != 200) throw IOException(tr("Ortsdienst meldet ${connection.responseCode}", "Place service reports ${connection.responseCode}"))
                 return connection.inputStream.bufferedReader().use { it.readText() }
             } finally {
                 connection.disconnect()

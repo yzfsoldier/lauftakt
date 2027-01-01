@@ -1,5 +1,6 @@
 package de.lauftakt.history
 
+import de.lauftakt.tr
 import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.Context
@@ -166,7 +167,7 @@ class RunRepository(private val resolver: ContentResolver, private val directory
     /** Schreibt einen Lauf als CSV in die vom Nutzer gewählte Datei. */
     @Synchronized
     fun export(id: Long, target: Uri, recording: String?) {
-        val file = stored(recording).firstOrNull { it.second.id == id }?.first ?: throw IOException("Lauf fehlt")
+        val file = stored(recording).firstOrNull { it.second.id == id }?.first ?: throw IOException(tr("Lauf fehlt", "Run is missing"))
         create(target).use { output -> file.inputStream().use { it.copyTo(output) } }
     }
 
@@ -213,7 +214,7 @@ class RunRepository(private val resolver: ContentResolver, private val directory
      */
     @Synchronized
     fun put(id: Long, csv: ByteArray, expected: String?, recording: String?): Boolean {
-        if (RunParser.parse(csv.decodeToString().lineSequence())?.id != id) throw IOException("Der Server hat einen anderen Lauf geschickt")
+        if (RunParser.parse(csv.decodeToString().lineSequence())?.id != id) throw IOException(tr("Der Server hat einen anderen Lauf geschickt", "The server sent a different run"))
         directory.mkdirs()
         val file = stored(recording).firstOrNull { it.second.id == id }?.first
         if (file?.let { cache.getValue(it.name).hash } != expected) return false
@@ -287,9 +288,9 @@ class RunRepository(private val resolver: ContentResolver, private val directory
         return found
     }
 
-    private fun open(uri: Uri) = resolver.openInputStream(uri) ?: throw IOException("Datei nicht lesbar")
+    private fun open(uri: Uri) = resolver.openInputStream(uri) ?: throw IOException(tr("Datei nicht lesbar", "File cannot be read"))
 
-    private fun create(uri: Uri) = resolver.openOutputStream(uri, "wt") ?: throw IOException("Datei nicht beschreibbar")
+    private fun create(uri: Uri) = resolver.openOutputStream(uri, "wt") ?: throw IOException(tr("Datei nicht beschreibbar", "File cannot be written"))
 
     private fun isFit(file: File) = file.inputStream().use { input ->
         val start = ByteArray(12)
@@ -314,14 +315,14 @@ class RunRepository(private val resolver: ContentResolver, private val directory
                 val n = input.read(buffer)
                 if (n < 0) break
                 total += n
-                if (total > MAX_BYTES) throw IOException("Datei zu groß")
+                if (total > MAX_BYTES) throw IOException(tr("Datei zu groß", "File too large"))
                 output.write(buffer, 0, n)
             }
         }
     }
 
     private fun moveInto(temp: File, name: String) {
-        if (!temp.renameTo(File(directory, name))) throw IOException("$name konnte nicht gespeichert werden")
+        if (!temp.renameTo(File(directory, name))) throw IOException(tr("$name konnte nicht gespeichert werden", "$name could not be saved"))
     }
 
     companion object {

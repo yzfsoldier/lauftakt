@@ -7,14 +7,14 @@ import android.media.AudioManager;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 
-import java.util.Locale;
-
 /** Sprachansagen; die Musik wird währenddessen nur leiser. */
 final class Speaker {
     private final AudioManager audio;
     private final AudioFocusRequest focus;
     private final TextToSpeech tts;
     private volatile boolean ready;
+    private boolean started;
+    private Language language;
 
     Speaker(Context context) {
         AudioAttributes attributes = new AudioAttributes.Builder()
@@ -46,15 +46,27 @@ final class Speaker {
     // Der Rückruf kommt erst nach dem Konstruktor auf dem Main-Thread an.
     private void onInit(int result) {
         if (result == TextToSpeech.SUCCESS && tts != null) {
-            ready = tts.setLanguage(Locale.GERMAN) >= TextToSpeech.LANG_AVAILABLE;
+            started = true;
+            useLanguage();
+        }
+    }
+
+    /** Folgt der Sprache der App, auch wenn sie sich während des Laufs ändert. */
+    private void useLanguage() {
+        Language wanted = Lang.getCurrent();
+        if (started && wanted != language) {
+            language = wanted;
+            ready = tts.setLanguage(wanted.getLocale()) >= TextToSpeech.LANG_AVAILABLE;
         }
     }
 
     boolean ready() {
+        useLanguage();
         return ready;
     }
 
     void say(String text) {
+        useLanguage();
         if (!ready) {
             return;
         }

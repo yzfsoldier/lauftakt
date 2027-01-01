@@ -1,5 +1,6 @@
 package de.lauftakt.server
 
+import de.lauftakt.tr
 import java.security.MessageDigest
 import java.sql.Connection
 import java.time.Clock
@@ -148,7 +149,7 @@ class Accounts(private val db: Database, private val clock: Clock = Clock.system
     }
 
     fun changeTimezone(user: User, timezone: String) {
-        if (timezone !in ZoneId.getAvailableZoneIds()) throw InvalidInput("Diese Zeitzone gibt es nicht.")
+        if (timezone !in ZoneId.getAvailableZoneIds()) throw InvalidInput(tr("Diese Zeitzone gibt es nicht.", "There is no such time zone."))
         db.transaction { update("UPDATE users SET timezone = ? WHERE id = ?", timezone, user.id) }
     }
 
@@ -171,15 +172,15 @@ class Accounts(private val db: Database, private val clock: Clock = Clock.system
         /** Prüft, was vor dem teuren Berechnen des Hashes feststehen kann. */
         fun checkNew(name: String, password: String, timezone: String) {
             if (!NAME.matches(normalize(name))) {
-                throw InvalidInput("Der Name braucht 2 bis 40 Zeichen: Buchstaben, Ziffern, Punkt, Bindestrich oder Unterstrich.")
+                throw InvalidInput(tr("Der Name braucht 2 bis 40 Zeichen: Buchstaben, Ziffern, Punkt, Bindestrich oder Unterstrich.", "The name needs 2 to 40 characters: letters, digits, dot, hyphen or underscore."))
             }
             checkPassword(password)
-            try { ZoneId.of(timezone) } catch (e: DateTimeException) { throw InvalidInput("Diese Zeitzone gibt es nicht.") }
+            try { ZoneId.of(timezone) } catch (e: DateTimeException) { throw InvalidInput(tr("Diese Zeitzone gibt es nicht.", "There is no such time zone.")) }
         }
 
         fun checkPassword(password: String) {
             if (password.length !in Passwords.MIN_LENGTH..Passwords.MAX_LENGTH) {
-                throw InvalidInput("Das Passwort braucht mindestens ${Passwords.MIN_LENGTH} und höchstens ${Passwords.MAX_LENGTH} Zeichen.")
+                throw InvalidInput(tr("Das Passwort braucht mindestens ${Passwords.MIN_LENGTH} und höchstens ${Passwords.MAX_LENGTH} Zeichen.", "The password needs at least ${Passwords.MIN_LENGTH} and at most ${Passwords.MAX_LENGTH} characters."))
             }
         }
 
@@ -198,7 +199,7 @@ class Accounts(private val db: Database, private val clock: Clock = Clock.system
  */
 internal fun Connection.insertUser(name: String, role: Role, hash: String?, timezone: String, now: Long): User {
     val clean = Accounts.normalize(name)
-    if (query("SELECT 1 FROM users WHERE name = ?", clean) {}.isNotEmpty()) throw InvalidInput("Diesen Namen gibt es schon.")
+    if (query("SELECT 1 FROM users WHERE name = ?", clean) {}.isNotEmpty()) throw InvalidInput(tr("Diesen Namen gibt es schon.", "This name is already taken."))
     val id = 1 + query(
         "SELECT MAX(COALESCE((SELECT MAX(id) FROM users), 0), COALESCE((SELECT CAST(value AS INTEGER) FROM settings WHERE name = 'last_user_id'), 0))",
     ) { it.getLong(1) }.single()

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from './lang'
   import { api, message } from './api'
   import { follow } from './router.svelte'
 
@@ -23,9 +24,9 @@
 </script>
 
 <section class="panel">
-  <h1>E-Mail-Adresse bestätigen</h1>
-  {#if done}<p class="done" role="status">Die Adresse gehört jetzt zu deinem Konto.</p>
-  {:else}<button class="main" onclick={confirm} disabled={busy}>Bestätigen</button>{/if}
+  <h1>{tr('E-Mail-Adresse bestätigen', 'Confirm email address')}</h1>
+  {#if done}<p class="done" role="status">{tr('Die Adresse gehört jetzt zu deinem Konto.', 'The address now belongs to your account.')}</p>
+  {:else}<button class="main" onclick={confirm} disabled={busy}>{tr('Bestätigen', 'Confirm')}</button>{/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
-  <a href="/konto" onclick={follow}>Zum Konto</a>
+  <a href="/konto" onclick={follow}>{tr('Zum Konto', 'To your account')}</a>
 </section>

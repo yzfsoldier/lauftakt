@@ -1,5 +1,6 @@
 package de.lauftakt.server
 
+import de.lauftakt.tr
 import org.slf4j.LoggerFactory
 import java.io.IOException
 import java.nio.file.Files
@@ -37,7 +38,7 @@ class Restoration private constructor(private val data: Path, private val name: 
 
         /** Prüft die Kopie [name] und merkt sie für den nächsten Start vor. */
         fun request(data: Path, name: String) {
-            val file = Backup.all(data).find { it.fileName.toString() == name } ?: throw ConfigException("Eine Kopie mit dem Namen „$name“ gibt es nicht.")
+            val file = Backup.all(data).find { it.fileName.toString() == name } ?: throw ConfigException(tr("Eine Kopie mit dem Namen „$name“ gibt es nicht.", "There is no copy named “$name”."))
             try { Backup.check(file) } catch (e: IOException) { throw ConfigException(e.message.orEmpty()) }
             val temp = data.resolve("wiederherstellen.tmp")
             Files.writeString(temp, name)
@@ -60,13 +61,13 @@ class Restoration private constructor(private val data: Path, private val name: 
             val next = data.resolve("lauftakt.db.neu")
             val source = Backup.all(data).find { it.fileName.toString() == name }
             val users = try {
-                Backup.open(source ?: throw IOException("Die Kopie $name fehlt.")) {
+                Backup.open(source ?: throw IOException(tr("Die Kopie $name fehlt.", "The copy $name is missing."))) {
                     Backup.copy(this, next)
                     query("SELECT id, created_at FROM users") { it.getLong(1) to it.getLong(2) }.toMap()
                 }
             } catch (e: IOException) {
                 // Lieber mit den vorhandenen Daten starten als gar nicht.
-                if (Files.notExists(current)) throw ConfigException("Wiederherstellen nicht möglich: ${e.message}")
+                if (Files.notExists(current)) throw ConfigException(tr("Wiederherstellen nicht möglich: ${e.message}", "Restoring is not possible: ${e.message}"))
                 log.error("Nicht wiederhergestellt, die bisherige Datenbank bleibt: {}", e.message)
                 Files.delete(marker)
                 return null

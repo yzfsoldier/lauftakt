@@ -1,11 +1,12 @@
 package de.lauftakt.shoes
 
+import de.lauftakt.tr
 import de.lauftakt.sync.SharedSetting
 import org.json.JSONException
 import org.json.JSONObject
 
 data class Shoe(val id: String, val model: String, val size: String = "", /** Schon vor Lauftakt gelaufen. */ val startM: Int = 0) {
-    val label: String get() = if (size.isEmpty()) model else "$model, Größe $size"
+    val label: String get() = if (size.isEmpty()) model else tr("$model, Größe $size", "$model, size $size")
 
     companion object {
         const val MAX_MODEL = 60

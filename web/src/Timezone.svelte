@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from './lang'
   import { api, type User } from './api'
   import type { Load } from './session'
 
@@ -26,18 +27,18 @@
 </script>
 
 <section class="panel">
-  <h2>Zeitzone</h2>
-  <p class="soft">Sie bestimmt Uhrzeiten, Tage und Wochen im Web. Auf dem Handy gilt dessen eigene.</p>
+  <h2>{tr('Zeitzone', 'Time zone')}</h2>
+  <p class="soft">{tr('Sie bestimmt Uhrzeiten, Tage und Wochen im Web. Auf dem Handy gilt dessen eigene.', 'It sets times, days and weeks on the web. Your phone uses its own.')}</p>
   <form onsubmit={save}>
     <label>
-      Zeitzone
+      {tr('Zeitzone', 'Time zone')}
       <select bind:value={chosen}>
-        {#each zones as zone (zone)}<option value={zone}>{zone.replaceAll('_', ' ')}{zone === own ? ' (dieses Gerät)' : ''}</option>{/each}
+        {#each zones as zone (zone)}<option value={zone}>{zone.replaceAll('_', ' ')}{zone === own ? tr(' (dieses Gerät)', ' (this device)') : ''}</option>{/each}
       </select>
     </label>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
-    {#if done && chosen === user.timezone}<p class="done" role="status">Die Zeitzone ist geändert.</p>{/if}
-    <button disabled={busy || chosen === user.timezone}>Zeitzone speichern</button>
+    {#if done && chosen === user.timezone}<p class="done" role="status">{tr('Die Zeitzone ist geändert.', 'The time zone has been changed.')}</p>{/if}
+    <button disabled={busy || chosen === user.timezone}>{tr('Zeitzone speichern', 'Save time zone')}</button>
   </form>
 </section>
 

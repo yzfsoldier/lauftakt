@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from './lang'
   import L from 'leaflet'
   import 'leaflet/dist/leaflet.css'
   import type { Course, MapSource } from './api'
@@ -16,7 +17,7 @@
     // Auf dem Handy soll ein Wischen die Seite bewegen, nicht die Karte; zwei Finger bewegen und vergrößern sie.
     const touch = matchMedia('(pointer: coarse)').matches
     const map = L.map(node, { renderer: L.canvas({ padding: 0.5 }), scrollWheelZoom: false, dragging: !touch, zoomControl: false, attributionControl: false })
-    L.control.zoom({ zoomInTitle: 'Vergrößern', zoomOutTitle: 'Verkleinern' }).addTo(map)
+    L.control.zoom({ zoomInTitle: tr('Vergrößern', 'Zoom in'), zoomOutTitle: tr('Verkleinern', 'Zoom out') }).addTo(map)
     // Erst nach einem Klick, sonst bleibt man beim Scrollen der Seite in der Karte hängen.
     map.on('click', () => map.scrollWheelZoom.enable())
     map.on('mouseout', () => map.scrollWheelZoom.disable())
@@ -116,7 +117,7 @@
   }
 </script>
 
-<div class="map" {@attach show} role="img" aria-label={source ? 'Karte der Strecke' : 'Umriss der Strecke'}></div>
+<div class="map" {@attach show} role="img" aria-label={source ? tr('Karte der Strecke', 'Map of the route') : tr('Umriss der Strecke', 'Outline of the route')}></div>
 
 <style>
   /* Eigene Ebene, damit die Bedienelemente der Karte nicht über der Kopfzeile liegen. */

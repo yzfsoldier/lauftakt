@@ -1,5 +1,6 @@
 package de.lauftakt.server
 
+import de.lauftakt.tr
 import de.lauftakt.history.RunParser
 import de.lauftakt.history.RunPoint
 import de.lauftakt.history.RunRecord
@@ -84,7 +85,7 @@ internal const val IMPORT_PATH = "/api/runs/import"
 /** Wendet [action] auf den Lauf aus der Adresse an. Null heißt, dass der angemeldete Nutzer ihn nicht hat. */
 internal suspend fun <T : Any> ApplicationCall.onRun(action: (userId: Long, id: Long) -> T?): T =
     parameters["id"]?.toLongOrNull()?.let { id -> withContext(Dispatchers.IO) { action(session.user.id, id) } }
-        ?: throw ApiError(HttpStatusCode.NotFound, "Diesen Lauf gibt es nicht.")
+        ?: throw ApiError(HttpStatusCode.NotFound, tr("Diesen Lauf gibt es nicht.", "This run does not exist."))
 
 /** Läufe des angemeldeten Nutzers. */
 internal fun Route.runs(store: RunStore, surroundings: Surroundings, clock: Clock) {
@@ -138,7 +139,7 @@ internal fun Route.runs(store: RunStore, surroundings: Surroundings, clock: Cloc
         val user = call.session.user
         val period = Period.entries.find { it.name.lowercase() == call.request.queryParameters["period"] }
         val offset = (call.request.queryParameters["offset"] ?: "0").toIntOrNull()
-        if (period == null || offset == null || offset !in -5000..0) throw ApiError(HttpStatusCode.BadRequest, "Diesen Zeitraum gibt es nicht.")
+        if (period == null || offset == null || offset !in -5000..0) throw ApiError(HttpStatusCode.BadRequest, tr("Diesen Zeitraum gibt es nicht.", "This period does not exist."))
         val runs = withContext(Dispatchers.IO) { store.list(user.id) }.map { it.summary.toRecord() }.filter { it.distanceM >= MIN_DISTANCE_M }
         call.respond(statistics(runs, period, if (period == Period.TOTAL) 0 else offset, ZoneId.of(user.timezone), clock))
     }

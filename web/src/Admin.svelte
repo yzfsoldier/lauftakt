@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from './lang'
   import { onMount } from 'svelte'
   import { api, type Administration, type ManagedUser } from './api'
   import { bytes, dateTime } from './format'
@@ -47,11 +48,11 @@
   const reset = (user: ManagedUser) =>
     run(async () => {
       const { password } = await api<{ password: string }>('POST', `/admin/users/${user.id}/password`)
-      secret = { title: `Neues Passwort für ${user.name}`, text: password }
+      secret = { title: tr(`Neues Passwort für ${user.name}`, `New password for ${user.name}`), text: password }
     })
   const remove = (event: SubmitEvent, user: ManagedUser) => {
     event.preventDefault()
-    if (confirm.trim().toLowerCase() !== user.name) return void (error = 'Der eingegebene Name stimmt nicht.')
+    if (confirm.trim().toLowerCase() !== user.name) return void (error = tr('Der eingegebene Name stimmt nicht.', 'The name you entered is wrong.'))
     return run(async () => {
       await api('DELETE', `/admin/users/${user.id}`)
       opened = null
@@ -61,13 +62,13 @@
   const invite = () =>
     run(async () => {
       const { url } = await api<{ url: string }>('POST', '/admin/invites', {})
-      secret = { title: 'Einladungslink, gilt einmal und 7 Tage lang', text: url }
+      secret = { title: tr('Einladungslink, gilt einmal und 7 Tage lang', 'Invitation link, works once and for 7 days'), text: url }
     })
   const inviteByMail = (event: SubmitEvent) => {
     event.preventDefault()
     return run(async () => {
       await api('POST', '/admin/invites', { email })
-      sent = `Die Einladung an ${email.trim()} ist unterwegs.`
+      sent = tr(`Die Einladung an ${email.trim()} ist unterwegs.`, `The invitation to ${email.trim()} is on its way.`)
       email = ''
     })
   }
@@ -75,7 +76,7 @@
     event.preventDefault()
     return run(async () => {
       const { password } = await api<{ password: string }>('POST', '/admin/users', { name })
-      secret = { title: `Passwort für ${name.trim().toLowerCase()}`, text: password }
+      secret = { title: tr(`Passwort für ${name.trim().toLowerCase()}`, `Password for ${name.trim().toLowerCase()}`), text: password }
       name = ''
     })
   }
@@ -85,7 +86,7 @@
       await navigator.clipboard.writeText(secret.text)
       copied = true
     } catch {
-      error = 'Kopieren geht hier nicht. Bitte den Text markieren.'
+      error = tr('Kopieren geht hier nicht. Bitte den Text markieren.', 'Copying does not work here. Please select the text.')
     }
   }
   const toggle = (user: ManagedUser) => {
@@ -95,16 +96,16 @@
 </script>
 
 <main>
-  <a class="back" href="/konto" onclick={follow}>← Konto</a>
+  <a class="back" href="/konto" onclick={follow}>{tr('← Konto', '← Account')}</a>
   <div>
-    <h1>Verwaltung</h1>
-    <p class="soft">Server {version}{data ? ` · ${bytes(data.freeBytes)} frei` : ''}</p>
+    <h1>{tr('Verwaltung', 'Administration')}</h1>
+    <p class="soft">{tr(`Server ${version}${data ? ` · ${bytes(data.freeBytes)} frei` : ''}`, `Server ${version}${data ? ` · ${bytes(data.freeBytes)} free` : ''}`)}</p>
     {#if data}
       {#if data.backupAt !== null && Date.now() - data.backupAt < 2 * 86_400_000}
-        <p class="soft">Datenbank zuletzt gesichert: {time(data.backupAt)}</p>
+        <p class="soft">{tr(`Datenbank zuletzt gesichert: ${time(data.backupAt)}`, `Database last backed up: ${time(data.backupAt)}`)}</p>
       {:else}
         <p class="error" role="alert">
-          {data.backupAt === null ? 'Die Datenbank ist noch nicht gesichert.' : `Die letzte Kopie der Datenbank ist vom ${time(data.backupAt)}.`} Der Grund steht im Log des Containers.
+          {tr(`${data.backupAt === null ? 'Die Datenbank ist noch nicht gesichert.' : `Die letzte Kopie der Datenbank ist vom ${time(data.backupAt)}.`} Der Grund steht im Log des Containers.`, `${data.backupAt === null ? 'The database has not been backed up yet.' : `The last copy of the database is from ${time(data.backupAt)}.`} The container log tells you why.`)}
         </p>
       {/if}
     {/if}
@@ -115,42 +116,42 @@
       <h2>{secret.title}</h2>
       <p class="secret">{secret.text}</p>
       <div class="row">
-        <button class="main" onclick={copy}>{copied ? 'Kopiert' : 'Kopieren'}</button>
-        <button onclick={() => (secret = null)}>Ausblenden</button>
+        <button class="main" onclick={copy}>{copied ? tr('Kopiert', 'Copied') : tr('Kopieren', 'Copy')}</button>
+        <button onclick={() => (secret = null)}>{tr('Ausblenden', 'Hide')}</button>
       </div>
-      <p class="soft">Wird nur jetzt angezeigt. Gib es auf einem sicheren Weg weiter.</p>
+      <p class="soft">{tr('Wird nur jetzt angezeigt. Gib es auf einem sicheren Weg weiter.', 'Shown only now. Pass it on in a safe way.')}</p>
     </section>
   {/if}
   {#if data}
     <section class="panel">
-      <h2>Nutzer</h2>
+      <h2>{tr('Nutzer', 'Users')}</h2>
       <ul>
         {#each data.users as user (user.id)}
           <li>
             <div class="line">
               <div>
-                <p><b>{user.name}</b>{user.self ? ' (du)' : ''}{user.admin ? ' · Admin' : ''}{#if user.locked}{' · '}<span class="error">Gesperrt</span>{/if}</p>
+                <p><b>{user.name}</b>{user.self ? tr(' (du)', ' (you)') : ''}{user.admin ? tr(' · Admin', ' · Admin') : ''}{#if user.locked}{' · '}<span class="error">{tr('Gesperrt', 'Locked')}</span>{/if}</p>
                 <p class="soft">
-                  {user.lastSeen === null ? 'Noch nie angemeldet' : `Zuletzt aktiv ${time(user.lastSeen)}`} ·
-                  {user.devices === 1 ? '1 Gerät' : `${user.devices} Geräte`} · {bytes(user.bytes)}{user.linked && oidc ? ` · ${oidc}` : ''}{user.email ? ` · ${user.email}` : ''}
+                  {user.lastSeen === null ? tr('Noch nie angemeldet', 'Never signed in') : tr(`Zuletzt aktiv ${time(user.lastSeen)}`, `Last active ${time(user.lastSeen)}`)} ·
+                  {user.devices === 1 ? tr('1 Gerät', '1 device') : tr(`${user.devices} Geräte`, `${user.devices} devices`)} · {bytes(user.bytes)}{user.linked && oidc ? ` · ${oidc}` : ''}{user.email ? ` · ${user.email}` : ''}
                 </p>
               </div>
-              {#if !user.self}<button onclick={() => toggle(user)} aria-expanded={opened === user.id} aria-label="{user.name} bearbeiten">Bearbeiten</button>{/if}
+              {#if !user.self}<button onclick={() => toggle(user)} aria-expanded={opened === user.id} aria-label={tr(`${user.name} bearbeiten`, `Edit ${user.name}`)}>{tr('Bearbeiten', 'Edit')}</button>{/if}
             </div>
             {#if opened === user.id}
               <div class="row">
-                <button onclick={() => set(user, 'admin', !user.admin)} disabled={busy}>{user.admin ? 'Admin-Rechte entziehen' : 'Zum Admin machen'}</button>
-                <button onclick={() => set(user, 'lock', !user.locked)} disabled={busy}>{user.locked ? 'Entsperren' : 'Sperren'}</button>
-                <button onclick={() => logout(user)} disabled={busy || !user.devices}>Alle Geräte abmelden</button>
-                <button onclick={() => reset(user)} disabled={busy}>Passwort zurücksetzen</button>
+                <button onclick={() => set(user, 'admin', !user.admin)} disabled={busy}>{user.admin ? tr('Admin-Rechte entziehen', 'Remove admin rights') : tr('Zum Admin machen', 'Make admin')}</button>
+                <button onclick={() => set(user, 'lock', !user.locked)} disabled={busy}>{user.locked ? tr('Entsperren', 'Unlock') : tr('Sperren', 'Lock')}</button>
+                <button onclick={() => logout(user)} disabled={busy || !user.devices}>{tr('Alle Geräte abmelden', 'Sign out all devices')}</button>
+                <button onclick={() => reset(user)} disabled={busy}>{tr('Passwort zurücksetzen', 'Reset password')}</button>
               </div>
               <form onsubmit={(event) => remove(event, user)}>
                 <label>
-                  Konto löschen
+                  {tr('Konto löschen', 'Delete account')}
                   <input bind:value={confirm} autocomplete="off" autocapitalize="none" spellcheck="false" required placeholder={user.name} />
-                  <small>Löscht auch alle Läufe von {user.name}, endgültig. Zum Bestätigen den Namen eingeben.</small>
+                  <small>{tr(`Löscht auch alle Läufe von ${user.name}, endgültig. Zum Bestätigen den Namen eingeben.`, `Also deletes all runs of ${user.name}, permanently. Enter the name to confirm.`)}</small>
                 </label>
-                <button disabled={busy}>Endgültig löschen</button>
+                <button disabled={busy}>{tr('Endgültig löschen', 'Delete permanently')}</button>
               </form>
             {/if}
           </li>
@@ -158,14 +159,14 @@
       </ul>
     </section>
     <section class="panel">
-      <h2>Neue Nutzer</h2>
+      <h2>{tr('Neue Nutzer', 'New users')}</h2>
       {#if data.passwordLogin}
-        <p class="soft">Mit einem Einladungslink wählt die Person Name und Passwort selbst.</p>
-        <button class="main start" onclick={invite} disabled={busy}>Einladungslink erstellen</button>
+        <p class="soft">{tr('Mit einem Einladungslink wählt die Person Name und Passwort selbst.', 'With an invitation link, people choose their own name and password.')}</p>
+        <button class="main start" onclick={invite} disabled={busy}>{tr('Einladungslink erstellen', 'Create invitation link')}</button>
         {#if mail}
           <form onsubmit={inviteByMail}>
-            <label>Oder Einladung per Mail schicken <input bind:value={email} type="email" placeholder="name@example.de" autocomplete="off" required maxlength="254" /></label>
-            <button disabled={busy}>Einladung schicken</button>
+            <label>{tr('Oder Einladung per Mail schicken', 'Or send an invitation by email')} <input bind:value={email} type="email" placeholder="name@example.de" autocomplete="off" required maxlength="254" /></label>
+            <button disabled={busy}>{tr('Einladung schicken', 'Send invitation')}</button>
           </form>
           {#if sent}<p class="done" role="status">{sent}</p>{/if}
         {/if}
@@ -173,45 +174,45 @@
           <ul>
             {#each data.invites as open (open.id)}
               <li class="line">
-                <p class="soft">Offene Einladung von {open.createdBy}{open.email ? ` an ${open.email}` : ''}, gilt bis {time(open.expiresAt)}</p>
-                <button onclick={() => revoke(open.id)} disabled={busy}>Zurückziehen</button>
+                <p class="soft">{tr(`Offene Einladung von ${open.createdBy}${open.email ? ` an ${open.email}` : ''}, gilt bis ${time(open.expiresAt)}`, `Open invitation from ${open.createdBy}${open.email ? ` to ${open.email}` : ''}, valid until ${time(open.expiresAt)}`)}</p>
+                <button onclick={() => revoke(open.id)} disabled={busy}>{tr('Zurückziehen', 'Withdraw')}</button>
               </li>
             {/each}
           </ul>
         {/if}
         <form onsubmit={create}>
           <label>
-            Oder Konto selbst anlegen
-            <input bind:value={name} placeholder="Name" autocomplete="off" autocapitalize="none" required minlength="2" maxlength="40" />
-            <small>Das Passwort denkt sich der Server aus.</small>
+            {tr('Oder Konto selbst anlegen', 'Or create an account yourself')}
+            <input bind:value={name} placeholder={tr('Name', 'Name')} autocomplete="off" autocapitalize="none" required minlength="2" maxlength="40" />
+            <small>{tr('Das Passwort denkt sich der Server aus.', 'The server makes up the password.')}</small>
           </label>
-          <button disabled={busy}>Konto anlegen</button>
+          <button disabled={busy}>{tr('Konto anlegen', 'Create account')}</button>
         </form>
       {:else}
-        <p class="soft">Neue Nutzer kommen über {oidc}, weil die Anmeldung mit Passwort ausgeschaltet ist.</p>
+        <p class="soft">{tr(`Neue Nutzer kommen über ${oidc}, weil die Anmeldung mit Passwort ausgeschaltet ist.`, `New users come through ${oidc}, because signing in with a password is switched off.`)}</p>
       {/if}
     </section>
     {#if oidc}
       <section class="panel">
-        <h2>Anmeldung mit Passwort</h2>
+        <h2>{tr('Anmeldung mit Passwort', 'Sign-in with password')}</h2>
         <p class="soft">
-          {#if !data.passwordLogin}Ausgeschaltet. Alle melden sich über {oidc} an.
-          {:else if data.canDisablePasswords}Eingeschaltet. Ohne sie kommt nur noch herein, wer mit {oidc} verknüpft ist.
-          {:else}Eingeschaltet. Zum Ausschalten musst du selbst über {oidc} angemeldet sein, damit du dich nicht aussperrst.{/if}
+          {#if !data.passwordLogin}{tr(`Ausgeschaltet. Alle melden sich über ${oidc} an.`, `Switched off. Everyone signs in through ${oidc}.`)}
+          {:else if data.canDisablePasswords}{tr(`Eingeschaltet. Ohne sie kommt nur noch herein, wer mit ${oidc} verknüpft ist.`, `Switched on. Without it, only people linked with ${oidc} can get in.`)}
+          {:else}{tr(`Eingeschaltet. Zum Ausschalten musst du selbst über ${oidc} angemeldet sein, damit du dich nicht aussperrst.`, `Switched on. To switch it off, you have to be signed in through ${oidc} yourself, so that you do not lock yourself out.`)}{/if}
         </p>
         <button class="start" onclick={() => setPasswords(!data!.passwordLogin)} disabled={busy || (data.passwordLogin && !data.canDisablePasswords)}>
-          {data.passwordLogin ? 'Ausschalten' : 'Einschalten'}
+          {data.passwordLogin ? tr('Ausschalten', 'Switch off') : tr('Einschalten', 'Switch on')}
         </button>
       </section>
     {/if}
     <section class="panel">
-      <h2>Protokoll</h2>
+      <h2>{tr('Protokoll', 'Activity log')}</h2>
       {#if data.log.length}
         <ul>
           {#each data.log as entry, i (i)}<li><p>{entry.action}</p><p class="soft">{time(entry.at)} · {entry.actor}</p></li>{/each}
         </ul>
       {:else}
-        <p class="soft">Noch keine Änderungen</p>
+        <p class="soft">{tr('Noch keine Änderungen', 'No changes yet')}</p>
       {/if}
     </section>
   {/if}

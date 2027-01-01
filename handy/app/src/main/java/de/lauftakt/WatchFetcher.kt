@@ -33,8 +33,8 @@ object WatchFetcher {
     fun interface Callback { fun done(outcome: Outcome) }
 
     /** Für die Anzeige in den Einstellungen. */
-    var status = "Noch nicht abgerufen"
-        private set
+    val status: String get() = lastStatus ?: tr("Noch nicht abgerufen", "Not fetched yet")
+    private var lastStatus: String? = null
     @JvmStatic var busy = false
         private set
     /** Steigt, sobald ein Abruf den Verlauf geändert hat. */
@@ -74,17 +74,17 @@ object WatchFetcher {
         this.app = app
         busy = true
         round++
-        status = "Hole Läufe von der Uhr …"
-        if (!permitted(app)) return end(Outcome.FAILED, "Es fehlt die Erlaubnis „Geräte in der Nähe“.")
+        lastStatus = tr("Hole Läufe von der Uhr …", "Fetching runs from the watch …")
+        if (!permitted(app)) return end(Outcome.FAILED, tr("Es fehlt die Erlaubnis „Geräte in der Nähe“.", "The “Nearby devices” permission is missing."))
         val adapter = app.getSystemService(BluetoothManager::class.java)?.adapter
-        if (adapter?.isEnabled != true) return end(Outcome.FAILED, "Bluetooth ist ausgeschaltet.")
+        if (adapter?.isEnabled != true) return end(Outcome.FAILED, tr("Bluetooth ist ausgeschaltet.", "Bluetooth is switched off."))
         val watch = findWatch(adapter)
-            ?: return end(Outcome.FAILED, "Keine gekoppelte Garmin-Uhr gefunden.")
+            ?: return end(Outcome.FAILED, tr("Keine gekoppelte Garmin-Uhr gefunden.", "No paired Garmin watch found."))
         val mine = round
         val link = GattLink(app, watch, ::log,
             connected = { if (mine == round) session?.start() },
             received = { if (mine == round) session?.received(it) },
-            lost = { if (mine == round) end(Outcome.FAILED, "Uhr nicht erreichbar.", it) })
+            lost = { if (mine == round) end(Outcome.FAILED, tr("Uhr nicht erreichbar.", "Watch out of reach."), it) })
         this.link = link
         session = WatchSession(link, clock, phone(adapter), Import(app, sinceMs, mine))
         // Beide Verbindungen melden sich unter derselben Kennung an, deshalb nur nacheinander.
@@ -95,7 +95,7 @@ object WatchFetcher {
 
     /** Ein beginnender Lauf hat Vorrang. */
     @JvmStatic fun cancel() {
-        if (busy) end(Outcome.FAILED, "Abruf unterbrochen, wird nachgeholt.")
+        if (busy) end(Outcome.FAILED, tr("Abruf unterbrochen, wird nachgeholt.", "Fetching was interrupted, it will be made up for."))
     }
 
     private fun end(outcome: Outcome, text: String, detail: String = text) {
@@ -107,7 +107,7 @@ object WatchFetcher {
         session = null
         link = null
         busy = false
-        status = text
+        lastStatus = text
         if (outcome != Outcome.FAILED) lastSuccess = SystemClock.elapsedRealtime()
         if (outcome == Outcome.NEW) app?.let(ServerSync::request)
         app = null
@@ -160,13 +160,13 @@ object WatchFetcher {
         override fun finished() = background({}) {
             if (mine != round) return@background
             val parts = listOfNotNull(
-                "$added ${if (added == 1) "Lauf" else "Läufe"} geholt".takeIf { added > 0 },
-                "$completed ${if (completed == 1) "Lauf" else "Läufe"} ergänzt".takeIf { completed > 0 },
-            ).joinToString(", ").ifEmpty { "nichts Neues" }
+                tr("$added ${if (added == 1) "Lauf" else "Läufe"} geholt", "$added ${if (added == 1) "run" else "runs"} fetched").takeIf { added > 0 },
+                tr("$completed ${if (completed == 1) "Lauf" else "Läufe"} ergänzt", "$completed ${if (completed == 1) "run" else "runs"} completed").takeIf { completed > 0 },
+            ).joinToString(", ").ifEmpty { tr("nichts Neues", "nothing new") }
             when {
-                failures > 0 -> end(Outcome.FAILED, "Die Läufe ließen sich nicht speichern.")
-                added + completed > 0 -> end(Outcome.NEW, "Zuletzt um ${now()}: $parts")
-                else -> end(Outcome.NOTHING, "Zuletzt um ${now()}: $parts")
+                failures > 0 -> end(Outcome.FAILED, tr("Die Läufe ließen sich nicht speichern.", "The runs could not be saved."))
+                added + completed > 0 -> end(Outcome.NEW, tr("Zuletzt um ${now()}: $parts", "Last at ${now()}: $parts"))
+                else -> end(Outcome.NOTHING, tr("Zuletzt um ${now()}: $parts", "Last at ${now()}: $parts"))
             }
         }
 

@@ -1,5 +1,6 @@
 package de.lauftakt.server
 
+import de.lauftakt.tr
 import java.sql.Connection
 import java.time.Clock
 import java.time.Duration
@@ -75,7 +76,7 @@ class Administration(private val db: Database, private val clock: Clock = Clock.
 
     /** Das eigene Konto. Wie bei [delete] löscht [RunStore.remove] die Dateien. */
     fun leave(user: User) = db.transaction {
-        if (user.role == Role.ADMIN && isLastAdmin(user.id)) throw InvalidInput("Du bist der einzige Admin. Mach zuerst jemand anderen zum Admin.")
+        if (user.role == Role.ADMIN && isLastAdmin(user.id)) throw InvalidInput(tr("Du bist der einzige Admin. Mach zuerst jemand anderen zum Admin.", "You are the only admin. Make someone else an admin first."))
         update("DELETE FROM users WHERE id = ?", user.id)
         log(user.name, "Eigenes Konto gelöscht")
     }
@@ -83,7 +84,7 @@ class Administration(private val db: Database, private val clock: Clock = Clock.
     /** Gilt einmal und [INVITE_LIFETIME] lang. Liefert den Schlüssel, gespeichert wird nur sein Hash. */
     fun invite(admin: User, email: String? = null): String = db.transaction {
         requireAdmin(admin)
-        if (email != null && isTaken(email)) throw InvalidInput("Zu dieser Adresse gibt es schon ein Konto.")
+        if (email != null && isTaken(email)) throw InvalidInput(tr("Zu dieser Adresse gibt es schon ein Konto.", "There is already an account for this address."))
         insertInvite(admin.id, email, INVITE_LIFETIME).also { log(admin.name, if (email == null) "Einladung erstellt" else "Einladung an $email") }
     }
 
@@ -134,7 +135,7 @@ class Administration(private val db: Database, private val clock: Clock = Clock.
         val hash = Passwords.hash(password)
         return db.transaction {
             val (id, email, registered) = findInvite(token) ?: return@transaction null
-            if (email != null && isTaken(email)) throw InvalidInput("Zu dieser Adresse gibt es schon ein Konto.")
+            if (email != null && isTaken(email)) throw InvalidInput(tr("Zu dieser Adresse gibt es schon ein Konto.", "There is already an account for this address."))
             val user = insertUser(name, Role.USER, hash, timezone, clock.millis())
             if (email != null) update("UPDATE users SET email = ? WHERE id = ?", email, user.id)
             update("DELETE FROM invites WHERE id = ?", id)
@@ -198,16 +199,16 @@ class Administration(private val db: Database, private val clock: Clock = Clock.
     /** Das eigene Konto ist ausgenommen. So bleibt immer mindestens ein Admin übrig. */
     private fun change(admin: User, id: Long, action: Connection.(User) -> Unit) = db.transaction {
         requireAdmin(admin)
-        if (id == admin.id) throw InvalidInput("Das eigene Konto lässt sich hier nicht ändern.")
+        if (id == admin.id) throw InvalidInput(tr("Das eigene Konto lässt sich hier nicht ändern.", "You cannot change your own account here."))
         val target = query("SELECT id, name, role, timezone FROM users WHERE id = ?", id) { Accounts.user(it) }.singleOrNull()
-            ?: throw InvalidInput("Dieses Konto gibt es nicht mehr.")
+            ?: throw InvalidInput(tr("Dieses Konto gibt es nicht mehr.", "This account no longer exists."))
         action(target)
     }
 
     /** Noch einmal in derselben Transaktion, sonst könnten zwei Admins sich gleichzeitig gegenseitig entfernen. */
     private fun Connection.requireAdmin(admin: User) {
         if (query("SELECT 1 FROM users WHERE id = ? AND role = 'admin' AND locked = 0", admin.id) {}.isEmpty()) {
-            throw InvalidInput("Dein Konto darf das nicht mehr.")
+            throw InvalidInput(tr("Dein Konto darf das nicht mehr.", "Your account is no longer allowed to do that."))
         }
     }
 

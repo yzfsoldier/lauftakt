@@ -1,10 +1,12 @@
 <script lang="ts">
+  import { tr } from './lang'
   import Account from './Account.svelte'
   import Admin from './Admin.svelte'
   import { appRequest } from './appRequest'
   import { api, ApiError, message, type Status, type User } from './api'
   import ConnectApp from './ConnectApp.svelte'
   import ConfirmEmail from './ConfirmEmail.svelte'
+  import LanguageChoice from './LanguageChoice.svelte'
   import History from './History.svelte'
   import Invite from './Invite.svelte'
   import Login from './Login.svelte'
@@ -27,12 +29,12 @@
 
   /** Gründe, mit denen der Server nach einer Anmeldung beim Anbieter zurückleitet, siehe OidcProblem. */
   const PROBLEMS: Record<string, string> = {
-    abgelehnt: 'Die Anmeldung wurde abgebrochen.',
-    abgelaufen: 'Die Anmeldung hat zu lange gedauert oder wurde in einem anderen Browser begonnen. Bitte versuche es noch einmal.',
-    fehlgeschlagen: 'Die Anmeldung ist fehlgeschlagen. Den Grund findet der Admin im Log des Servers.',
-    gesperrt: 'Dieses Konto ist gesperrt.',
-    'kein-konto': 'Für dich gibt es hier noch kein Konto. Bitte wende dich an den Admin.',
-    vergeben: 'Diese Anmeldung gehört schon zu einem anderen Konto.',
+    abgelehnt: tr('Die Anmeldung wurde abgebrochen.', 'The sign-in was cancelled.'),
+    abgelaufen: tr('Die Anmeldung hat zu lange gedauert oder wurde in einem anderen Browser begonnen. Bitte versuche es noch einmal.', 'The sign-in took too long or was started in another browser. Please try again.'),
+    fehlgeschlagen: tr('Die Anmeldung ist fehlgeschlagen. Den Grund findet der Admin im Log des Servers.', 'The sign-in failed. The admin will find the reason in the server log.'),
+    gesperrt: tr('Dieses Konto ist gesperrt.', 'This account is locked.'),
+    'kein-konto': tr('Für dich gibt es hier noch kein Konto. Bitte wende dich an den Admin.', 'There is no account for you here yet. Please contact the admin.'),
+    vergeben: tr('Diese Anmeldung gehört schon zu einem anderen Konto.', 'This sign-in already belongs to another account.'),
   }
   const problem = new URLSearchParams(location.search).get('fehler')
   let notice = $state(problem === null ? '' : (PROBLEMS[problem] ?? PROBLEMS.fehlgeschlagen))
@@ -72,7 +74,7 @@
   }
   const request = loader(leave)
   const run = $derived(/^\/laeufe\/(\d+)$/.exec(route.path)?.[1])
-  const links = [['/', 'Verlauf'], ['/statistik', 'Statistik'], ['/konto', 'Konto']]
+  const links = [['/', tr('Verlauf', 'History')], ['/statistik', tr('Statistik', 'Statistics')], ['/konto', tr('Konto', 'Account')]]
   const current = (href: string) => (href === route.path || (href === '/' && (run || route.path === '/papierkorb')) || (href === '/konto' && route.path === '/verwaltung') ? 'page' : undefined)
 
   /** Geteilter Lauf, auch ohne Konto sichtbar. */
@@ -112,11 +114,11 @@
   <main class="entry">
     <p class="brand"><img src="/icon.svg" alt="" width="40" height="40" /> Lauftakt</p>
     {#if notice}<p class="error" role="alert">{notice}</p>{/if}
-    {#if wanted}<p class="soft">Melde dich an, um die App auf {wanted.device} zu verbinden.</p>{/if}
+    {#if wanted}<p class="soft">{tr(`Melde dich an, um die App auf ${wanted.device} zu verbinden.`, `Sign in to connect the app on ${wanted.device}.`)}</p>{/if}
     {#if error}
       <div class="panel">
         <p class="error" role="alert">{error}</p>
-        <button onclick={load}>Erneut versuchen</button>
+        <button onclick={load}>{tr('Erneut versuchen', 'Try again')}</button>
       </div>
     {:else if status?.setupNeeded}
       <Setup onenter={enter} />
@@ -133,6 +135,7 @@
     {:else if status}
       <Login {status} onenter={enter} />
     {/if}
+    <LanguageChoice small />
   </main>
 {/if}
 

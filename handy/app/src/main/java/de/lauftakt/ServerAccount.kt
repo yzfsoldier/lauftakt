@@ -68,7 +68,7 @@ internal class ServerAccount(context: Context, private val vault: Vault) {
     val twoWay: Boolean get() = confirmed && prefs.getBoolean("beide_richtungen", false)
     /** Konto, in das die Läufe dieses Handys zuletzt hochgeladen wurden. */
     val owner: String get() = prefs.getString("besitzer", "").orEmpty()
-    val account: String get() = "$user auf ${address.removePrefix("https://")}"
+    val account: String get() = tr("$user auf ${address.removePrefix("https://")}", "$user on ${address.removePrefix("https://")}")
 
     /** Schlüssel für die Karte von CARTO, leer für OpenStreetMap. Ihn liefert nur der Server. */
     var mapKey: String

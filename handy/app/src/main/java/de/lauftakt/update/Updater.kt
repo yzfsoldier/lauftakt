@@ -1,5 +1,6 @@
 package de.lauftakt.update
 
+import de.lauftakt.tr
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -50,7 +51,7 @@ object Updater {
         if (busy || key.isEmpty()) return
         val app = context.applicationContext
         busy = true
-        status = "Suche nach Updates …"
+        status = tr("Suche nach Updates …", "Looking for updates …")
         scope.launch {
             status = try {
                 val client = ReleaseClient(key)
@@ -60,27 +61,27 @@ object Updater {
                 val file = file(app, release.code)
                 ready = false
                 when {
-                    available == null -> "Die App ist aktuell."
-                    !manual && metered(app) -> "Version ${release.name} ist da und wird im WLAN geladen."
+                    available == null -> tr("Die App ist aktuell.", "The app is up to date.")
+                    !manual && metered(app) -> tr("Version ${release.name} ist da und wird im WLAN geladen.", "Version ${release.name} is out and will be downloaded over Wi-Fi.")
                     else -> {
-                        status = "Lade Version ${release.name} …"
+                        status = tr("Lade Version ${release.name} …", "Downloading version ${release.name} …")
                         withContext(Dispatchers.IO) {
                             file.parentFile!!.run { deleteRecursively(); mkdirs() }
                             client.download(release, file)
                             verify(app, release, file)
                         }
                         ready = true
-                        "Version ${release.name} ist bereit."
+                        tr("Version ${release.name} ist bereit.", "Version ${release.name} is ready.")
                     }
                 }
             } catch (e: UpdateException) {
                 e.message.orEmpty()
             } catch (e: IOException) {
                 Log.w(TAG, "Update: ${e.javaClass.simpleName}")
-                "GitHub ist nicht erreichbar."
+                tr("GitHub ist nicht erreichbar.", "GitHub cannot be reached.")
             } catch (e: Exception) {
                 Log.e(TAG, "Update", e)
-                "Die Suche nach Updates ist fehlgeschlagen."
+                tr("Die Suche nach Updates ist fehlgeschlagen.", "The check for updates failed.")
             }
             busy = false
         }
@@ -105,13 +106,13 @@ object Updater {
         if (busy || !ready) return
         val app = context.applicationContext
         busy = true
-        status = "Installiere Version ${release.name} …"
+        status = tr("Installiere Version ${release.name} …", "Installing version ${release.name} …")
         scope.launch {
             try {
                 withContext(Dispatchers.IO) { commit(app, file(app, release.code)) }
             } catch (e: Exception) {
                 Log.e(TAG, "Installation", e)
-                failed("Die Installation ließ sich nicht starten.")
+                failed(tr("Die Installation ließ sich nicht starten.", "The installation could not be started."))
             }
         }
     }
@@ -144,7 +145,7 @@ object Updater {
     internal fun confirmationNeeded() {
         needsUser = true
         busy = false
-        status = "Bitte die Installation bestätigen."
+        status = tr("Bitte die Installation bestätigen.", "Please confirm the installation.")
     }
 
     internal fun failed(reason: String) {
@@ -161,7 +162,7 @@ object Updater {
         val info = context.packageManager.getPackageArchiveInfo(file.path, 0)
         if (info?.packageName != context.packageName || info.longVersionCode != release.code.toLong()) {
             file.delete()
-            throw UpdateException("Die geladene Datei gehört nicht zu dieser App.")
+            throw UpdateException(tr("Die geladene Datei gehört nicht zu dieser App.", "The downloaded file does not belong to this app."))
         }
     }
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from './lang'
   import { api, type User } from './api'
   import { forgetAppRequest, type AppRequest } from './appRequest'
   import type { Load } from './session'
@@ -28,17 +29,17 @@
 
 <div class="panel">
   {#if link}
-    <h1>Weiter in der App</h1>
-    <p class="soft">Öffnet sich die App nicht von selbst, tippe hier. Der Link gilt fünf Minuten.</p>
-    <a class="open" href={link}>Lauftakt öffnen</a>
-    <button onclick={onclose}>Hier zum Verlauf</button>
+    <h1>{tr('Weiter in der App', 'Continue in the app')}</h1>
+    <p class="soft">{tr('Öffnet sich die App nicht von selbst, tippe hier. Der Link gilt fünf Minuten.', 'If the app does not open by itself, tap here. The link works for five minutes.')}</p>
+    <a class="open" href={link}>{tr('Lauftakt öffnen', 'Open Lauftakt')}</a>
+    <button onclick={onclose}>{tr('Hier zum Verlauf', 'Go to the history here')}</button>
   {:else}
-    <h1>App verbinden?</h1>
-    <p>Die Lauftakt-App auf <strong>{request.device}</strong> möchte sich als <strong>{user.name}</strong> anmelden und deine Läufe und Bewertungen abgleichen.</p>
-    <p class="soft">Stimme nur zu, wenn du die Anmeldung gerade selbst in der App begonnen hast. Abmelden kannst du sie später unter „Konto“.</p>
+    <h1>{tr('App verbinden?', 'Connect the app?')}</h1>
+    <p>{tr('Die Lauftakt-App auf', 'The Lauftakt app on')} <strong>{request.device}</strong> {tr('möchte sich als', 'wants to sign in as')} <strong>{user.name}</strong> {tr('anmelden und deine Läufe und Bewertungen abgleichen.', 'and sync your runs and ratings.')}</p>
+    <p class="soft">{tr('Stimme nur zu, wenn du die Anmeldung gerade selbst in der App begonnen hast. Abmelden kannst du sie später unter „Konto“.', 'Only agree if you have just started the sign-in in the app yourself. You can sign it out later under “Account”.')}</p>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
-    <button class="main" onclick={connect} disabled={busy}>Verbinden</button>
-    <button onclick={cancel} disabled={busy}>Abbrechen</button>
+    <button class="main" onclick={connect} disabled={busy}>{tr('Verbinden', 'Connect')}</button>
+    <button onclick={cancel} disabled={busy}>{tr('Abbrechen', 'Cancel')}</button>
   {/if}
 </div>
 

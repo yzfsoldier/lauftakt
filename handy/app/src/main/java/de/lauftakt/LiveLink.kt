@@ -54,7 +54,7 @@ class LiveLink(context: Context, private val app: String, private val listener: 
     /** Erst nach einer Bedenkzeit wechseln, denn einzelne Nachrichten könnten noch durchkommen. */
     private val giveUp = Runnable {
         log("Wechsel zu Garmin Connect")
-        listener.onUnavailable("Die Nachrichten der Uhr sind nicht lesbar")
+        listener.onUnavailable(tr("Die Nachrichten der Uhr sind nicht lesbar", "The messages from the watch cannot be read"))
     }
 
     fun start() {
@@ -109,15 +109,15 @@ class LiveLink(context: Context, private val app: String, private val listener: 
     @SuppressLint("MissingPermission")
     private fun open(returned: Boolean) {
         if (stopped || paused || link != null) return
-        if (!WatchFetcher.permitted(context)) return listener.onUnavailable("Es fehlt die Erlaubnis „Geräte in der Nähe“")
+        if (!WatchFetcher.permitted(context)) return listener.onUnavailable(tr("Es fehlt die Erlaubnis „Geräte in der Nähe“", "The “Nearby devices” permission is missing"))
         val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter
         if (adapter?.isEnabled != true) {
-            listener.onStatus("Bluetooth ist ausgeschaltet")
+            listener.onStatus(tr("Bluetooth ist ausgeschaltet", "Bluetooth is switched off"))
             main.postDelayed(reopen, 30_000)
             return
         }
-        val watch = WatchFetcher.findWatch(adapter) ?: return listener.onUnavailable("Keine gekoppelte Garmin-Uhr gefunden")
-        listener.onStatus("Warte auf die Uhr")
+        val watch = WatchFetcher.findWatch(adapter) ?: return listener.onUnavailable(tr("Keine gekoppelte Garmin-Uhr gefunden", "No paired Garmin watch found"))
+        listener.onStatus(tr("Warte auf die Uhr", "Waiting for the watch"))
         val mine = ++round
         fun current() = mine == round
         var established = false
@@ -126,7 +126,7 @@ class LiveLink(context: Context, private val app: String, private val listener: 
                 if (current()) {
                     established = true
                     wake.acquire(15_000)
-                    listener.onStatus("Direkt mit der Uhr verbunden")
+                    listener.onStatus(tr("Direkt mit der Uhr verbunden", "Connected directly to the watch"))
                     session?.start()
                     listener.onConnected(returned)
                 }
@@ -136,11 +136,11 @@ class LiveLink(context: Context, private val app: String, private val listener: 
                 if (current()) {
                     log(reason)
                     wake.acquire(10_000)
-                    listener.onStatus("Uhr nicht erreichbar, verbinde neu")
+                    listener.onStatus(tr("Uhr nicht erreichbar, verbinde neu", "Watch out of reach, reconnecting"))
                     release()
                     // Klappt schon der Aufbau nicht, seltener versuchen; das schont den Akku.
                     main.postDelayed(reopen, if (established) 1000L else 30_000L)
-                    if (reason == GattLink.NO_MESSAGES) listener.onUnavailable("Die Uhr unterstützt es nicht")
+                    if (reason == GattLink.NO_MESSAGES) listener.onUnavailable(tr("Die Uhr unterstützt es nicht", "The watch does not support it"))
                 }
             },
             messages = {

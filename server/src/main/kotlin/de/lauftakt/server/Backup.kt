@@ -1,5 +1,6 @@
 package de.lauftakt.server
 
+import de.lauftakt.tr
 import org.slf4j.LoggerFactory
 import org.sqlite.SQLiteConfig
 import java.io.IOException
@@ -76,15 +77,15 @@ class Backup(private val db: Database, private val data: Path, private val clock
         fun <T> open(file: Path, block: Connection.() -> T): T = try {
             SQLiteConfig().createConnection("jdbc:sqlite:$file").use { copy ->
                 val problems = copy.query("PRAGMA integrity_check") { it.getString(1) }
-                if (problems != listOf("ok")) throw IOException("${file.fileName} ist beschädigt.")
-                if (copy.query("PRAGMA foreign_key_check") {}.isNotEmpty()) throw IOException("${file.fileName} ist unvollständig.")
+                if (problems != listOf("ok")) throw IOException(tr("${file.fileName} ist beschädigt.", "${file.fileName} is damaged."))
+                if (copy.query("PRAGMA foreign_key_check") {}.isNotEmpty()) throw IOException(tr("${file.fileName} ist unvollständig.", "${file.fileName} is incomplete."))
                 val version = copy.query("PRAGMA user_version") { it.getInt(1) }.single()
-                if (version == 0) throw IOException("${file.fileName} enthält keine Lauftakt-Daten.")
-                if (version > Database.MIGRATIONS.size) throw IOException("${file.fileName} stammt von einer neueren Version des Servers.")
+                if (version == 0) throw IOException(tr("${file.fileName} enthält keine Lauftakt-Daten.", "${file.fileName} contains no Lauftakt data."))
+                if (version > Database.MIGRATIONS.size) throw IOException(tr("${file.fileName} stammt von einer neueren Version des Servers.", "${file.fileName} comes from a newer version of the server."))
                 copy.block()
             }
         } catch (e: SQLException) {
-            throw IOException("${file.fileName} ist nicht lesbar oder beschädigt.", e)
+            throw IOException(tr("${file.fileName} ist nicht lesbar oder beschädigt.", "${file.fileName} cannot be read or is damaged."), e)
         }
 
         /** Vollständige Kopie mit Rechten nur für diesen Nutzer. */

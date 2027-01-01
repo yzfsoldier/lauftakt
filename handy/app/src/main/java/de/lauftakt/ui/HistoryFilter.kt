@@ -1,5 +1,6 @@
 package de.lauftakt.ui
 
+import de.lauftakt.tr
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,17 +40,17 @@ internal fun HistoryFilter(filter: RunFilter, years: List<Int>, onChange: (RunFi
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         OutlinedTextField(
             filter.text, { onChange(filter.copy(text = it.take(100))) }, Modifier.fillMaxWidth(),
-            label = { Text("Suche") }, placeholder = { Text("Ort, Monat, Wetter, Notiz") }, singleLine = true,
+            label = { Text(tr("Suche", "Search")) }, placeholder = { Text(tr("Ort, Monat, Wetter, Notiz", "Place, month, weather, note")) }, singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Choice("Jahr", filter.year, years, Int::toString) { onChange(filter.copy(year = it)) }
-            Choice("Länge", filter.length, RunFilter.Length.entries, { it.label }) { onChange(filter.copy(length = it)) }
+            Choice(tr("Jahr", "Year"), filter.year, years, Int::toString) { onChange(filter.copy(year = it)) }
+            Choice(tr("Länge", "Distance"), filter.length, RunFilter.Length.entries, { it.label }) { onChange(filter.copy(length = it)) }
             if (filter.active) {
                 TextButton({
                     focus.clearFocus()
                     onChange(RunFilter())
-                }) { Text("Zurücksetzen") }
+                }) { Text(tr("Zurücksetzen", "Reset")) }
             }
         }
     }
@@ -62,7 +63,7 @@ private fun <T : Any> Choice(name: String, chosen: T?, options: List<T>, label: 
         FilterChip(chosen != null, { open = true }, { Text(if (chosen == null) "$name ▾" else "${label(chosen)} ▾") })
         DropdownMenu(open, { open = false }) {
             for (option in listOf(null) + options) {
-                DropdownMenuItem({ Text(option?.let(label) ?: "Alle") }, {
+                DropdownMenuItem({ Text(option?.let(label) ?: tr("Alle", "All")) }, {
                     open = false
                     onChoose(option)
                 })

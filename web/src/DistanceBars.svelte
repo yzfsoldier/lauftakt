@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from './lang'
   import type { Bucket } from './api'
   import { km, pace } from './format'
 
@@ -40,10 +41,10 @@
     })
   })
   const text = $derived.by(() => {
-    if (picked === null || !buckets[picked]) return 'Kilometer'
+    if (picked === null || !buckets[picked]) return tr('Kilometer', 'Kilometres')
     const { name, summary } = buckets[picked]
-    if (summary.pace === null) return `${name}: kein Lauf`
-    return `${name}: ${km(summary.distanceM)} km · ${pace(summary.pace)} min/km${summary.runs === 1 ? '' : ` · ${summary.runs} Läufe`}`
+    if (summary.pace === null) return tr(`${name}: kein Lauf`, `${name}: no run`)
+    return tr(`${name}: ${km(summary.distanceM)} km · ${pace(summary.pace)} min/km${summary.runs === 1 ? '' : ` · ${summary.runs} Läufe`}`, `${name}: ${km(summary.distanceM)} km · ${pace(summary.pace)} min/km${summary.runs === 1 ? '' : ` · ${summary.runs} runs`}`)
   })
 
   function pick(event: PointerEvent) {
@@ -61,7 +62,7 @@
 <p class="soft" aria-live="polite">{text}</p>
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 <div
-  role="application" aria-label="Diagramm Distanz. Mit den Pfeiltasten Werte ablesen." tabindex="0" bind:clientWidth={width}
+  role="application" aria-label={tr('Diagramm Distanz. Mit den Pfeiltasten Werte ablesen.', 'Distance chart. Use the arrow keys to read values.')} tabindex="0" bind:clientWidth={width}
   onpointermove={(e) => e.pointerType === 'mouse' && pick(e)} onpointerdown={pick} onpointerleave={(e) => e.pointerType === 'mouse' && (picked = null)} onkeydown={move}
 >
   <svg {width} height={HEIGHT} aria-hidden="true">

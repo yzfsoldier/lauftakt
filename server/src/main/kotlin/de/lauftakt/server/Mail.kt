@@ -1,5 +1,6 @@
 package de.lauftakt.server
 
+import de.lauftakt.tr
 import jakarta.mail.Authenticator
 import jakarta.mail.Message
 import jakarta.mail.MessagingException
@@ -60,6 +61,6 @@ class Mailer(private val config: MailConfig, private val origin: String) {
 
         /** Groß- und Kleinschreibung zählt nicht, damit jede Adresse nur zu einem Konto gehört. */
         fun address(text: String): String = Accounts.normalize(text).takeIf { it.length <= 254 && ADDRESS.matches(it) }
-            ?: throw InvalidInput("Das ist keine gültige E-Mail-Adresse.")
+            ?: throw InvalidInput(tr("Das ist keine gültige E-Mail-Adresse.", "This is not a valid email address."))
     }
 }

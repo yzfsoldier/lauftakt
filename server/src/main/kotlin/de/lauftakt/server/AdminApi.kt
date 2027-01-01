@@ -1,5 +1,6 @@
 package de.lauftakt.server
 
+import de.lauftakt.tr
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.createRouteScopedPlugin
@@ -39,7 +40,7 @@ import java.time.Clock
 /** Nur nach [LoginRequired]. Die Rolle kommt bei jeder Anfrage frisch aus der Datenbank. */
 private val AdminRequired = createRouteScopedPlugin("AdminRequired") {
     onCall { call ->
-        if (call.session.user.role != Role.ADMIN) throw ApiError(HttpStatusCode.Forbidden, "Das dürfen nur Admins.")
+        if (call.session.user.role != Role.ADMIN) throw ApiError(HttpStatusCode.Forbidden, tr("Das dürfen nur Admins.", "Only admins may do that."))
     }
 }
 
@@ -48,7 +49,7 @@ internal fun Route.administration(config: Config, administration: Administration
     install(AdminRequired)
 
     suspend fun ApplicationCall.change(action: (User, Long) -> Unit) {
-        val id = parameters["id"]?.toLongOrNull() ?: throw ApiError(HttpStatusCode.NotFound, "Dieses Konto gibt es nicht.")
+        val id = parameters["id"]?.toLongOrNull() ?: throw ApiError(HttpStatusCode.NotFound, tr("Dieses Konto gibt es nicht.", "This account does not exist."))
         withContext(Dispatchers.IO) { action(session.user, id) }
         respond(HttpStatusCode.NoContent)
     }
@@ -65,7 +66,7 @@ internal fun Route.administration(config: Config, administration: Administration
                         )
                     },
                     administration.invites().map { InviteAnswer(it.id, it.createdBy, it.expiresAt, it.email) },
-                    administration.log().map { LogAnswer(it.at, it.actor, it.action) },
+                    administration.log().map { LogAnswer(it.at, LogText.show(it.actor), LogText.show(it.action)) },
                     runs.freeSpace(), config.oidc == null || administration.passwordLogin, config.oidc != null && session.oidc,
                     Backup.last(config.data),
                 )
@@ -85,13 +86,13 @@ internal fun Route.administration(config: Config, administration: Administration
     }
     post("/users/{id}/logout") { call.change(administration::endSessions) }
     post("/users/{id}/password") {
-        val id = call.parameters["id"]?.toLongOrNull() ?: throw ApiError(HttpStatusCode.NotFound, "Dieses Konto gibt es nicht.")
+        val id = call.parameters["id"]?.toLongOrNull() ?: throw ApiError(HttpStatusCode.NotFound, tr("Dieses Konto gibt es nicht.", "This account does not exist."))
         call.respond(NewPasswordAnswer(withContext(Dispatchers.IO) { administration.resetPassword(call.session.user, id) }))
     }
     delete("/users/{id}") { call.change { admin, id -> runs.remove(id) { administration.delete(admin, id) } } }
     post("/invites") {
         val email = call.receive<NewInviteRequest>().email?.let(Mailer::address)
-        if (email != null && letters == null) throw ApiError(HttpStatusCode.Conflict, "Der Server kann keine Mails verschicken.")
+        if (email != null && letters == null) throw ApiError(HttpStatusCode.Conflict, tr("Der Server kann keine Mails verschicken.", "The server cannot send emails."))
         val answer = withContext(Dispatchers.IO) {
             administration.requirePasswords(config)
             val admin = call.session.user
@@ -115,7 +116,7 @@ internal fun Route.administration(config: Config, administration: Administration
     post("/password-login") {
         val on = call.receive<SwitchRequest>().on
         if (!on && (config.oidc == null || !call.session.oidc)) {
-            throw ApiError(HttpStatusCode.Conflict, "Melde dich zuerst über ${config.oidc?.label ?: "einen Anbieter"} an, damit du dich nicht aussperrst.")
+            throw ApiError(HttpStatusCode.Conflict, tr("Melde dich zuerst über ${config.oidc?.label ?: "einen Anbieter"} an, damit du dich nicht aussperrst.", "Sign in through ${config.oidc?.label ?: "a provider"} first, so that you do not lock yourself out."))
         }
         withContext(Dispatchers.IO) { administration.setPasswordLogin(call.session.user.name, on) }
         call.respond(HttpStatusCode.NoContent)
@@ -125,7 +126,7 @@ internal fun Route.administration(config: Config, administration: Administration
 /** Ohne Anmeldung erreichbar, geschützt durch den Schlüssel im Einladungslink. */
 internal fun Route.invites(config: Config, accounts: Accounts, administration: Administration, cookies: SafeCookie, clock: Clock) {
     val attempts = Throttle(30, clock)
-    fun gone(): Nothing = throw ApiError(HttpStatusCode.NotFound, "Diese Einladung gilt nicht mehr. Bitte lass dir eine neue schicken.")
+    fun gone(): Nothing = throw ApiError(HttpStatusCode.NotFound, tr("Diese Einladung gilt nicht mehr. Bitte lass dir eine neue schicken.", "This invitation is no longer valid. Please ask for a new one."))
 
     post("/invite") {
         val request = call.receive<InviteRequest>()
@@ -148,6 +149,6 @@ internal fun Route.invites(config: Config, accounts: Accounts, administration: A
 /** Ohne Anbieter bleibt das Passwort der einzige Weg hinein, auch wenn es früher ausgeschaltet wurde. */
 internal fun Administration.requirePasswords(config: Config) {
     if (config.oidc != null && !passwordLogin) {
-        throw ApiError(HttpStatusCode.Forbidden, "Die Anmeldung mit Passwort ist ausgeschaltet. Bitte melde dich über ${config.oidc.label} an.")
+        throw ApiError(HttpStatusCode.Forbidden, tr("Die Anmeldung mit Passwort ist ausgeschaltet. Bitte melde dich über ${config.oidc.label} an.", "Signing in with a password is switched off. Please sign in through ${config.oidc.label}."))
     }
 }

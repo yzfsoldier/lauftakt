@@ -1,5 +1,6 @@
 package de.lauftakt.server
 
+import de.lauftakt.tr
 import de.lauftakt.rating.Feeling
 import de.lauftakt.rating.RunRating
 import de.lauftakt.report.RunReport
@@ -66,7 +67,7 @@ internal fun Route.services(store: RunStore, reports: Reports, clock: Clock) {
         val request = call.receive<WebRating>()
         if (request.effort?.let { it in 1..RunRating.MAX_EFFORT } == false || request.feeling?.let { it in 1..Feeling.entries.size } == false ||
             request.note.length > RunRating.MAX_NOTE
-        ) throw InvalidInput("Diese Bewertung ist nicht gültig.")
+        ) throw InvalidInput(tr("Diese Bewertung ist nicht gültig.", "This rating is not valid."))
         val rating = RunRating(request.effort, request.feeling?.let { Feeling.entries[it - 1] }, request.note.trim())
         call.onRun { user, id -> store.rate(user, id, rating.takeUnless { it.isEmpty }?.toJson()).takeIf { it } }
         call.respond(HttpStatusCode.NoContent)

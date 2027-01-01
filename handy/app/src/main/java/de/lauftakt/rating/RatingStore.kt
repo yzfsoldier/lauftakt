@@ -1,5 +1,6 @@
 package de.lauftakt.rating
 
+import de.lauftakt.tr
 import android.util.Log
 import java.io.File
 import java.io.IOException
@@ -34,7 +35,7 @@ object RatingStore {
         // Erst vollständig schreiben, damit ein Abbruch die alte Notiz nicht zerstört.
         val temp = File(directory, "bewertung.tmp")
         temp.writeText(rating.toJson())
-        if (!temp.renameTo(file(directory, runId))) throw IOException("Bewertung nicht gespeichert")
+        if (!temp.renameTo(file(directory, runId))) throw IOException(tr("Bewertung nicht gespeichert", "Rating not saved"))
         if (changedAt > 0) file(directory, runId).setLastModified(changedAt)
         ratings = ratings + (runId to rating)
     }

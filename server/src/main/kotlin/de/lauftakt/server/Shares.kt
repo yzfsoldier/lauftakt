@@ -1,5 +1,6 @@
 package de.lauftakt.server
 
+import de.lauftakt.tr
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
@@ -98,10 +99,10 @@ internal fun Route.shared(config: Config, shares: Shares, store: RunStore) = get
             val answer = run.answer(stored, store.places(share.userId), share.zone).copy(rating = null)
             SharedRunAnswer(
                 if (share.hideEnds) answer.copy(course = answer.course.withoutEnds()) else answer, share.zone.id,
-                config.sharedMap,
+                config.sharedMap?.translated(),
             )
         }
-    } ?: throw ApiError(HttpStatusCode.NotFound, "Diesen Link gibt es nicht oder nicht mehr.")
+    } ?: throw ApiError(HttpStatusCode.NotFound, tr("Diesen Link gibt es nicht oder nicht mehr.", "This link does not exist or no longer works."))
     call.respond(answer)
 }
 

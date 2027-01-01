@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from './lang'
   import { api, type RunShoe, type Shoe } from './api'
   import type { Load } from './session'
 
@@ -28,12 +29,12 @@
 
 {#if shoes.length || error}
   <section class="panel">
-    <h2>Schuh</h2>
+    <h2>{tr('Schuh', 'Shoes')}</h2>
     {#if shoes.length}
-      <select aria-label="Schuh" value={shoe?.id ?? ''} onchange={choose} disabled={busy}>
-        <option value="">Kein Schuh</option>
+      <select aria-label={tr('Schuh', 'Shoes')} value={shoe?.id ?? ''} onchange={choose} disabled={busy}>
+        <option value="">{tr('Kein Schuh', 'No shoes')}</option>
         {#each shoes as option (option.id)}
-          <option value={option.id}>{option.size ? `${option.model}, Größe ${option.size}` : option.model}</option>
+          <option value={option.id}>{option.size ? tr(`${option.model}, Größe ${option.size}`, `${option.model}, size ${option.size}`) : option.model}</option>
         {/each}
       </select>
     {/if}

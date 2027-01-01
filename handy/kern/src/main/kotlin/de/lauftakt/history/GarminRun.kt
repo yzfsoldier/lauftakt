@@ -1,5 +1,6 @@
 package de.lauftakt.history
 
+import de.lauftakt.tr
 import java.io.IOException
 import java.util.Locale
 import kotlin.math.abs
@@ -62,7 +63,7 @@ class GarminRun private constructor(private val rows: List<Row>, private val tot
             !plausible(new.distanceM.toLong(), record.distanceM.toLong(), distanceM.toLong()) ||
             !plausible(new.durationMs, record.durationMs, durationMs)
         ) {
-            throw IOException("Ergänzen würde den Lauf ${record.id} verändern")
+            throw IOException(tr("Ergänzen würde den Lauf ${record.id} verändern", "Completing would change run ${record.id}"))
         }
         return completed
     }
@@ -168,7 +169,7 @@ class GarminRun private constructor(private val rows: List<Row>, private val tot
             ?.takeIf { abs(it.wallMs - time) <= MAX_GAP_MS }
     }
 
-    class NotARun : IOException("Kein Lauf")
+    class NotARun : IOException(tr("Kein Lauf", "Not a run"))
 
     companion object {
         private val COLUMNS = listOf(

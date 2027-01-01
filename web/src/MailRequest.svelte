@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from './lang'
   import { api, message } from './api'
   import { follow } from './router.svelte'
 
@@ -26,29 +27,28 @@
 </script>
 
 <form class="panel" onsubmit={submit}>
-  <h1>{purpose === 'password' ? 'Passwort vergessen' : 'Konto erstellen'}</h1>
+  <h1>{purpose === 'password' ? tr('Passwort vergessen', 'Forgot password') : tr('Konto erstellen', 'Create account')}</h1>
   {#if sent}
-    <p class="done" role="status">Sieh in dein Postfach.</p>
+    <p class="done" role="status">{tr('Sieh in dein Postfach.', 'Check your inbox.')}</p>
     <p class="soft">
       {#if purpose === 'password'}
-        Gehört dazu ein Konto mit bestätigter E-Mail-Adresse, ist ein Link unterwegs. Er gilt eine Stunde. Kommt nichts an, kann dir der Admin
-        ein neues Passwort geben.
+        {tr('Gehört dazu ein Konto mit bestätigter E-Mail-Adresse, ist ein Link unterwegs. Er gilt eine Stunde. Kommt nichts an, kann dir der Admin ein neues Passwort geben.', 'If there is an account with a confirmed email address, a link is on its way. It works for one hour. If nothing arrives, the admin can give you a new password.')}
       {:else}
-        Der Link zum Anlegen deines Kontos ist unterwegs. Er gilt 24 Stunden.
+        {tr('Der Link zum Anlegen deines Kontos ist unterwegs. Er gilt 24 Stunden.', 'The link to create your account is on its way. It works for 24 hours.')}
       {/if}
     </p>
   {:else}
     {#if purpose === 'password'}
-      <label>Name oder E-Mail-Adresse <input bind:value name="username" autocomplete="username" autocapitalize="none" required maxlength="254" /></label>
+      <label>{tr('Name oder E-Mail-Adresse', 'Name or email address')} <input bind:value name="username" autocomplete="username" autocapitalize="none" required maxlength="254" /></label>
     {:else}
       <label>
-        E-Mail-Adresse
+        {tr('E-Mail-Adresse', 'Email address')}
         <input bind:value type="email" name="email" autocomplete="email" required maxlength="254" />
-        <small>Du bekommst einen Link, über den du Name und Passwort wählst.</small>
+        <small>{tr('Du bekommst einen Link, über den du Name und Passwort wählst.', 'You will get a link to choose your name and password.')}</small>
       </label>
     {/if}
     {#if error}<p class="error" role="alert">{error}</p>{/if}
-    <button class="main" disabled={busy}>Link anfordern</button>
+    <button class="main" disabled={busy}>{tr('Link anfordern', 'Request link')}</button>
   {/if}
-  <a href="/" onclick={follow}>Zur Anmeldung</a>
+  <a href="/" onclick={follow}>{tr('Zur Anmeldung', 'To the sign-in')}</a>
 </form>

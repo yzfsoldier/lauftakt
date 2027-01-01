@@ -1,12 +1,15 @@
 package de.lauftakt.map
 
+import de.lauftakt.tr
 import java.net.URLEncoder
 
 /** Woher die Kacheln kommen. */
-enum class MapSource(val attribution: String, val attributionUrl: String) {
-    OPENSTREETMAP("© OpenStreetMap-Mitwirkende", "https://www.openstreetmap.org/copyright"),
-    CARTO_LIGHT("© OpenStreetMap-Mitwirkende © CARTO", "https://carto.com/attribution/"),
-    CARTO_DARK("© OpenStreetMap-Mitwirkende © CARTO", "https://carto.com/attribution/");
+enum class MapSource(private val credit: String, val attributionUrl: String) {
+    OPENSTREETMAP("%s", "https://www.openstreetmap.org/copyright"),
+    CARTO_LIGHT("%s © CARTO", "https://carto.com/attribution/"),
+    CARTO_DARK("%s © CARTO", "https://carto.com/attribution/");
+
+    val attribution get() = credit.format(tr("© OpenStreetMap-Mitwirkende", "© OpenStreetMap contributors"))
 
     /** [key] braucht nur CARTO. Die Adresse enthält ihn und gehört deshalb nicht ins Protokoll. */
     fun url(tile: MapTile, key: String): String {

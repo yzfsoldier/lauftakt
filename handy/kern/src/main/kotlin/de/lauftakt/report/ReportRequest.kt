@@ -1,5 +1,7 @@
 package de.lauftakt.report
 
+import de.lauftakt.Lang
+import de.lauftakt.tr
 import de.lauftakt.history.RunParser
 import de.lauftakt.history.RunPoint
 import de.lauftakt.history.RunRecord
@@ -10,7 +12,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -23,11 +24,9 @@ object ReportRequest {
     /** Kürzere Läufe taugen nicht zum Vergleich. */
     const val MIN_COMPARED_M = 1000
 
-    private val DATE = DateTimeFormatter.ofPattern("d. MMMM yyyy", Locale.GERMANY)
-
     // Die Regeln zum Inhalt sind mit Qwen4-35B-A3B an echten Läufen erprobt; Änderungen dort erneut prüfen.
-    private val RULES = """
-        Du wertest Läufe aus und schreibst auf Deutsch, per Du, sachlich und freundlich.
+    private fun rules(language: String, extra: String) = """
+        Du wertest Läufe aus und schreibst auf $language, per Du, sachlich und freundlich.$extra
 
         Regeln:
         - Steht unter ziel_des_laeufers ein Ziel, richte Bericht und Vorschläge danach aus. Ist es leer, unterstelle keines und beschreibe den Lauf neutral. Das Zieltempo ist nur die Einstellung für diesen einen Lauf.
@@ -60,13 +59,17 @@ object ReportRequest {
         "additionalProperties":false,"required":["vorschlag","begruendung"],
         "properties":{"vorschlag":{"type":"string"},"begruendung":{"type":"string"}}}}}}"""
 
+    /** Die Regeln bleiben deutsch, weil sie so erprobt sind. Nur die Antwort wechselt die Sprache. */
+    private const val ENGLISH = " Alle Texte in fazit, titel, text, vorschlag und begruendung sind auf Englisch (britische Schreibweise, Dezimalpunkt)," +
+        " auch wenn diese Regeln deutsch sind. Die notiz und das Ziel dürfen deutsch sein, du antwortest trotzdem auf Englisch."
+
     /** Kennzahlen und Verlauf als JSON-Text, so wie das Modell sie sieht. */
     fun data(
         zone: ZoneId, run: RunRecord, previous: RunRecord?, goal: String, weather: Map<Long, Weather> = emptyMap(),
         ratings: Map<Long, RunRating> = emptyMap(),
     ): String = JSONObject()
         .put("ziel_des_laeufers", goal)
-        .put("zielbereich", "bis zu ${(RunParser.TOLERANCE * 100).roundToInt()} % schneller oder langsamer als das Zieltempo")
+        .put("zielbereich", tr("bis zu ${(RunParser.TOLERANCE * 100).roundToInt()} % schneller oder langsamer als das Zieltempo", "up to ${(RunParser.TOLERANCE * 100).roundToInt()} % faster or slower than the target pace"))
         .put("aktueller_lauf", summary(zone, run, weather[run.id], ratings[run.id]))
         .put("verlauf", JSONArray(course(run, weather[run.id])))
         .put("fruehere_laeufe", JSONArray(listOfNotNull(previous?.let { summary(zone, it, weather[it.id], ratings[it.id]) })))
@@ -78,7 +81,7 @@ object ReportRequest {
         .put(
             "messages",
             JSONArray()
-                .put(JSONObject().put("role", "system").put("content", RULES))
+                .put(JSONObject().put("role", "system").put("content", tr(rules("Deutsch", ""), rules("Englisch", ENGLISH))))
                 .put(JSONObject().put("role", "user").put("content", "Werte den aktuellen Lauf aus.\n\n$data")),
         )
         .put("temperature", 0.3)
@@ -98,8 +101,8 @@ object ReportRequest {
         val target = run.targetPaceSeconds
         fun rated(pace: Int) = if (target == null) null else relation(pace, target)
         val o = JSONObject()
-            .put("datum", Instant.ofEpochMilli(run.startedAtMs).atZone(zone).format(DATE))
-            .put("distanz", String.format(Locale.GERMANY, "%.2f km", run.distanceM / 1000.0))
+            .put("datum", Instant.ofEpochMilli(run.startedAtMs).atZone(zone).format(Lang.date("d. MMMM yyyy", "d MMMM yyyy")))
+            .put("distanz", Lang.number("%.2f km", run.distanceM / 1000.0))
             .put("laufzeit", "${minutes((run.durationMs / 1000.0).roundToInt())} min")
         if (target != null) o.put("zieltempo", pace(target))
         o.put("tempo_im_schnitt", pace(run.paceSeconds) + (rated(run.paceSeconds)?.let { " ($it)" } ?: ""))
@@ -111,34 +114,34 @@ object ReportRequest {
             o.put("anteil_der_laufzeit_zu_langsam", "${(100 - good - fast).coerceAtLeast(0)} %")
         }
         val kilometers = run.splits.filter { it.label.toIntOrNull() != null }.map { split ->
-            "Kilometer ${split.label}: ${pace(split.paceSeconds)}" + (rated(split.paceSeconds)?.let { ", $it" } ?: "") +
-                (pulse(run, split.label.toInt())?.let { ", Puls $it" } ?: "")
+            tr("Kilometer ${split.label}: ${pace(split.paceSeconds)}", "Kilometre ${split.label}: ${pace(split.paceSeconds)}") + (rated(split.paceSeconds)?.let { ", $it" } ?: "") +
+                (pulse(run, split.label.toInt())?.let { tr(", Puls $it", ", heart rate $it") } ?: "")
         }
         o.put("kilometer", JSONArray(kilometers))
         o.put("tempo_erste_haelfte", pace(run.firstHalfPace))
         o.put("tempo_zweite_haelfte", pace(run.secondHalfPace))
-        run.cadence?.let { o.put("schrittfrequenz", "$it Schritte/min") }
-        run.heartRate?.let { o.put("puls_im_schnitt", "$it Schläge/min") }
-        run.maxHeartRate?.let { o.put("hoechster_puls", "$it Schläge/min") }
+        run.cadence?.let { o.put("schrittfrequenz", tr("$it Schritte/min", "$it steps/min")) }
+        run.heartRate?.let { o.put("puls_im_schnitt", tr("$it Schläge/min", "$it bpm")) }
+        run.maxHeartRate?.let { o.put("hoechster_puls", tr("$it Schläge/min", "$it bpm")) }
         run.ascentM?.let { o.put("anstieg", "$it m") }
         run.descentM?.let { o.put("abstieg", "$it m") }
         fun running(name: String, all: Float?, unit: String, format: String, value: (RunPoint) -> Float?) {
             if (all == null) return
             fun half(second: Boolean) = run.points.filter { (it.distanceM > run.distanceM / 2) == second }
                 .mapNotNull(value).takeIf { it.isNotEmpty() }?.average()
-            fun text(number: Double) = String.format(Locale.GERMANY, format, number)
+            fun text(number: Double) = Lang.number(format, number)
             val first = half(false)
             val second = half(true)
             o.put(name, "${text(all.toDouble())} $unit" +
-                if (first != null && second != null) " (erste Hälfte ${text(first)}, zweite Hälfte ${text(second)})" else "")
+                if (first != null && second != null) tr(" (erste Hälfte ${text(first)}, zweite Hälfte ${text(second)})", " (first half ${text(first)}, second half ${text(second)})") else "")
         }
         running("bodenkontaktzeit", run.contactMs?.toFloat(), "ms", "%.0f") { it.contactMs }
         running("vertikale_bewegung", run.oscillationCm, "cm", "%.1f") { it.oscillationCm }
         running("schrittlaenge", run.stepM, "m", "%.2f") { it.stepM }
         val heights = run.stretches.mapNotNull { it.altitudeM }
-        if (heights.isNotEmpty()) o.put("hoehe", "zwischen ${heights.min()} und ${heights.max()} m")
-        o.put("pausen", if (run.pauses == 0) "keine" else "${run.pauses}, zusammen ${(run.pausedMs / 1000.0).roundToInt()} s")
-        rating?.effort?.let { o.put("anstrengung", "$it von ${RunRating.MAX_EFFORT} (${RunRating.effortLabel(it)})") }
+        if (heights.isNotEmpty()) o.put("hoehe", tr("zwischen ${heights.min()} und ${heights.max()} m", "between ${heights.min()} and ${heights.max()} m"))
+        o.put("pausen", if (run.pauses == 0) tr("keine", "none") else tr("${run.pauses}, zusammen ${(run.pausedMs / 1000.0).roundToInt()} s", "${run.pauses}, ${(run.pausedMs / 1000.0).roundToInt()} s in total"))
+        rating?.effort?.let { o.put("anstrengung", tr("$it von ${RunRating.MAX_EFFORT} (${RunRating.effortLabel(it)})", "$it of ${RunRating.MAX_EFFORT} (${RunRating.effortLabel(it)})")) }
         rating?.feeling?.let { o.put("gefuehl", it.label) }
         rating?.note?.takeIf { it.isNotBlank() }?.let { o.put("notiz", it) }
         weather?.let { o.put("wetter", describe(run, it)) }
@@ -151,13 +154,13 @@ object ReportRequest {
             .mapNotNull { it.heartRate }.takeIf { it.isNotEmpty() }?.average()?.roundToInt()
 
     private fun describe(run: RunRecord, weather: Weather): String {
-        val rain = if (weather.precipitation <= 0) "kein Niederschlag"
-        else String.format(Locale.GERMANY, "%.1f mm Niederschlag pro Stunde", weather.precipitation)
-        return "${weather.description}, ${weather.temperature.roundToInt()} °C, gefühlt ${weather.apparent.roundToInt()} °C, " +
-            "$rain, Wind ${weather.wind.roundToInt()} km/h${weather.windOrigin?.let { " aus $it" } ?: ""}, Böen ${weather.gusts.roundToInt()} km/h, " +
-            "Luftfeuchtigkeit ${weather.humidity} %" + (Headwind.of(run, weather)?.let {
-                ", Gegenwind auf etwa ${(it.against * 100).roundToInt()} % der Strecke, " +
-                    "Rückenwind auf etwa ${(it.behind * 100).roundToInt()} %"
+        val rain = if (weather.precipitation <= 0) tr("kein Niederschlag", "no precipitation")
+        else Lang.number(tr("%.1f mm Niederschlag pro Stunde", "%.1f mm of precipitation per hour"), weather.precipitation)
+        return tr("${weather.description}, ${weather.temperature.roundToInt()} °C, gefühlt ${weather.apparent.roundToInt()} °C, ", "${weather.description}, ${weather.temperature.roundToInt()} °C, feels like ${weather.apparent.roundToInt()} °C, ") +
+            tr("$rain, Wind ${weather.wind.roundToInt()} km/h${weather.windOrigin?.let { " aus $it" } ?: ""}, Böen ${weather.gusts.roundToInt()} km/h, ", "$rain, wind ${weather.wind.roundToInt()} km/h${weather.windOrigin?.let { " from the $it" } ?: ""}, gusts ${weather.gusts.roundToInt()} km/h, ") +
+            tr("Luftfeuchtigkeit ${weather.humidity} %", "humidity ${weather.humidity} %") + (Headwind.of(run, weather)?.let {
+                tr(", Gegenwind auf etwa ${(it.against * 100).roundToInt()} % der Strecke, ", ", headwind on about ${(it.against * 100).roundToInt()} % of the route, ") +
+                    tr("Rückenwind auf etwa ${(it.behind * 100).roundToInt()} %", "tailwind on about ${(it.behind * 100).roundToInt()} %")
             } ?: "")
     }
 
@@ -180,16 +183,16 @@ object ReportRequest {
     }
 
     private fun cueName(cue: String) = when (cue) {
-        "FOLLOW_BEAT", "SHORTER_STEPS" -> "langsamer"
-        "FASTER" -> "schneller"
-        "ON_TARGET" -> "Tempo passt"
-        "NO_DATA" -> "keine Daten"
+        "FOLLOW_BEAT", "SHORTER_STEPS" -> tr("langsamer", "slower")
+        "FASTER" -> tr("schneller", "faster")
+        "ON_TARGET" -> tr("Tempo passt", "pace is right")
+        "NO_DATA" -> tr("keine Daten", "no data")
         else -> cue
     }
 
     private fun relation(pace: Int, target: Int): String {
         val d = pace - target
-        return if (d == 0) "genau im Ziel" else "${abs(d)} s pro km ${if (d > 0) "langsamer" else "schneller"} als das Ziel"
+        return if (d == 0) tr("genau im Ziel", "exactly on target") else tr("${abs(d)} s pro km ${if (d > 0) "langsamer" else "schneller"} als das Ziel", "${abs(d)} s per km ${if (d > 0) "slower" else "faster"} than the target")
     }
 
     private fun minutes(seconds: Int) = String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60)

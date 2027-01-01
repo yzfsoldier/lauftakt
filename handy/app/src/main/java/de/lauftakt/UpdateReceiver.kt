@@ -34,11 +34,11 @@ class UpdateReceiver : BroadcastReceiver() {
                 context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
             PackageInstaller.STATUS_SUCCESS -> Unit
-            PackageInstaller.STATUS_FAILURE_ABORTED -> Updater.failed("Installation abgebrochen.")
+            PackageInstaller.STATUS_FAILURE_ABORTED -> Updater.failed(tr("Installation abgebrochen.", "Installation cancelled."))
             PackageInstaller.STATUS_FAILURE_CONFLICT, PackageInstaller.STATUS_FAILURE_INCOMPATIBLE ->
-                Updater.failed("Android lehnt das Update ab, vermutlich passt die Signatur nicht.")
-            PackageInstaller.STATUS_FAILURE_STORAGE -> Updater.failed("Zu wenig Speicherplatz.")
-            else -> Updater.failed("Installation fehlgeschlagen (Status $status).")
+                Updater.failed(tr("Android lehnt das Update ab, vermutlich passt die Signatur nicht.", "Android rejects the update, probably because the signature does not match."))
+            PackageInstaller.STATUS_FAILURE_STORAGE -> Updater.failed(tr("Zu wenig Speicherplatz.", "Not enough storage space."))
+            else -> Updater.failed(tr("Installation fehlgeschlagen (Status $status).", "Installation failed (status $status)."))
         }
     }
 

@@ -1,5 +1,6 @@
 package de.lauftakt.ui
 
+import de.lauftakt.tr
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,7 +32,7 @@ private val STEPS = listOf(1, 2, 5, 10, 20, 50, 100, 200, 500, 1000)
 @Composable
 fun DistanceBars(buckets: List<Bucket>) {
     var picked by remember(buckets) { mutableStateOf<Int?>(null) }
-    Label(picked?.let { describe(buckets[it]) } ?: "Kilometer. Tippe auf einen Balken für Details.")
+    Label(picked?.let { describe(buckets[it]) } ?: tr("Kilometer. Tippe auf einen Balken für Details.", "Kilometres. Tap a bar for details."))
     val highest = buckets.maxOf { it.summary.distanceM } / 1000f
     val step = STEPS.firstOrNull { highest / it <= 4 } ?: 2000
     val top = maxOf(ceil(highest / step).toInt(), 1) * step
@@ -46,7 +47,7 @@ fun DistanceBars(buckets: List<Bucket>) {
     val left = yLabels.maxOf { it.second.size.width }.toFloat()
 
     Canvas(
-        Modifier.fillMaxWidth().height(180.dp).semantics { contentDescription = "Diagramm Distanz" }
+        Modifier.fillMaxWidth().height(180.dp).semantics { contentDescription = tr("Diagramm Distanz", "Distance chart") }
             .pointerInput(buckets, left) {
                 val start = left + 8.dp.toPx()
                 detectTapGestures {
@@ -90,7 +91,7 @@ fun DistanceBars(buckets: List<Bucket>) {
 
 private fun describe(bucket: Bucket): String {
     val summary = bucket.summary
-    val pace = summary.paceSeconds ?: return "${bucket.name}: kein Lauf"
-    val runs = if (summary.runs == 1) "" else " · ${summary.runs} Läufe"
+    val pace = summary.paceSeconds ?: return tr("${bucket.name}: kein Lauf", "${bucket.name}: no run")
+    val runs = if (summary.runs == 1) "" else tr(" · ${summary.runs} Läufe", " · ${summary.runs} runs")
     return "${bucket.name}: ${formatKm(summary.distanceM)} km · ${formatPace(pace)} min/km$runs"
 }

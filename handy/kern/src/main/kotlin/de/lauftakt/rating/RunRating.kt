@@ -1,14 +1,17 @@
 package de.lauftakt.rating
 
+import de.lauftakt.tr
 import org.json.JSONException
 import org.json.JSONObject
 
-enum class Feeling(val label: String, val symbol: String) {
-    VERY_BAD("Sehr schlecht", "😫"),
-    BAD("Schlecht", "🙁"),
-    OKAY("Okay", "😐"),
-    GOOD("Gut", "🙂"),
-    VERY_GOOD("Sehr gut", "😄"),
+enum class Feeling(private val de: String, private val en: String, val symbol: String) {
+    VERY_BAD("Sehr schlecht", "Very bad", "😫"),
+    BAD("Schlecht", "Bad", "🙁"),
+    OKAY("Okay", "Okay", "😐"),
+    GOOD("Gut", "Good", "🙂"),
+    VERY_GOOD("Sehr gut", "Very good", "😄");
+
+    val label: String get() = tr(de, en)
 }
 
 /** Eigene Einschätzung des Läufers; jede Angabe ist freiwillig. */
@@ -32,12 +35,12 @@ data class RunRating(
         const val MAX_NOTE = 1000
 
         fun effortLabel(effort: Int) = when (effort) {
-            in 1..2 -> "sehr leicht"
-            in 3..4 -> "leicht"
-            in 5..6 -> "mittel"
-            in 7..8 -> "anstrengend"
-            9 -> "sehr anstrengend"
-            else -> "maximal"
+            in 1..2 -> tr("sehr leicht", "very easy")
+            in 3..4 -> tr("leicht", "easy")
+            in 5..6 -> tr("mittel", "moderate")
+            in 7..8 -> tr("anstrengend", "hard")
+            9 -> tr("sehr anstrengend", "very hard")
+            else -> tr("maximal", "maximal")
         }
 
         /** Null, wenn die Datei nichts Brauchbares enthält. */

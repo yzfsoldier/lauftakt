@@ -1,5 +1,6 @@
 package de.lauftakt.sync
 
+import de.lauftakt.tr
 import android.util.Log
 import de.lauftakt.shoes.ShoeStore
 import de.lauftakt.history.RunRepository
@@ -42,7 +43,7 @@ class Syncer(
     /** Was zu tun wäre und wie viele Läufe auf dem Server liegen. Verlangt einen Server, der beide Richtungen kann. */
     fun plan(recording: String?): Pair<List<Task>, Int> = guarded {
         val remote = state()
-        if (remote.deleted == null) throw ServerException("Für den Abgleich braucht der Server Version 0.5. Bitte aktualisiere ihn.", Problem.UNSUITABLE)
+        if (remote.deleted == null) throw ServerException(tr("Für den Abgleich braucht der Server Version 0.5. Bitte aktualisiere ihn.", "Syncing needs server version 0.5. Please update it."), Problem.UNSUITABLE)
         SyncPlan.of(local(recording), remote, memory.all()) to remote.runs.size
     }
 
@@ -139,10 +140,10 @@ class Syncer(
             if (now.working) continue
             now.error?.let { throw ReportException(it) }
             val report = now.report?.takeIf { now.at > before }?.let(RunReport::fromJson)
-                ?: throw ReportException("Der Server hat den Bericht nicht fertiggestellt. Versuche es noch einmal.")
+                ?: throw ReportException(tr("Der Server hat den Bericht nicht fertiggestellt. Versuche es noch einmal.", "The server did not finish the report. Please try again."))
             return@guarded report to now.at
         }
-        throw ReportException("Der Server braucht länger als erwartet. Der Bericht erscheint nach einem späteren Abgleich.")
+        throw ReportException(tr("Der Server braucht länger als erwartet. Der Bericht erscheint nach einem späteren Abgleich.", "The server is taking longer than expected. The report will appear after a later sync."))
     }
 
     /** Hält fest, was schon übereinstimmt. */
