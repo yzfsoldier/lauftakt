@@ -322,6 +322,7 @@ class MainActivity : ComponentActivity(), AppActions {
     override suspend fun personPicture(person: Long): ImageBitmap? = ServerSync.personPicture(this, person)?.asImageBitmap()
     override suspend fun changeFollow(id: Long, change: FollowChange) = ServerSync.changeFollow(this, id, change)
     override suspend fun seenRun(person: Long, run: Long) = ServerSync.seenRun(this, person, run)
+    override suspend fun like(person: Long, run: Long, on: Boolean) = ServerSync.like(this, person, run, on)
     override suspend fun seenPhoto(person: Long, photo: Photo, side: Int): ImageBitmap? = ServerSync.seenPhoto(this, person, photo, side)?.asImageBitmap()
     override suspend fun trash() = ServerSync.trash(this)
     override suspend fun restoreRun(id: Long) = ServerSync.restore(this, id)

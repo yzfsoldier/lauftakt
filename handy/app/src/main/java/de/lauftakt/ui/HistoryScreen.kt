@@ -190,7 +190,7 @@ private fun RunList(
                 }
             }
         }
-        items(runs, key = { it.id }) { RunRow(it, state.name(it), state.weather[it.id], state.ratings[it.id]) { onOpen(it.id) } }
+        items(runs, key = { it.id }) { RunRow(it, state.name(it), state.weather[it.id], state.ratings[it.id], state.server.likes[it.id].orEmpty().size) { onOpen(it.id) } }
         if (short > 0) {
             item {
                 Row(
@@ -211,8 +211,8 @@ private fun RunList(
 }
 
 @Composable
-private fun RunRow(run: RunRecord, name: String, weather: Weather?, rating: RunRating?, onClick: () -> Unit) =
-    RunCard(name, listOfNotNull(formatDate(run.startedAtMs), rating?.feeling?.symbol).joinToString(" · "), run.distanceM, run.durationMs, run.paceSeconds, { if (weather != null) WeatherBadge(run, weather, 28.dp) }, onClick)
+private fun RunRow(run: RunRecord, name: String, weather: Weather?, rating: RunRating?, likes: Int, onClick: () -> Unit) =
+    RunCard(name, listOfNotNull(formatDate(run.startedAtMs), rating?.feeling?.symbol, likeCount(likes)).joinToString(" · "), run.distanceM, run.durationMs, run.paceSeconds, { if (weather != null) WeatherBadge(run, weather, 28.dp) }, onClick)
 
 /** Zeile für einen eigenen oder fremden Lauf. */
 @Composable
@@ -245,7 +245,7 @@ internal fun RunCard(name: String, info: String, distanceM: Int, durationMs: Lon
 @Composable
 internal fun RunDetails(
     run: RunRecord, state: AppState, actions: AppActions, onRate: (RunRating) -> Unit, onTile: suspend (MapSource, MapTile) -> ImageBitmap?, onReport: () -> Unit, onShoe: (String?) -> Unit, onBack: () -> Unit, onExport: () -> Unit, onShare: () -> Unit, onRename: (String) -> Unit,
-    onDelete: () -> Unit, modifier: Modifier, readOnly: Boolean = false,
+    onDelete: () -> Unit, modifier: Modifier, readOnly: Boolean = false, /** Steht über den Werten. */ top: @Composable () -> Unit = { LikedBy(state.server.likes[run.id].orEmpty()) },
 ) {
     var confirming by rememberSaveable { mutableStateOf(false) }
     if (confirming) DeleteDialog(run, state.server.twoWay, onDelete) { confirming = false }
@@ -265,7 +265,7 @@ internal fun RunDetails(
                 if (!readOnly) RunMenu(onExport, onShare.takeIf { state.server.sharing }, { renaming = true }) { confirming = true }
             }
             renamePanel()
-            RunContent(run, state, actions, onRate, onReport, onShoe, readOnly)
+            RunContent(run, state, actions, onRate, onReport, onShoe, readOnly, top)
         }
         return
     }
@@ -304,7 +304,7 @@ internal fun RunDetails(
                         Label(tr("Ring: Start, Punkt: Ziel.", "Ring: start, dot: finish.") + if (wind != null) tr(" Pfeil: Windrichtung.", " Arrow: wind direction.") else "")
                         if (incomplete) Label(tr("Die Karte ist unvollständig. Öffne den Lauf mit Internetverbindung noch einmal.", "The map is incomplete. Open the run once more while online."))
                     }
-                    RunContent(run, state, actions, onRate, onReport, onShoe, readOnly)
+                    RunContent(run, state, actions, onRate, onReport, onShoe, readOnly, top)
                 }
             }
         }
@@ -359,7 +359,8 @@ private val SHEET_CORNER = 24.dp
 
 /** Alles zu einem Lauf unterhalb von Datum und Karte. */
 @Composable
-private fun RunContent(run: RunRecord, state: AppState, actions: AppActions, onRate: (RunRating) -> Unit, onReport: () -> Unit, onShoe: (String?) -> Unit, readOnly: Boolean) {
+private fun RunContent(run: RunRecord, state: AppState, actions: AppActions, onRate: (RunRating) -> Unit, onReport: () -> Unit, onShoe: (String?) -> Unit, readOnly: Boolean, top: @Composable () -> Unit) {
+    top()
     if (!readOnly) NewRecordsPanel(run, state.history)
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Metric(tr("Distanz", "Distance"), formatKm(run.distanceM), "km", Modifier.weight(1f))

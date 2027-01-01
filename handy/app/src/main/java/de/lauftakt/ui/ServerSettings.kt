@@ -38,6 +38,7 @@ data class ServerState(
     /** null, solange der Server der App kein Profil zeigt. */ val profile: RemoteProfile? = null,
     /** Offene Anfragen zum Folgen; null: Es gibt den Bereich „Freunde“ nicht. */ val requests: Int? = null,
     /** null, solange der Server keine kennt. */ val notices: Notices? = null,
+    /** Wem ein eigener Lauf gefällt, nach seiner Kennung. */ val likes: Map<Long, List<String>> = emptyMap(),
 )
 
 @Composable

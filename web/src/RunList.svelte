@@ -2,6 +2,7 @@
   import type { RunRow } from './api'
   import { dateTime, duration, km, pace } from './format'
   import { follow } from './router.svelte'
+  import Heart from './Heart.svelte'
   import WeatherIcon from './WeatherIcon.svelte'
 
   let { runs, timezone, href }: { runs: RunRow[]; timezone: string; href: (run: RunRow) => string } = $props()
@@ -13,6 +14,7 @@
       <a href={href(run)} onclick={follow}>
         <span class="name"><b>{run.name}</b> <span class="soft info">
           {dateTime(run.id, timezone)}{run.symbol ? ` · ${run.symbol}` : ''}
+          {#if run.likes}<span class="weather" role="img" aria-label={run.likes === 1 ? '1 Like' : `${run.likes} Likes`}><Heart size={15} /> {run.likes}</span>{/if}
           {#if run.weather}<span class="weather"><WeatherIcon weather={run.weather} size={20} /> {Math.round(run.weather.temperature)} °C</span>{/if}
         </span></span>
         <span class="distance">{km(run.distanceM)} km</span>

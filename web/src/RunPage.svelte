@@ -1,9 +1,11 @@
 <script lang="ts">
   import { tr } from './lang'
   import { onMount } from 'svelte'
-  import { api, type MapSource, type Run, type SharedRun } from './api'
+  import { api, type Likes, type MapSource, type Run, type SharedRun } from './api'
   import { ALTITUDE_STEPS, known, paceScale } from './chart'
   import { dateTime, decimal, duration, km, pace } from './format'
+  import Heart from './Heart.svelte'
+  import LikeButton from './LikeButton.svelte'
   import Metric from './Metric.svelte'
   import NewRecordsPanel from './NewRecordsPanel.svelte'
   import PhotoPanel from './PhotoPanel.svelte'
@@ -18,8 +20,8 @@
   import type { Load } from './session'
   import WeatherPanel from './WeatherPanel.svelte'
 
-  let { id, timezone, load, shared, base, back }: {
-    id: string; timezone: string; load: Load; /** Schon geladen und ohne alles, was nur der Besitzer sehen und tun darf. */ shared?: SharedRun; /** Adresse des fremden Laufs, für seine Bilder. */ base?: string; /** Wohin es von einem fremden Lauf zurückgeht. */ back?: { href: string; label: string }
+  let { id, timezone, load, shared, base, likes, back }: {
+    id: string; timezone: string; load: Load; /** Schon geladen und ohne alles, was nur der Besitzer sehen und tun darf. */ shared?: SharedRun; /** Adresse des fremden Laufs, für seine Bilder und Likes. */ base?: string; likes?: Likes; /** Wohin es von einem fremden Lauf zurückgeht. */ back?: { href: string; label: string }
   } = $props()
   // svelte-ignore state_referenced_locally
   let run = $state.raw<Run | undefined>(shared?.run)
@@ -95,6 +97,8 @@
       <RunTitle {id} name={run.name} automatic={run.automatic} {load} onsaved={reload} />
       <p class="soft">{tr(`${dateTime(run.id, timezone)} Uhr`, `${dateTime(run.id, timezone)}`)}</p>
     </div>
+    {#if base && likes}<LikeButton {base} {likes} {load} />
+    {:else if run.likedBy}<p class="liked"><Heart /> {run.likedBy}</p>{/if}
     {#if located}
       <section class="route">
         <RouteMap course={run.course} {source} bind:picked />
@@ -219,6 +223,8 @@
   .remove { justify-items: start; }
   .remove div { display: flex; flex-wrap: wrap; gap: 8px; }
   .back { justify-self: start; }
+  .liked { display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }
+  .liked :global(svg) { color: var(--accent); }
   .route { display: grid; gap: 12px; }
   .legend { display: flex; justify-content: space-between; gap: 8px; padding-top: 16px; background: linear-gradient(90deg, #1557c0, #12a06a, #d63a0f) top / 100% 8px no-repeat; }
   .legend span:nth-child(2) { text-align: center; }

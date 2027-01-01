@@ -28,6 +28,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -54,6 +55,7 @@ import de.lauftakt.rating.RunRating
 import de.lauftakt.report.ReportRunner
 import de.lauftakt.report.RunReport
 import de.lauftakt.social.Audience
+import de.lauftakt.social.Likes
 import de.lauftakt.social.MailBlock
 import de.lauftakt.social.Notice
 import de.lauftakt.social.Notices
@@ -165,8 +167,9 @@ class ScreenTest {
         override suspend fun seenRun(person: Long, run: Long): Answer<SeenRun> {
             val record = RunParser.parse(RunSamples.sensorRun().lineSequence())!!
             val photo = de.lauftakt.photo.Photo(record.id, "1-0123456789abcdef")
-            return Answer(SeenRun(record, "Berts Runde", null, listOf(photo), mapOf(photo to "Oben angekommen")))
+            return Answer(SeenRun(record, "Berts Runde", null, listOf(photo), mapOf(photo to "Oben angekommen"), seenLikes))
         }
+        override suspend fun like(person: Long, run: Long, on: Boolean): Answer<Likes> { calls += "like $person $on"; return if (shareError.isEmpty()) Answer(Likes(if (on) 3 else 2, on)) else Answer(null, shareError) }
         override suspend fun seenPhoto(person: Long, photo: de.lauftakt.photo.Photo, side: Int): ImageBitmap? { calls += "theirs $person"; return Bitmap.createBitmap(160, 120, Bitmap.Config.ARGB_8888).apply { eraseColor(0xff3377aa.toInt()) }.asImageBitmap() }
         override suspend fun trash(): TrashResult = TrashResult(trashed.takeIf { shareError.isEmpty() }, shareError)
         override suspend fun restoreRun(id: Long): TrashResult { calls += "restore run $id"; trashed = trashed.filter { it.id != id }; return trash() }
@@ -192,7 +195,8 @@ class ScreenTest {
     private var link = SharedLink(hours = 48)
     private var shareError = ""
     private var people = People(requests = listOf(CARLA), following = listOf(BERT))
-    private var seenRuns: List<SeenRow>? = listOf(SeenRow(1_798_638_120_000, "Berts Runde", 5210, 1_700_000, 326))
+    private var seenRuns: List<SeenRow>? = listOf(SeenRow(1_798_638_120_000, "Berts Runde", 5210, 1_700_000, 326, likes = 2))
+    private var seenLikes: Likes? = Likes(2, false)
     private var trashed = listOf(TrashedRun(1_798_638_120_000, "Nachmittagslauf", 5210, 1_801_230_000_000), TrashedRun(1_798_400_000_000, "Morgenlauf", 10_030, 1_800_990_000_000))
     private val idle = AppState(
         Phase.STANDBY, "Bereit, wartet auf Lauf mit Forerunner 570 (verbunden)", 330,
@@ -811,6 +815,18 @@ class ScreenTest {
         assertEquals(listOf("ACCEPT 3", "REMOVE 3", "FOLLOW 3"), calls.filter { it.endsWith(" 3") })
     }
 
+    @Test @Config(qualifiers = "w360dp-h1000dp-xhdpi") fun ownRunsShowWhoLikesThem() {
+        val run = RunParser.parse(RunSamples.sensorRun().lineSequence())!!
+        show(idle.copy(server = ServerState("lauf.example.de", "anna", confirmed = true, twoWay = true, likes = mapOf(run.id to listOf("Bert", "Carla", "Dora"))), history = listOf(run)), dark = false)
+        compose.onNodeWithText("Verlauf").performClick()
+        compose.onNodeWithText("\u2665\uFE0E 3", substring = true).assertExists()
+        save("likes_verlauf")
+        compose.onNodeWithText("1,80 km").performClick()
+        compose.onNodeWithText("Gefällt Bert, Carla und Dora").assertExists()
+        compose.onNodeWithText("Gefällt mir").assertDoesNotExist()
+        save("likes_lauf")
+    }
+
     @Test @Config(qualifiers = "w360dp-h3000dp-xhdpi") fun runsOfOthersAreReadOnly() {
         val own = RunParser.parse(RunSamples.sensorRun().lineSequence())!!
         show(idle.copy(server = ServerState("lauf.example.de", "anna", confirmed = true, twoWay = true, sharing = true, requests = 0), history = listOf(own), ratings = mapOf(own.id to RunRating(7, note = "Meine Notiz"))), dark = false)
@@ -821,6 +837,19 @@ class ScreenTest {
         save("leute_person")
         compose.onNodeWithText("Berts Runde").performClick()
         compose.onNodeWithText("1,80").assertExists()
+        compose.onNodeWithText("2 Likes").assertExists()
+        compose.onNodeWithText("Gefällt mir").assertIsNotSelected().performClick()
+        compose.onNodeWithText("3 Likes").assertExists()
+        compose.onNodeWithText("Gefällt mir").assertIsSelected()
+        shareError = "Der Server ist gerade nicht erreichbar."
+        compose.onNodeWithText("Gefällt mir").performClick()
+        compose.onNodeWithText(shareError).assertExists()
+        compose.onNodeWithText("Gefällt mir").assertIsSelected()
+        shareError = ""
+        compose.onNodeWithText("Gefällt mir").performClick()
+        compose.onNodeWithText("2 Likes").assertExists()
+        compose.onNodeWithText("Gefällt mir").performClick()
+        assertEquals(listOf("like 2 true", "like 2 false", "like 2 false", "like 2 true"), calls.filter { "like" in it })
         compose.onNodeWithText("Pulsverlauf").assertExists()
         compose.onNodeWithText("Oben angekommen").assertExists()
         for (own in listOf("Meine Notiz", "Deine Bewertung", "KI-Bericht", "Schuh", "Bilder hinzufügen")) compose.onNodeWithText(own, substring = true).assertDoesNotExist()
@@ -832,6 +861,11 @@ class ScreenTest {
         compose.onNodeWithText("Löschen").assertDoesNotExist()
         compose.onNodeWithText("Schließen").performClick()
         assertTrue("theirs 2" in calls)
+        // Server vor 0.28
+        compose.onNodeWithContentDescription("Zurück").performClick()
+        seenLikes = null
+        compose.onNodeWithText("Berts Runde").performClick()
+        compose.onNodeWithText("Gefällt mir").assertDoesNotExist()
         seenRuns = null
         compose.onNodeWithContentDescription("Zurück").performClick()
         compose.onNodeWithText("Diese Läufe sind privat.").assertIsDisplayed()

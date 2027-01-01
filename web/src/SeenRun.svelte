@@ -20,7 +20,7 @@
 </script>
 
 {#if seen}
-  <RunPage {id} timezone={seen.timezone} shared={{ run: seen.run, timezone: seen.timezone, map: source }} {base} back={{ href: `/friends/${person}`, label: `← ${seen.person.name}` }} {load} />
+  <RunPage {id} timezone={seen.timezone} shared={{ run: seen.run, timezone: seen.timezone, map: source }} {base} likes={seen.likes} back={{ href: `/friends/${person}`, label: `← ${seen.person.name}` }} {load} />
 {:else}
   <main>
     <a class="back" href="/friends/{person}" onclick={follow}>{tr('← Zurück', '← Back')}</a>

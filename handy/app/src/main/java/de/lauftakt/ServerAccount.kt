@@ -20,6 +20,8 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import org.json.JSONArray
+import org.json.JSONObject
 
 /** Verschlüsselt den Schlüssel für den Server. In Tests ersetzbar, dort gibt es keinen Android Keystore. */
 internal interface Vault {
@@ -124,6 +126,11 @@ internal class ServerAccount(context: Context, private val vault: Vault) {
         get() = if (confirmed) prefs.getString("follow_notice", null)?.let(Notice::of)?.let { Notices(it, prefs.getString("notice_address", null), prefs.getString("notice_blocked", null)?.let(MailBlock::of)) } else null
         set(value) = prefs.edit().putString("follow_notice", value?.follow?.key).putString("notice_address", value?.address).putString("notice_blocked", value?.blocked?.key).apply()
 
+    /** Wem ein Lauf gefällt, nach seiner Kennung. */
+    var likes: Map<Long, List<String>>
+        get() = prefs.getString("likes", null)?.takeIf { confirmed }?.let(::JSONObject)?.let { o -> o.keys().asSequence().associate { run -> run.toLong() to o.getJSONArray(run).let { a -> (0 until a.length()).map(a::getString) } } }.orEmpty()
+        set(value) = prefs.edit().putString("likes", JSONObject(value.entries.associate { (run, names) -> "$run" to JSONArray(names) }).toString().takeIf { value.isNotEmpty() }).apply()
+
     /** Kennungen der Anfragen, von denen der Nutzer schon weiß. */
     var knownRequests: Set<String>
         get() = prefs.getStringSet("known_requests", null).orEmpty().toSet()
@@ -168,7 +175,7 @@ internal class ServerAccount(context: Context, private val vault: Vault) {
 
     fun disconnect() {
         prefs.edit().remove("schluessel").remove("bestaetigt").remove("beide_richtungen").remove("karte").remove("berichte").remove("updates").remove("teilen").remove("vorname").remove("nachname").remove("profil_bild")
-            .remove("follow_requests").remove("follow_notice").remove("notice_address").remove("notice_blocked").remove("known_requests").apply()
+            .remove("follow_requests").remove("follow_notice").remove("notice_address").remove("notice_blocked").remove("known_requests").remove("likes").apply()
     }
 
     private fun random() = encode(ByteArray(32).also(SecureRandom()::nextBytes))

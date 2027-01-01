@@ -612,6 +612,7 @@ class RunStore(internal val db: Database, private val directory: Path, private v
                     userId, oldId, userId, record.id,
                 )
                 update("UPDATE shares SET run_id = ? WHERE user_id = ? AND run_id = ?", record.id, userId, oldId)
+                update("UPDATE OR IGNORE likes SET run_id = ? WHERE owner_id = ? AND run_id = ?", record.id, userId, oldId)
                 update("UPDATE OR IGNORE shoes SET name = ? WHERE user_id = ? AND name = ?", ShoeBox.runKey(record.id), userId, ShoeBox.runKey(oldId))
                 update("DELETE FROM runs WHERE user_id = ? AND id = ?", userId, oldId)
                 // Auch Geräte, die ihn schon geholt haben, sollen das Doppel loswerden.

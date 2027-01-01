@@ -1,5 +1,7 @@
 package de.lauftakt.sync
 
+import de.lauftakt.social.Likes
+
 /** Ein anderes Konto auf dem Server aus Sicht des angemeldeten Nutzers, siehe PersonAnswer dort. */
 data class Person(
     val id: Long, val name: String, val username: String, /** Folgen geht ohne Zustimmung. */ val open: Boolean = false,
@@ -13,13 +15,14 @@ data class Person(
 data class People(val requests: List<Person> = emptyList(), val following: List<Person> = emptyList(), val followers: List<Person> = emptyList())
 
 /** Zeile in der Liste fremder Läufe. */
-data class SeenRow(val id: Long, val name: String, val distanceM: Int, val durationMs: Long, val paceSeconds: Int)
+data class SeenRow(val id: Long, val name: String, val distanceM: Int, val durationMs: Long, val paceSeconds: Int, val likes: Int = 0)
 
 /** [runs] ist null, wenn ich sie nicht sehen darf. */
 data class PersonRuns(val person: Person, val runs: List<SeenRow>?)
 
 /** Aufzeichnung eines anderen Kontos. [photos]: Kennung und Beschreibung. */
-class SeenRecording(val name: String, /** JSON aus Weather.toJson. */ val weather: String?, val photos: List<Pair<String, String>>, val csv: String)
+class SeenRecording(val name: String, /** JSON aus Weather.toJson. */ val weather: String?, val photos: List<Pair<String, String>>, val csv: String,
+    /** null bei Servern vor 0.28. */ val likes: Likes? = null)
 
 enum class FollowChange(internal val method: String, internal val path: String) {
     FOLLOW("POST", "follow"), /** Auch eine offene Anfrage. */ UNFOLLOW("DELETE", "follow"), ACCEPT("POST", "follower"), /** Ablehnen oder Follower entfernen. */ REMOVE("DELETE", "follower"),

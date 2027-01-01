@@ -13,6 +13,7 @@ import de.lauftakt.rating.RunRating
 import de.lauftakt.report.ReportRunner
 import de.lauftakt.report.RunReport
 import de.lauftakt.social.Audience
+import de.lauftakt.social.Likes
 import de.lauftakt.social.Notice
 import de.lauftakt.sync.FollowChange
 import de.lauftakt.sync.People
@@ -189,6 +190,7 @@ interface AppActions {
     /** Leer, wenn es geklappt hat, sonst der Grund. */
     suspend fun changeFollow(id: Long, change: FollowChange): String
     suspend fun seenRun(person: Long, run: Long): Answer<SeenRun>
+    suspend fun like(person: Long, run: Long, on: Boolean): Answer<Likes>
     /** Verkleinert wie [photo]. */
     suspend fun seenPhoto(person: Long, photo: Photo, side: Int): ImageBitmap?
     /** Papierkorb auf dem Server. Auch die beiden anderen liefern danach seinen neuen Inhalt. */

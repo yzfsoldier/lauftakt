@@ -90,6 +90,7 @@ fun Application.lauftakt(
     val shares = Shares(runs.db, clock)
     val pictures = Pictures(runs.db, clock)
     val people = People(runs.db, clock)
+    val likes = LikeStore(runs.db, clock)
     val notices = NoticeStore(runs.db, config.mail != null)
     val followMails = letters?.let { FollowMails(notices, it, this, clock) }
     surroundings.start()
@@ -139,16 +140,16 @@ fun Application.lauftakt(
             sharedPhoto(shares, runs)
             protected("App") {
                 install(LoginRequired) { this.accounts = accounts }
-                sync(config, accounts, people, notices, runs, surroundings, reports)
+                sync(config, accounts, people, likes, notices, runs, surroundings, reports)
                 syncServices(runs, reports)
                 syncShoes(runs)
                 syncPhotos(runs)
                 shareRun("/sync/runs/{id}", config, shares)
                 trash("/sync/trash", runs)
                 profile("/sync/profile", accounts, pictures) { it.profile() }
-                people("/sync/people", people, runs, pictures, followMails)
+                people("/sync/people", people, likes, runs, pictures, followMails)
                 notices("/sync/profile", notices)
-                seenRecording(people, runs)
+                seenRecording(people, likes, runs)
             }
             protected("Browser") {
                 install(LoginRequired) {
@@ -160,12 +161,12 @@ fun Application.lauftakt(
                 if (oidc != null) oidcLink(config, config.oidc, oidc, accounts, administration, flowCookie, clock)
                 if (letters != null) ownEmail(accounts, recovery, letters, clock)
                 administration(config, administration, runs, letters)
-                runs(runs, surroundings, clock)
+                runs(runs, likes, surroundings, clock)
                 trash("/trash", runs)
                 profile("/me", accounts, pictures) { it.answer() }
-                people("/people", people, runs, pictures, followMails)
+                people("/people", people, likes, runs, pictures, followMails)
                 notices("/me", notices)
-                seenRun(people, runs)
+                seenRun(people, likes, runs)
                 services(runs, reports, clock)
                 shoes(runs)
                 photos(runs)

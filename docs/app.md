@@ -102,6 +102,8 @@ Der Bereich „Freunde“ erscheint in der App, sobald sie mit dem Server abgegl
 - **Anfragen:** Eine Zahl am Bereich zeigt, wie viele offen sind. Annehmen oder ablehnen. Die App erfährt beim Abgleich davon.
 - **Follower:** lassen sich jederzeit entfernen. Wer das Konto von „Privat“ auf „Offen“ stellt, nimmt damit alle offenen Anfragen an.
 - **Läufe ansehen:** Auf einen Namen tippen. Fremde Läufe bleiben auf dem Server und zählen nicht in die eigene Statistik.
+- **Liken:** Wer einen Lauf sehen darf, kann ihm mit „Gefällt mir“ ein Like geben und es wieder zurücknehmen. Wer es war, steht nur beim
+  eigenen Lauf; andere sehen die Anzahl. Im Verlauf steht sie neben dem Datum. Die App erfährt beim Abgleich davon.
 
 ## Mit dem eigenen Server verbinden
 

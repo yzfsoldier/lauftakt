@@ -31,9 +31,9 @@ import java.time.ZoneId
 @Serializable data class PeopleAnswer(val requests: List<PersonAnswer>, val following: List<PersonAnswer>, val followers: List<PersonAnswer>)
 /** [runs] ist null, wenn ich sie nicht sehen darf. */
 @Serializable data class PersonRunsAnswer(val person: PersonAnswer, val runs: List<RunRow>?, val timezone: String)
-@Serializable data class SeenRunAnswer(val person: PersonAnswer, val run: RunAnswer, val timezone: String)
+@Serializable data class SeenRunAnswer(val person: PersonAnswer, val run: RunAnswer, val timezone: String, val likes: LikesAnswer)
 /** Für die App: Sie wertet die Aufzeichnung selbst aus, wie bei eigenen Läufen. */
-@Serializable data class SeenRecordingAnswer(val name: String, /** JSON wie in der App. */ val weather: String?, val photos: List<PhotoAnswer>, val csv: String)
+@Serializable data class SeenRecordingAnswer(val name: String, /** JSON wie in der App. */ val weather: String?, val photos: List<PhotoAnswer>, val csv: String, /** Ab 0.28. */ val likes: LikesAnswer)
 
 /** Wer wem folgt. Was jemand sehen darf, entscheidet nur [find] mit [PersonAnswer.visible], [PersonAnswer.picture] und [PersonAnswer.bio]. */
 class People(private val db: Database, private val clock: Clock = Clock.systemUTC()) {
@@ -119,7 +119,7 @@ private suspend fun <T : Any> ApplicationCall.onSeenRun(people: People, action: 
 }
 
 /** Für Browser und App gleich; der Zweig über [path] prüft die Anmeldung. */
-internal fun Route.people(path: String, people: People, store: RunStore, pictures: Pictures, /** Null, wenn der Server keine verschickt. */ mails: FollowMails?) {
+internal fun Route.people(path: String, people: People, likes: LikeStore, store: RunStore, pictures: Pictures, /** Null, wenn der Server keine verschickt. */ mails: FollowMails?) {
     get(path) { call.respond(withContext(Dispatchers.IO) { people.all(call.session.user.id) }) }
     get("$path/search") {
         val text = call.request.queryParameters["text"].orEmpty()
@@ -130,9 +130,10 @@ internal fun Route.people(path: String, people: People, store: RunStore, picture
         call.respond(
             withContext(Dispatchers.IO) {
                 val zone = people.zone(call.session.user.id, person.id) ?: ZoneId.of("UTC")
+                val liked = if (person.visible) likes.names(person.id) else emptyMap()
                 val places = if (person.visible) store.places(person.id) else emptyMap()
                 // Bewertung und Notiz gehen nur den Besitzer etwas an.
-                PersonRunsAnswer(person, if (person.visible) store.list(person.id).map { it.row(places, zone).copy(symbol = null, note = null) }.filter { it.distanceM >= MIN_DISTANCE_M } else null, zone.id)
+                PersonRunsAnswer(person, if (person.visible) store.list(person.id).map { run -> run.row(places, zone).let { it.copy(symbol = null, note = null, likes = liked[it.id]?.size ?: 0) } }.filter { it.distanceM >= MIN_DISTANCE_M } else null, zone.id)
             },
         )
     }
@@ -153,32 +154,35 @@ internal fun Route.people(path: String, people: People, store: RunStore, picture
     delete("$path/{person}/follow") { call.respond(call.onPerson(people::unfollow)) }
     post("$path/{person}/follower") { call.respond(call.onPerson(people::accept)) }
     delete("$path/{person}/follower") { call.respond(call.onPerson(people::remove)) }
+    suspend fun ApplicationCall.like(on: Boolean) = respond(onSeenRun(people) { person, id -> likes.change(session.user.id, person.id, id, on) })
+    post("$path/{person}/runs/{id}/like") { call.like(true) }
+    delete("$path/{person}/runs/{id}/like") { call.like(false) }
     get("$path/{person}/runs/{id}/photos/{photo}") {
         call.respondBytes(call.onSeenRun(people) { person, id -> Photo.of(id, call.parameters["photo"].orEmpty())?.let { store.photo(person.id, it) } }, ContentType.Image.JPEG)
     }
 }
 
 /** Ohne Bewertung, Notizen, KI-Bericht, Schuh und Rekorde. */
-internal fun Route.seenRun(people: People, store: RunStore) = get("/people/{person}/runs/{id}") {
+internal fun Route.seenRun(people: People, likes: LikeStore, store: RunStore) = get("/people/{person}/runs/{id}") {
     val me = call.session.user.id
     call.respond(
         call.onSeenRun(people) { person, id ->
             val zone = people.zone(me, person.id) ?: return@onSeenRun null
             val stored = store.find(person.id, id) ?: return@onSeenRun null
             val run = store.load(person.id, id)?.first ?: return@onSeenRun null
-            SeenRunAnswer(person, run.answer(stored, store.places(person.id), zone).copy(rating = null, photos = store.photoAnswers(person.id, id)), zone.id)
+            SeenRunAnswer(person, run.answer(stored, store.places(person.id), zone).copy(rating = null, photos = store.photoAnswers(person.id, id)), zone.id, likes.of(me, person.id, id))
         },
     )
 }
 
-internal fun Route.seenRecording(people: People, store: RunStore) = get("/sync/people/{person}/runs/{id}") {
+internal fun Route.seenRecording(people: People, likes: LikeStore, store: RunStore) = get("/sync/people/{person}/runs/{id}") {
     val me = call.session.user.id
     call.respond(
         call.onSeenRun(people) { person, id ->
             val zone = people.zone(me, person.id) ?: return@onSeenRun null
             val stored = store.find(person.id, id) ?: return@onSeenRun null
             val csv = store.csv(person.id, id) ?: return@onSeenRun null
-            SeenRecordingAnswer(stored.row(store.places(person.id), zone).name, stored.weather?.toJson(), store.photoAnswers(person.id, id), csv.decodeToString())
+            SeenRecordingAnswer(stored.row(store.places(person.id), zone).name, stored.weather?.toJson(), store.photoAnswers(person.id, id), csv.decodeToString(), likes.of(me, person.id, id))
         },
     )
 }

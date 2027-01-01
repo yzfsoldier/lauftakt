@@ -3,6 +3,7 @@ package de.lauftakt.sync
 import de.lauftakt.photo.Photo
 import de.lauftakt.Lang
 import de.lauftakt.social.Audience
+import de.lauftakt.social.Likes
 import de.lauftakt.social.MailBlock
 import de.lauftakt.social.Notice
 import de.lauftakt.social.Notices
@@ -53,6 +54,7 @@ class RemoteState(
     /** Beschreibungen nach Dateinamen des Bilds; null bei Servern vor 0.21. */ val captions: Map<String, SharedSetting>? = null,
     /** Offene Anfragen zum Folgen; null bei Servern vor 0.25. */ val requests: Int? = null,
     /** null bei Servern vor 0.26. */ val notices: Notices? = null,
+    /** Wem ein Lauf gefällt, nach seiner Kennung; leer bei Servern vor 0.28. */ val likes: Map<Long, List<String>> = emptyMap(),
 )
 
 /** Freigabe eines Laufs. Ohne [url] ist er nicht geteilt. */
@@ -113,7 +115,8 @@ open class ServerClient(private val address: String, private val token: String? 
                 answer.optJSONObject("places")?.let { o -> o.keys().asSequence().associateWith(o::getString) }.orEmpty(),
                 answer.settings("settings"),
                 answer.optBoolean("reports"), answer.text("updateKey"), answer.optBoolean("sharing"), answer.settings("shoes"), answer.optBoolean("trash"), answer.text("firstName").orEmpty(), answer.optJSONObject("profile")?.let(::profile),
-                answer.photos("photos"), answer.photos("deletedPhotos").orEmpty(), answer.settings("captions"), if (answer.has("requests")) answer.getInt("requests") else null, answer.optJSONObject("notices")?.let(::notices))
+                answer.photos("photos"), answer.photos("deletedPhotos").orEmpty(), answer.settings("captions"), if (answer.has("requests")) answer.getInt("requests") else null, answer.optJSONObject("notices")?.let(::notices),
+                answer.optJSONObject("likes")?.let { o -> o.keys().asSequence().associate { run -> run.toLong() to o.getJSONArray(run).let { a -> (0 until a.length()).map(a::getString) } } }.orEmpty())
         } catch (e: JSONException) {
             throw unsuitable(WRONG_ADDRESS)
         }
@@ -195,7 +198,7 @@ open class ServerClient(private val address: String, private val token: String? 
 
     open fun person(id: Long): PersonRuns = read("/api/sync/people/$id") { o ->
         val rows = o.optJSONArray("runs")
-        PersonRuns(person(o.getJSONObject("person")), rows?.let { (0 until it.length()).map(it::getJSONObject) }?.map { SeenRow(it.getLong("id"), it.getString("name"), it.getInt("distanceM"), it.getLong("durationMs"), it.getInt("pace")) })
+        PersonRuns(person(o.getJSONObject("person")), rows?.let { (0 until it.length()).map(it::getJSONObject) }?.map { SeenRow(it.getLong("id"), it.getString("name"), it.getInt("distanceM"), it.getLong("durationMs"), it.getInt("pace"), it.optInt("likes")) })
     }
 
     open fun changeFollow(id: Long, change: FollowChange) {
@@ -204,8 +207,13 @@ open class ServerClient(private val address: String, private val token: String? 
 
     open fun seenRun(person: Long, run: Long): SeenRecording = read("/api/sync/people/$person/runs/$run") { o ->
         val photos = o.getJSONArray("photos")
-        SeenRecording(o.getString("name"), o.text("weather"), (0 until photos.length()).map { i -> photos.getJSONObject(i).let { it.getString("id") to it.getString("caption") } }, o.getString("csv"))
+        SeenRecording(o.getString("name"), o.text("weather"), (0 until photos.length()).map { i -> photos.getJSONObject(i).let { it.getString("id") to it.getString("caption") } }, o.getString("csv"), o.optJSONObject("likes")?.let(::likes))
     }
+
+    open fun like(person: Long, run: Long, on: Boolean): Likes =
+        likes(parse(call(if (on) "POST" else "DELETE", "/api/sync/people/$person/runs/$run/like", if (on) ByteArray(0) else null)))
+
+    private fun likes(o: JSONObject) = Likes(o.optInt("count"), o.optBoolean("mine"))
 
     /** JPEG. */
     open fun seenPhoto(person: Long, photo: Photo): ByteArray = call("GET", "/api/sync/people/$person/runs/${photo.run}/photos/${photo.id}").bytes

@@ -28,7 +28,7 @@ export interface SharedRun { run: Run; timezone: string; map: MapSource | null }
 
 export interface RunRow {
   id: number; name: string; distanceM: number; durationMs: number; pace: number; symbol: string | null; hasRoute: boolean
-  weather: WeatherBadge | null; note: string | null
+  weather: WeatherBadge | null; note: string | null; likes: number
 }
 
 /** [sky] ist das Symbol, null bei unbekanntem Wetter. */
@@ -68,6 +68,7 @@ export interface Run {
   oscillationCm: number | null; stepM: number | null; splits: { label: string; pace: number }[]; rating: Rating | null; weather: Weather | null; course: Course; shoe: RunShoe | null
   /** Name ohne eigenen, null in geteilten Läufen. */ automatic: string | null
   photos: Photo[]; /** Damals neue Rekorde, leer in geteilten Läufen. */ records: NewRecord[]
+  /** Wem der Lauf gefällt, als Satz. Nur beim eigenen, sonst leer. */ likedBy: string
 }
 
 export interface Summary {
@@ -98,7 +99,9 @@ export interface Person {
 }
 export interface People { requests: Person[]; /** Auch offene Anfragen. */ following: Person[]; followers: Person[] }
 export interface PersonRuns { person: Person; /** Null, wenn ich sie nicht sehen darf. */ runs: RunRow[] | null; timezone: string }
-export interface SeenRun { person: Person; run: Run; timezone: string }
+/** Likes eines fremden Laufs. */
+export interface Likes { count: number; mine: boolean }
+export interface SeenRun { person: Person; run: Run; timezone: string; likes: Likes }
 export type Notice = 'off' | 'app' | 'email' | 'both'
 /** [blocked]: weshalb keine Mails gehen, sonst null. */
 export interface Notices { follow: Notice; address: string | null; blocked: 'server' | 'address' | 'password' | null }

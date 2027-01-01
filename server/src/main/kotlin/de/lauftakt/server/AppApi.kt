@@ -49,6 +49,7 @@ internal const val UPLOAD_PATH = "$SYNC_PATH/runs"
     /** Beschreibungen nach Dateinamen des Bilds (ab 0.21). */ val captions: Map<String, SettingValue>,
     /** Offene Anfragen zum Folgen (ab 0.25). Daran erkennt die App auch, dass es Leute gibt. */ val requests: Int,
     /** Benachrichtigungen (ab 0.26). */ val notices: NoticesAnswer,
+    /** Namen derer, denen ein Lauf gefällt, nach Kennung des Laufs (ab 0.28). */ val likes: Map<Long, List<String>>,
 )
 @Serializable data class RatingRequest(/** JSON wie in der App; null entfernt die Bewertung. */ val rating: String?, val changedAt: Long? = null)
 @Serializable data class UploadAnswer(/** added, completed, known oder deleted */ val result: String)
@@ -109,7 +110,7 @@ internal fun Route.appToken(codes: AppCodes, accounts: Accounts, clock: Clock) {
 }
 
 /** Nur mit dem Schlüssel der App erreichbar. Alles hier ist an ihren Nutzer gebunden. */
-internal fun Route.sync(config: Config, accounts: Accounts, people: People, notices: NoticeStore, store: RunStore, surroundings: Surroundings, reports: Reports) {
+internal fun Route.sync(config: Config, accounts: Accounts, people: People, likes: LikeStore, notices: NoticeStore, store: RunStore, surroundings: Surroundings, reports: Reports) {
     get("/sync") {
         val user = call.session.user
         call.respond(
@@ -121,7 +122,7 @@ internal fun Route.sync(config: Config, accounts: Accounts, people: People, noti
                     store.shoes.box(user.id).entries.mapValues { SettingValue(it.value.value, it.value.at) },
                     firstName = user.real.first, profile = user.profile(), photos = photos, deletedPhotos = deletedPhotos,
                     captions = store.captions(user.id).mapValues { SettingValue(it.value.value, it.value.at) },
-                    requests = people.all(user.id).requests.size, notices = notices.of(user.id).answer(),
+                    requests = people.all(user.id).requests.size, notices = notices.of(user.id).answer(), likes = likes.names(user.id),
                 )
             },
         )

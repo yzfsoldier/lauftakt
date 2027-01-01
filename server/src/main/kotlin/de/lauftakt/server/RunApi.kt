@@ -40,7 +40,7 @@ import java.time.ZoneId
 @Serializable
 data class RunRow(
     val id: Long, val name: String, val distanceM: Int, val durationMs: Long, val pace: Int, val symbol: String?, val hasRoute: Boolean,
-    val weather: WeatherBadge?, /** Für die Suche. */ val note: String? = null,
+    val weather: WeatherBadge?, /** Für die Suche. */ val note: String? = null, val likes: Int = 0,
 )
 
 /** Leer heißt automatisch. [changedAt] nur von der App. */
@@ -67,6 +67,7 @@ data class RunAnswer(
     /** So hieße er ohne eigenen Namen, auch nur für den Besitzer. */ val automatic: String? = null,
     val photos: List<PhotoAnswer> = emptyList(),
     /** Damals neue Rekorde, auch nur für den Besitzer. */ val records: List<NewRecordAnswer> = emptyList(),
+    /** Fertiger Satz, wem der Lauf gefällt; leer ohne Likes und bei allen anderen. */ val likedBy: String = "",
 )
 
 @Serializable
@@ -117,11 +118,15 @@ internal fun Route.trash(path: String, store: RunStore) {
 }
 
 /** Läufe des angemeldeten Nutzers. */
-internal fun Route.runs(store: RunStore, surroundings: Surroundings, clock: Clock) {
+internal fun Route.runs(store: RunStore, likes: LikeStore, surroundings: Surroundings, clock: Clock) {
     get("/runs") {
         val user = call.session.user
         val zone = ZoneId.of(user.timezone)
-        call.respond(withContext(Dispatchers.IO) { store.places(user.id).let { places -> store.list(user.id).map { it.row(places, zone) } } })
+        call.respond(withContext(Dispatchers.IO) {
+            val places = store.places(user.id)
+            val liked = likes.names(user.id)
+            store.list(user.id).map { run -> run.row(places, zone).let { it.copy(likes = liked[it.id]?.size ?: 0) } }
+        })
     }
     post("/runs/import") {
         val user = call.session.user
@@ -153,7 +158,7 @@ internal fun Route.runs(store: RunStore, surroundings: Surroundings, clock: Cloc
         val user = call.session.user
         call.respond(call.onRun { userId, id ->
             store.find(userId, id)?.let { stored -> store.load(userId, id)?.first?.let { it.answer(stored, store.places(userId), ZoneId.of(user.timezone)).copy(automatic = RunName.of(it, store.places(userId), ZoneId.of(user.timezone))) } }
-                ?.copy(photos = store.photoAnswers(userId, id), records = newRecords(store.counted(userId), id, ZoneId.of(user.timezone)), shoe = store.shoes.box(userId).of(id)?.let { RunShoe(it.id, it.label) })
+                ?.copy(photos = store.photoAnswers(userId, id), records = newRecords(store.counted(userId), id, ZoneId.of(user.timezone)), shoe = store.shoes.box(userId).of(id)?.let { RunShoe(it.id, it.label) }, likedBy = likes.text(userId, id))
         })
     }
     post("/runs/{id}/name") {

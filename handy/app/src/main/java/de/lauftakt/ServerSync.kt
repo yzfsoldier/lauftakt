@@ -27,6 +27,7 @@ import de.lauftakt.rating.RatingStore
 import de.lauftakt.report.ReportException
 import de.lauftakt.report.ReportRunner
 import de.lauftakt.report.RunReport
+import de.lauftakt.social.Likes
 import de.lauftakt.social.Notice
 import de.lauftakt.sync.FollowChange
 import de.lauftakt.sync.People
@@ -79,7 +80,7 @@ object ServerSync {
     internal fun state(context: Context): ServerState {
         val account = account(context)
         return ServerState(
-            account.address.removePrefix("https://"), account.shownName.takeIf { account.connected }, account.confirmed, account.twoWay, busy, status, preview, backup(context).exists(), account.sharing, account.trash && account.twoWay, account.profile, account.requests, account.notices,
+            account.address.removePrefix("https://"), account.shownName.takeIf { account.connected }, account.confirmed, account.twoWay, busy, status, preview, backup(context).exists(), account.sharing, account.trash && account.twoWay, account.profile, account.requests, account.notices, account.likes,
         )
     }
 
@@ -373,8 +374,10 @@ object ServerSync {
         val found = client.seenRun(person, run)
         val record = RunParser.parse(found.csv.lineSequence()) ?: throw ServerException(tr("Diese Aufzeichnung ist nicht lesbar.", "This recording cannot be read."), Problem.REJECTED)
         val photos = found.photos.mapNotNull { (id, caption) -> Photo.of(record.id, id)?.let { it to caption } }
-        SeenRun(record, found.name, found.weather?.let(Weather::fromJson), photos.map { it.first }, photos.filter { it.second.isNotEmpty() }.toMap())
+        SeenRun(record, found.name, found.weather?.let(Weather::fromJson), photos.map { it.first }, photos.filter { it.second.isNotEmpty() }.toMap(), found.likes)
     }
+
+    internal suspend fun like(context: Context, person: Long, run: Long, on: Boolean): Answer<Likes> = answer(context) { it.like(person, run, on) }
 
     /** Bleibt nicht auf dem Handy liegen. */
     internal suspend fun seenPhoto(context: Context, person: Long, photo: Photo, side: Int): Bitmap? =
@@ -468,6 +471,7 @@ object ServerSync {
                 account.trash = it.trash
                 account.requests = it.requests
                 account.notices = it.notices
+                account.likes = it.likes
                 account.setProfile(it.profile, it.firstName)
                 if (it.updateKey != null) Settings(app).forgetOldUpdateKey()
             },

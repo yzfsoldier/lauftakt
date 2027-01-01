@@ -263,6 +263,19 @@ class Database(directory: Path) : Closeable {
                 "ALTER TABLE users ADD COLUMN bio TEXT NOT NULL DEFAULT ''",
                 "ALTER TABLE users ADD COLUMN bio_audience TEXT NOT NULL DEFAULT 'me' CHECK (bio_audience IN ('everyone', 'followers', 'me'))",
             ),
+            listOf(
+                // Wem (user_id) ein Lauf von owner_id gefällt.
+                """CREATE TABLE likes (
+                    owner_id INTEGER NOT NULL,
+                    run_id INTEGER NOT NULL,
+                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    created_at INTEGER NOT NULL,
+                    PRIMARY KEY (owner_id, run_id, user_id),
+                    FOREIGN KEY (owner_id, run_id) REFERENCES runs(user_id, id) ON DELETE CASCADE,
+                    CHECK (owner_id <> user_id)
+                ) STRICT, WITHOUT ROWID""",
+                "CREATE INDEX likes_by_user ON likes(user_id)",
+            ),
         )
     }
 }

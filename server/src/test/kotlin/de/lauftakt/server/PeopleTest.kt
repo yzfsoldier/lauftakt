@@ -1,6 +1,7 @@
 package de.lauftakt.server
 
 import de.lauftakt.FitSamples
+import de.lauftakt.RunSamples
 import de.lauftakt.social.Audience
 import io.ktor.client.HttpClient
 import io.ktor.client.request.header
@@ -164,6 +165,53 @@ class PeopleTest {
         assertEquals(listOf(photo), seen.run.photos.map { it.id })
         assertEquals("eigene Läufe unverändert", 7, Json.decodeFromString<RunAnswer>(ask(anna, "/runs/$run").bodyAsText()).rating!!.effort)
         for (path in listOf("rating", "report", "name", "share")) assertEquals(HttpStatusCode.NotFound, ask(bert, "/people/${anna.id}/runs/$run/$path").status)
+    }
+
+    @Test fun whoSeesARunMayLikeIt() = server {
+        val likes = LikeStore(db)
+        val path = "/people/${anna.id}/runs/$run"
+        suspend fun like(user: User?, on: Boolean = true, app: Boolean = false, at: String = path) = ask(user, "$at/like", if (on) HttpMethod.Post else HttpMethod.Delete, app)
+        suspend fun own() = Json.decodeFromString<RunAnswer>(ask(anna, "/runs/$run").bodyAsText()).likedBy
+        fun answer(text: String) = Json.decodeFromString<LikesAnswer>(text)
+        for (app in listOf(false, true)) {
+            assertEquals(HttpStatusCode.NotFound, like(bert, app = app).status)
+            assertEquals(HttpStatusCode.Unauthorized, like(null, app = app).status)
+        }
+        assertEquals("", own())
+        accounts.changePrivacy(anna, Audience.FOLLOWERS, true)
+        people.follow(bert.id, anna.id)
+        assertEquals("auch Admins nicht", HttpStatusCode.NotFound, like(carla).status)
+        assertEquals(LikesAnswer(1, true), answer(like(bert).bodyAsText()))
+        assertEquals("zweimal zählt einmal", LikesAnswer(1, true), answer(like(bert, app = true).bodyAsText()))
+        accounts.changePrivacy(anna, Audience.EVERYONE, null)
+        assertEquals(LikesAnswer(1, false), Json.decodeFromString<SeenRunAnswer>(ask(carla, path).bodyAsText()).likes)
+        like(carla)
+        assertEquals(setOf("bert", "carla"), likes.names(anna.id).getValue(run).toSet())
+        assertTrue(own().startsWith("Gefällt ") && " und " in own())
+        assertEquals(2, Json.decodeFromString<List<RunRow>>(ask(anna, "/runs").bodyAsText()).single().likes)
+        assertEquals(2, Json.decodeFromString<PersonRunsAnswer>(ask(bert, "/people/${anna.id}").bodyAsText()).runs!!.single().likes)
+        for (app in listOf(false, true)) for (at in listOf("/people/${anna.id}", path)) assertFalse("andere Namen bleiben privat", "carla" in ask(bert, at, app = app).bodyAsText())
+        assertEquals("sich selbst nicht", HttpStatusCode.NotFound, like(anna).status)
+        assertEquals(HttpStatusCode.NotFound, like(bert, at = "/people/${anna.id}/runs/5").status)
+        assertEquals(LikesAnswer(1, false), answer(like(bert, on = false).bodyAsText()))
+        assertEquals("Gefällt carla", own())
+        store.delete(anna.id, run)
+        assertEquals("im Papierkorb", HttpStatusCode.NotFound, like(bert).status)
+        store.restore(anna.id, run)
+        assertEquals("übersteht den Papierkorb", "Gefällt carla", own())
+        db.transaction { update("UPDATE users SET locked = 1 WHERE id = ?", carla.id) }
+        assertEquals("gesperrte zählen nicht", "", own())
+        db.transaction { update("DELETE FROM users WHERE id = ?", carla.id) }
+        assertEquals(0, db.transaction { query("SELECT COUNT(*) FROM likes") { it.getInt(1) } }.single())
+    }
+
+    @Test fun likesFollowWhenTheAppReplacesTheWatchRun() {
+        val likes = LikeStore(db)
+        likes.change(bert.id, anna.id, run, true)
+        // Aufzeichnung der App zum selben Lauf, 3 s später begonnen.
+        val csv = (sequenceOf(RunSamples.HEADER) + RunSamples.run(1791, FitSamples.START_MS + 3000) { 3.0 }).joinToString("\n")
+        store.import(anna.id, folder.newFile().toPath().also { Files.write(it, csv.toByteArray()) })
+        assertEquals(mapOf(FitSamples.START_MS + 3000 to listOf("bert")), likes.names(anna.id))
     }
 
     @Test fun privateAccountsDecideWhoFollows() {

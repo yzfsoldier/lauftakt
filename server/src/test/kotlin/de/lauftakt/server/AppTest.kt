@@ -5,6 +5,7 @@ import de.lauftakt.RunSamples
 import de.lauftakt.rating.Feeling
 import de.lauftakt.rating.RunRating
 import de.lauftakt.social.Audience
+import de.lauftakt.social.Likes
 import de.lauftakt.social.MailBlock
 import de.lauftakt.social.Notice
 import de.lauftakt.social.Notices
@@ -137,6 +138,13 @@ class AppTest {
         val seen = theirs.seenRun(anna.id, row.id)
         assertEquals("Runde & mehr", seen.name)
         assertEquals(de.lauftakt.history.RunParser.parse(csv.lineSequence()), de.lauftakt.history.RunParser.parse(seen.csv.lineSequence()))
+        assertEquals(Likes(0, false), seen.likes)
+        assertEquals(emptyMap<Long, List<String>>(), client.state().likes)
+        assertEquals(Likes(1, true), theirs.like(anna.id, row.id, true))
+        assertEquals(Likes(1, true), theirs.seenRun(anna.id, row.id).likes)
+        assertEquals(1, theirs.person(anna.id).runs!!.single().likes)
+        assertEquals(mapOf(row.id to listOf("bert")), client.state().likes)
+        assertEquals(Likes(0, false), theirs.like(anna.id, row.id, false))
         assertEquals(0L, theirs.person(anna.id).person.picture)
         assertEquals(ServerException.Problem.REJECTED, problem { theirs.personPicture(anna.id) })
         val picture = ByteArrayOutputStream().also { ImageIO.write(BufferedImage(600, 600, BufferedImage.TYPE_INT_RGB), "jpeg", it) }.toByteArray()

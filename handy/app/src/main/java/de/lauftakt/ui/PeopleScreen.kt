@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import de.lauftakt.R
 import de.lauftakt.history.RunRecord
 import de.lauftakt.photo.Photo
+import de.lauftakt.social.Likes
 import de.lauftakt.sync.FollowChange
 import de.lauftakt.sync.People
 import de.lauftakt.sync.Person
@@ -55,7 +56,7 @@ import kotlinx.coroutines.launch
 class Answer<T : Any>(val value: T?, val error: String = "")
 
 /** Lauf eines anderen Kontos. Er bleibt nicht auf dem Handy. */
-class SeenRun(val run: RunRecord, val name: String, val weather: Weather?, val photos: List<Photo>, val captions: Map<Photo, String>)
+class SeenRun(val run: RunRecord, val name: String, val weather: Weather?, val photos: List<Photo>, val captions: Map<Photo, String>, /** null bei Servern vor 0.28. */ val likes: Likes? = null)
 
 /** Dasselbe wie im Web unter „Freunde“: finden, folgen, Anfragen beantworten und freigegebene Läufe ansehen. */
 @Composable
@@ -260,7 +261,7 @@ private fun PersonScreen(id: Long, actions: AppActions, pictures: PersonPictures
                 )
             }
         }
-        items(runs.orEmpty(), key = { it.id }) { RunCard(it.name, formatDate(it.id), it.distanceM, it.durationMs, it.paceSeconds) { onRun(it.id) } }
+        items(runs.orEmpty(), key = { it.id }) { RunCard(it.name, listOfNotNull(formatDate(it.id), likeCount(it.likes)).joinToString(" · "), it.distanceM, it.durationMs, it.paceSeconds) { onRun(it.id) } }
     }
 }
 
@@ -301,5 +302,7 @@ private fun SeenRunScreen(person: Long, id: Long, state: AppState, actions: AppA
             override suspend fun photo(photo: Photo, side: Int): ImageBitmap? = actions.seenPhoto(person, photo, side)
         }
     }
-    RunDetails(found.run, shown, theirs, {}, actions::mapTile, {}, {}, onBack, {}, {}, {}, {}, modifier, readOnly = true)
+    RunDetails(found.run, shown, theirs, {}, actions::mapTile, {}, {}, onBack, {}, {}, {}, {}, modifier, readOnly = true) {
+        found.likes?.let { likes -> LikeButton(likes) { on -> actions.like(person, id, on) } }
+    }
 }
