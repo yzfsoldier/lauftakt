@@ -24,6 +24,7 @@ import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
@@ -1058,12 +1059,12 @@ class ScreenTest {
         compose.onNodeWithText("28. Dez. – 3. Jan.").assertExists()
         compose.onNodeWithText("Woche davor: 5,00 km").assertExists()
         compose.onNodeWithContentDescription("Späterer Zeitraum").assertIsNotEnabled()
-        compose.onNodeWithContentDescription("Diagramm Distanz").performTouchInput { click(center) }
+        compose.onNodeWithContentDescription("Diagramm Distanz").performScrollTo().performTouchInput { click(center) }
         compose.onNodeWithText("Do., 31. Dez.: kein Lauf").assertExists()
         compose.onNodeWithContentDescription("Früherer Zeitraum").performClick()
         compose.onNodeWithText("21. Dez. – 27. Dez.").assertExists()
         compose.onNodeWithText("Monat").performClick()
-        compose.onNodeWithText("Dezember 2026").assertExists()
+        compose.onAllNodesWithText("Dezember 2026").assertCountEquals(2)
         save("statistik-monat")
         compose.onNodeWithText("Jahr").performClick()
         save("statistik-jahr")
@@ -1091,6 +1092,24 @@ class ScreenTest {
         compose.onNodeWithText("Neuer Rekord").assertIsDisplayed()
         state = state.copy(openRun = runs[2].id)
         compose.onNodeWithText("Rekord", substring = true).assertDoesNotExist()
+    }
+
+    @Test @Config(qualifiers = "w360dp-h800dp-xhdpi") fun calendarShowsActiveDays() {
+        val runs = RunSamples.runs()
+        val state = idle.copy(history = runs, names = mapOf(runs[1].id to "Kanalrunde"))
+        compose.setContent { LauftaktTheme(false) { Surface(color = MaterialTheme.colorScheme.background) { de.lauftakt.ui.StatsScreen(state, actions, today = LocalDate.of(2026, 12, 29)) } } }
+        compose.onNodeWithText("An 4 Tagen gelaufen").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Heute, Di., 29. Dez.: kein Lauf").assertExists()
+        compose.onNodeWithContentDescription("Späterer Monat").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Mo., 28. Dez.: 1 Lauf").performClick()
+        compose.onNodeWithText("Kanalrunde").performScrollTo().assertIsDisplayed()
+        save("kalender")
+        compose.onNodeWithText("Kanalrunde").performClick()
+        assertEquals("open ${runs[1].id}", calls.last())
+        compose.onNodeWithContentDescription("Früherer Monat").performClick()
+        compose.onNodeWithText("November 2026").assertExists()
+        compose.onNodeWithText("Kanalrunde").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Früherer Monat").assertIsNotEnabled()
     }
 
     @Test @Config(qualifiers = "w360dp-h800dp-xhdpi") fun streakIsShown() {

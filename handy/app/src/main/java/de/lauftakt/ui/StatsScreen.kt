@@ -69,6 +69,7 @@ fun StatsScreen(
     ) {
         Text(tr("Statistik", "Statistics"), Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.headlineSmall)
         if (runs.isNotEmpty()) StreakPanel(remember(runs, today) { statistics.streak(runs, today) })
+        if (runs.isNotEmpty()) CalendarPanel(runs, statistics, today, state::name, actions::openRun)
         PeriodPicker(period) {
             period = it
             offset = 0

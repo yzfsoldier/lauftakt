@@ -226,7 +226,7 @@ class RunTest {
         assertEquals(listOf(record.distanceM, record.paceSeconds, record.heartRate, record.ascentM), listOf(answer.distanceM, answer.pace, answer.heartRate, answer.ascentM))
         assertEquals(record.points.map { it.pace }, answer.course.pace)
         assertTrue(answer.course.slope[10]!! > 0 && answer.course.slope.let { it[it.size - 10]!! } < 0)
-        for (path in listOf("/api/runs", "/api/runs/${row.id}", "/api/stats?period=week", "/api/map")) assertEquals(path, HttpStatusCode.Unauthorized, read(path, null).status)
+        for (path in listOf("/api/runs", "/api/runs/${row.id}", "/api/stats?period=week", "/api/calendar", "/api/map")) assertEquals(path, HttpStatusCode.Unauthorized, read(path, null).status)
         for (id in listOf("${row.id}", "0", "x")) assertEquals(HttpStatusCode.NotFound, read("/api/runs/$id", cookie(bert)).status)
         assertEquals("[]", read("/api/runs", cookie(bert)).bodyAsText())
     }
@@ -252,6 +252,16 @@ class RunTest {
             for (id in ids() - newest) assertEquals("$id", emptyList<NewRecordAnswer>(), records(id))
             val token = Shares(db).start(anna.id, newest, true)!!.token
             assertTrue("nicht für Fremde", "\"records\":[]" in read("/api/shared/$token", null).bodyAsText())
+            suspend fun calendar(query: String) = Json.decodeFromString<CalendarAnswer>(read("/api/calendar$query", cookie).bodyAsText())
+            val month = calendar("")
+            assertEquals("Dezember 2026", month.title)
+            // In Berlin begann der Lauf am 28., in UTC noch am 27.
+            assertEquals(listOf(1, 28), month.days.filter { it.runs.isNotEmpty() }.map { it.day })
+            assertEquals(newest, month.days[27].runs.single().id)
+            assertEquals(1, month.days.count { it.today })
+            assertFalse(month.hasEarlier)
+            assertEquals(0, calendar("?offset=-1").days.count { it.today || it.runs.isNotEmpty() })
+            for (bad in listOf("1", "x", "-9999")) assertEquals(bad, HttpStatusCode.BadRequest, read("/api/calendar?offset=$bad", cookie).status)
             val total = stats("period=total&offset=-3")
             assertEquals("kurze Aufzeichnungen zählen nicht", 2, total.summary.runs)
             assertFalse(total.hasEarlier)

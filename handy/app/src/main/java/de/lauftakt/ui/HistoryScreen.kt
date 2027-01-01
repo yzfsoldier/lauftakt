@@ -450,7 +450,7 @@ private fun RunMenu(onExport: () -> Unit, /** null: Teilen geht gerade nicht. */
 
 private fun automaticName(run: RunRecord, places: Map<String, String>) = RunName.of(run, places, ZoneId.systemDefault())
 
-private fun AppState.name(run: RunRecord) = names[run.id] ?: automaticName(run, places)
+internal fun AppState.name(run: RunRecord) = names[run.id] ?: automaticName(run, places)
 
 @Composable
 private fun RenamePanel(name: String, automatic: String, onRename: (String) -> Unit, onClose: () -> Unit) {

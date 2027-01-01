@@ -86,6 +86,9 @@ data class StatsAnswer(
     val buckets: List<BucketAnswer>, val records: List<RecordAnswer>, /** Hängt nicht vom Zeitraum ab. */ val streak: StreakAnswer,
 )
 
+@Serializable data class CalendarDayAnswer(val day: Int, val name: String, val today: Boolean, val runs: List<RunRow>)
+@Serializable data class CalendarAnswer(val title: String, val summary: String, val weekdays: List<String>, val blanks: Int, val days: List<CalendarDayAnswer>, val hasEarlier: Boolean)
+
 /** Kürzere Aufzeichnungen sind meist Tests; wie MIN_DISTANCE_M in der App. */
 private const val MIN_DISTANCE_M = 200
 
@@ -154,15 +157,24 @@ internal fun Route.runs(store: RunStore, surroundings: Surroundings, clock: Cloc
         call.done { user, id -> store.rename(user, id, request.name) }
     }
     delete("/runs/{id}") { call.done(store::delete) }
+    get("/calendar") {
+        val user = call.session.user
+        call.respond(withContext(Dispatchers.IO) { calendar(store, user.id, call.offset(), ZoneId.of(user.timezone), clock) })
+    }
     get("/stats") {
         val user = call.session.user
         val period = Period.entries.find { it.name.lowercase() == call.request.queryParameters["period"] }
-        val offset = (call.request.queryParameters["offset"] ?: "0").toIntOrNull()
-        if (period == null || offset == null || offset !in -5000..0) throw ApiError(HttpStatusCode.BadRequest, tr("Diesen Zeitraum gibt es nicht.", "This period does not exist."))
+        val offset = call.offset()
+        if (period == null) throw noPeriod()
         val runs = withContext(Dispatchers.IO) { store.counted(user.id) }
         call.respond(statistics(runs, period, if (period == Period.TOTAL) 0 else offset, ZoneId.of(user.timezone), clock))
     }
 }
+
+private fun noPeriod() = ApiError(HttpStatusCode.BadRequest, tr("Diesen Zeitraum gibt es nicht.", "This period does not exist."))
+
+/** 0 ist der laufende Zeitraum, davor wird es negativ. */
+private fun ApplicationCall.offset(): Int = (request.queryParameters["offset"] ?: "0").toIntOrNull()?.takeIf { it in -5000..0 } ?: throw noPeriod()
 
 private fun ApplicationCall.download(name: String) =
     response.header(HttpHeaders.ContentDisposition, ContentDisposition.Attachment.withParameter(ContentDisposition.Parameters.FileName, name).toString())
@@ -197,6 +209,18 @@ private fun course(points: List<RunPoint>) = Course(
 
 /** JSON kennt weder NaN noch unendlich. */
 private fun Float?.finite() = this?.takeIf(Float::isFinite)
+
+private fun calendar(store: RunStore, userId: Long, offset: Int, zone: ZoneId, clock: Clock): CalendarAnswer {
+    val places = store.places(userId)
+    val today = LocalDate.now(clock.withZone(zone))
+    val month = Statistics(zone).calendar(offset, today, store.counted(userId))
+    val shown = month.days.flatMapTo(mutableSetOf()) { day -> day.runs.map { it.id } }
+    val rows = store.list(userId).filter { it.summary.startedAtMs in shown }.map { it.row(places, zone) }.associateBy { it.id }
+    return CalendarAnswer(
+        month.title, month.summary, month.weekdays, month.blanks,
+        month.days.map { day -> CalendarDayAnswer(day.date.dayOfMonth, day.name, day.date == today, day.runs.mapNotNull { rows[it.id] }) }, month.hasEarlier,
+    )
+}
 
 /** Läufe, die für Statistik und Rekorde zählen. */
 private fun RunStore.counted(userId: Long) = list(userId).map { it.summary.toRecord() }.filter { it.distanceM >= MIN_DISTANCE_M }

@@ -83,6 +83,24 @@ class StatisticsTest {
         assertEquals("Reihenfolge der Liste egal", statistics.newRecords(fast, runs), statistics.newRecords(fast, runs.reversed()))
     }
 
+    @Test fun calendarMarksActiveDays() {
+        val twice = runs + RunSamples.on(LocalDate.of(2026, 12, 28), 1000).let { it.copy(startedAtMs = it.startedAtMs - 3_600_000) }
+        val december = statistics.calendar(0, today, twice)
+        assertEquals(listOf("Dezember 2026", "An 4 Tagen gelaufen"), listOf(december.title, december.summary))
+        assertEquals(listOf("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"), december.weekdays)
+        assertEquals("der 1. ist ein Dienstag", 1, december.blanks)
+        assertEquals(31, december.days.size)
+        assertEquals(listOf(16, 22, 28, 30), december.days.filter { it.runs.isNotEmpty() }.map { it.date.dayOfMonth })
+        assertEquals("Mo., 28. Dez.: 2 Läufe", december.days[27].name)
+        assertEquals("frühester zuerst", listOf(1000, 6000), december.days[27].runs.map { it.distanceM })
+        assertTrue(december.hasEarlier)
+        val november = statistics.calendar(-1, today, twice)
+        assertEquals(listOf("An 1 Tag gelaufen", 6, 30), listOf(november.summary, november.blanks, november.days.size))
+        assertTrue(!november.hasEarlier)
+        assertEquals("Februar im Schaltjahr", 29, statistics.calendar(0, LocalDate.of(2028, 2, 3), runs).days.size)
+        assertEquals("Kein Lauf in diesem Monat", statistics.calendar(0, LocalDate.of(2027, 2, 3), runs).summary)
+    }
+
     @Test fun recordsFindFastestLongestAndStreak() {
         val records = statistics.records(runs).associateBy { it.kind }
         fun value(kind: Record.Kind) = records.getValue(kind).value

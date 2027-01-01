@@ -64,6 +64,20 @@ data class Streak(
     val record: String get() = tr("Längste Serie: $longest ${if (longest == 1) "Woche" else "Wochen"}", "Longest streak: $longest ${if (longest == 1) "week" else "weeks"}")
 }
 
+/** [name] mit Wochentag und der Zahl der Läufe, auch zum Vorlesen. */
+data class CalendarDay(val date: LocalDate, val name: String, val runs: List<RunRecord>)
+
+data class CalendarMonth(
+    val title: String, val weekdays: List<String>, /** Leere Felder vor dem Ersten, die Woche beginnt am Montag. */ val blanks: Int,
+    val days: List<CalendarDay>, val hasEarlier: Boolean,
+) {
+    val summary: String get() = when (val active = days.count { it.runs.isNotEmpty() }) {
+        0 -> tr("Kein Lauf in diesem Monat", "No runs this month")
+        1 -> tr("An 1 Tag gelaufen", "Ran on 1 day")
+        else -> tr("An $active Tagen gelaufen", "Ran on $active days")
+    }
+}
+
 /** Reine Berechnungen über den Verlauf. [zone] bestimmt, an welchem Tag ein Lauf begann. */
 class Statistics(private val zone: ZoneId) {
     fun date(run: RunRecord): LocalDate =
@@ -79,6 +93,27 @@ class Statistics(private val zone: ZoneId) {
             Span(dates.minOrNull() ?: today, maxOf(dates.maxOrNull() ?: today, today).plusDays(1))
         }
     }
+
+    /** [offset] 0 ist der laufende Monat, -1 der davor. */
+    fun calendar(offset: Int, today: LocalDate, runs: List<RunRecord>): CalendarMonth {
+        val span = span(Period.MONTH, offset, today, runs)
+        val byDay = within(runs, span).sortedBy { it.startedAtMs }.groupBy(::date)
+        return CalendarMonth(
+            title(Period.MONTH, span), DayOfWeek.entries.map(::weekday), span.start.dayOfWeek.value - 1,
+            generateSequence(span.start) { it.plusDays(1) }.takeWhile { it < span.end }.map { day ->
+                val found = byDay[day].orEmpty()
+                val count = when (found.size) {
+                    0 -> tr("kein Lauf", "no run")
+                    1 -> tr("1 Lauf", "1 run")
+                    else -> tr("${found.size} Läufe", "${found.size} runs")
+                }
+                CalendarDay(day, "${day.format(dayName)}: $count", found)
+            }.toList(),
+            runs.any { date(it) < span.start },
+        )
+    }
+
+    private fun weekday(day: DayOfWeek) = day.getDisplayName(TextStyle.SHORT, Lang.current.locale).trimEnd('.')
 
     fun title(period: Period, span: Span): String = when (period) {
         Period.WEEK -> tr("${span.start.format(day)} – ${span.end.minusDays(1).format(day)}", "${span.start.format(day)} – ${span.end.minusDays(1).format(day)}")
@@ -106,7 +141,7 @@ class Statistics(private val zone: ZoneId) {
         val days = generateSequence(span.start) { it.plusDays(1) }.takeWhile { it < span.end }
         return when (period) {
             Period.WEEK -> group(runs, days.toList(), { it }) { day ->
-                day.dayOfWeek.getDisplayName(TextStyle.SHORT, Lang.current.locale).trimEnd('.') to day.format(dayName)
+                weekday(day.dayOfWeek) to day.format(dayName)
             }
             Period.MONTH -> group(runs, days.toList(), { it }) { day ->
                 (if (day.dayOfMonth % 7 == 1) "${day.dayOfMonth}" else "") to day.format(dayName)

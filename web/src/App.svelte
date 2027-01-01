@@ -101,7 +101,7 @@
   {#if run}
     {#key run}<RunPage id={run} timezone={user.timezone} load={request} />{/key}
   {:else if route.path === '/statistics'}
-    <Statistics load={request} />
+    <Statistics timezone={user.timezone} load={request} />
   {:else if route.path === '/trash'}
     <Trash timezone={user.timezone} load={request} />
   {:else if route.path === '/account'}

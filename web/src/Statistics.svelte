@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tr } from './lang'
   import { api, type RunningRecord, type Stats } from './api'
+  import CalendarView from './CalendarView.svelte'
   import DistanceBars from './DistanceBars.svelte'
   import { day, duration, km, pace } from './format'
   import Metric from './Metric.svelte'
@@ -8,7 +9,7 @@
   import { follow } from './router.svelte'
   import type { Load } from './session'
 
-  let { load }: { load: Load } = $props()
+  let { timezone, load }: { timezone: string; load: Load } = $props()
   const PERIODS = { week: tr('Woche', 'Week'), month: tr('Monat', 'Month'), year: tr('Jahr', 'Year'), total: tr('Gesamt', 'Total') }
   let period = $state<keyof typeof PERIODS>('week')
   let offset = $state(0)
@@ -37,15 +38,16 @@
   <h1>{tr('Statistik', 'Statistics')}</h1>
   <!-- Hängt nicht vom gewählten Zeitraum ab und steht deshalb darüber. -->
   {#if streak && stats?.records.length}
-    <section class="panel streak">
-      <p class="total"><b>{streak.weeks}</b> {streak.unit}</p>
-      <div>
+    <section class="panel activity">
+      <div class="streak">
+        <p class="total"><b>{streak.weeks}</b> {streak.unit}</p>
         <div class="weeks" role="img" aria-label={tr(`In ${streak.recent.filter(Boolean).length} der letzten ${streak.recent.length} Wochen gelaufen`, `Ran in ${streak.recent.filter(Boolean).length} of the last ${streak.recent.length} weeks`)}>
           {#each streak.recent as ran, i (i)}<i class={{ ran, open: !ran && i === streak.recent.length - 1 }}></i>{/each}
         </div>
         <p class="soft">{streak.hint}</p>
         <p class="soft">{streak.record}</p>
       </div>
+      <CalendarView {timezone} {load} />
     </section>
   {/if}
   <div class="periods" role="group" aria-label={tr('Zeitraum', 'Period')}>
@@ -104,8 +106,9 @@
 </main>
 
 <style>
-  .streak { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); align-items: center; }
-  .weeks { display: flex; gap: 6px; margin-bottom: 12px; }
+  .activity { grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 24px 48px; align-items: start; }
+  .streak { display: grid; gap: 4px; }
+  .weeks { display: flex; gap: 6px; margin: 12px 0; }
   .weeks i { flex: 1; height: 12px; border-radius: 6px; background: var(--field); }
   .weeks .ran { background: var(--accent); }
   .weeks .open { background: none; border: 2px solid var(--accent); }
