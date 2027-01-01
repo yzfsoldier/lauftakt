@@ -32,7 +32,7 @@ services:
       OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
       OIDC_ADMIN_GROUP: ${OIDC_ADMIN_GROUP:-}
       OIDC_NEW_ACCOUNTS: ${OIDC_NEW_ACCOUNTS:-on}
-    volumes: ["./daten:/daten"]
+    volumes: ["./data:/data"]
     mem_limit: 512m
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]

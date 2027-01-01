@@ -23,7 +23,7 @@ send() { # Pfad, JSON; gibt den Statuscode aus
 expect() { [[ "$2" == "$3" ]] || fail "$1: $2 statt $3, $(cat "$dir/antwort")"; echo "ok: $1"; }
 
 # Dieselben Einschränkungen wie in compose.yaml.
-docker run -d --name "$name" -p 127.0.0.1:18080:8080 -e LAUFTAKT_URL=$url -v "$name:/daten" \
+docker run -d --name "$name" -p 127.0.0.1:18080:8080 -e LAUFTAKT_URL=$url -v "$name:/data" \
     --memory 512m --cap-drop ALL --security-opt no-new-privileges:true "$image" >/dev/null
 healthy
 [[ "$(docker exec "$name" id -u)" == 1000 ]] || fail "Der Container läuft nicht als Nutzer 1000."
@@ -41,11 +41,11 @@ expect "altes Passwort" "$(send login "{\"name\":\"test\",\"password\":\"$passwo
 expect "neues Passwort" "$(send login "{\"name\":\"test\",\"password\":\"$new\"}")" 200
 
 # Ernstfall: Die Datenbank ist zerstört, der Container startet nicht mehr.
-tool() { docker run --rm --user 1000:1000 -v "$name:/daten" "$image" "$@"; }
+tool() { docker run --rm --user 1000:1000 -v "$name:/data" "$image" "$@"; }
 copy=$(docker exec "$name" lauftakt sicherung | sed -n 's/^Gesichert: //p')
 [[ -n "$copy" ]] || fail "Es entstand keine Kopie."
 docker kill "$name" >/dev/null
-tool sh -c 'rm -f /daten/lauftakt.db-wal /daten/lauftakt.db-shm; head -c 9000 /dev/urandom > /daten/lauftakt.db'
+tool sh -c 'rm -f /data/lauftakt.db-wal /data/lauftakt.db-shm; head -c 9000 /dev/urandom > /data/lauftakt.db'
 docker start "$name" >/dev/null
 [[ "$(timeout 60 docker wait "$name")" == 1 ]] || fail "Der Container startet mit zerstörter Datenbank."
 tool lauftakt wiederherstellen "$copy" >/dev/null

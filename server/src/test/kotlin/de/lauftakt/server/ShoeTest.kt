@@ -34,7 +34,7 @@ import java.time.ZoneOffset
 
 class ShoeTest {
     @get:Rule val folder = TemporaryFolder()
-    private val data by lazy { folder.root.toPath().resolve("daten") }
+    private val data by lazy { folder.root.toPath().resolve("data") }
     private val clock = Clock.fixed(Instant.ofEpochMilli(NOW), ZoneOffset.UTC)
     private val db by lazy { Database(data) }
     private val accounts by lazy { Accounts(db) }

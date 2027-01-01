@@ -294,7 +294,7 @@ kommt von `main`. Zum Herunterladen den Server einmal anmelden, mit einem GitHub
 - Unraid: Diese Variablen im Container über „Add another Path, Port, Variable …“ als „Variable“ anlegen.
 - Der Einrichtungscode legt das erste Konto an, das Admin ist. Bei jedem Start gibt es einen neuen.
 - Passwort vergessen: `docker compose exec lauftakt lauftakt passwort NAME` vergibt ein neues und meldet alle Geräte ab.
-- Aktualisieren: `docker compose pull`, dann `docker compose up -d`. Alles Wichtige liegt im Ordner `daten`; zum Sichern den
+- Aktualisieren: `docker compose pull`, dann `docker compose up -d`. Alles Wichtige liegt im Ordner `data`; zum Sichern den
   Container kurz anhalten und den ganzen Ordner kopieren.
 - Selbst bauen: im Repository im Ordner `deploy/` mit `docker compose up -d --build`.
 
@@ -409,7 +409,7 @@ Datenbank unter `sicherung/` im Datenordner an und behält die letzten 14. Wann 
 - **Nur die Datenbank:** In der Konsole des Containers zeigt `lauftakt wiederherstellen` die Kopien. `lauftakt wiederherstellen NAME`
   prüft eine und merkt sie vor, der nächste Neustart spielt sie ein. Startet der Container nicht mehr, geht es im Terminal von Unraid:
 
-      docker run --rm -v /mnt/user/appdata/lauftakt:/daten ghcr.io/yzfsoldier/lauftakt-server:latest lauftakt wiederherstellen
+      docker run --rm -v /mnt/user/appdata/lauftakt:/data ghcr.io/yzfsoldier/lauftakt-server:latest lauftakt wiederherstellen
 
 - Die bisherige Datenbank bleibt als `vor-wiederherstellung-…` erhalten. Läufe, die erst nach der Kopie dazukamen, ergänzt der Server
   aus ihren Dateien; Bewertungen, Berichte und Konten von danach fehlen.

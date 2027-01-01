@@ -47,7 +47,7 @@ class ServiceTest {
         override fun withZone(zone: java.time.ZoneId) = this
         override fun instant() = now
     }
-    private val data by lazy { folder.root.toPath().resolve("daten") }
+    private val data by lazy { folder.root.toPath().resolve("data") }
     private val db by lazy { Database(data) }
     private val accounts by lazy { Accounts(db, clock) }
     private val store by lazy { RunStore(db, data, clock) }

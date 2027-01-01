@@ -43,7 +43,7 @@ class ServerTest {
 
     @get:Rule val folder = TemporaryFolder()
     private val clock = TestClock()
-    private val db by lazy { Database(folder.root.toPath().resolve("daten")) }
+    private val db by lazy { Database(folder.root.toPath().resolve("data")) }
     private val accounts by lazy { Accounts(db, clock) }
 
     @After fun close() = db.close()
@@ -53,7 +53,7 @@ class ServerTest {
         Files.createDirectories(web.resolve("assets"))
         Files.writeString(web.resolve("index.html"), "<p>Startseite</p>")
         Files.writeString(web.resolve("assets/app-1.js"), "1")
-        application { lauftakt(Config(url, folder.root.toPath(), web), accounts, Administration(db, clock), Recovery(db, clock), RunStore(db, folder.root.toPath().resolve("daten"), clock), CODE, clock) }
+        application { lauftakt(Config(url, folder.root.toPath(), web), accounts, Administration(db, clock), Recovery(db, clock), RunStore(db, folder.root.toPath().resolve("data"), clock), CODE, clock) }
         client.block()
     }
 
@@ -191,7 +191,7 @@ class ServerTest {
         fun confirm(text: String) = """{"confirmation":"$text"}"""
         assertTrue("einzige Admin" in send("/api/me/delete", confirm(PASSWORD), admin).bodyAsText())
         val anna = accounts.createUser("anna", PASSWORD, "Europe/Berlin", Role.USER)
-        val files = java.nio.file.Files.createDirectories(folder.root.toPath().resolve("daten/laeufe/${anna.id}"))
+        val files = java.nio.file.Files.createDirectories(folder.root.toPath().resolve("data/laeufe/${anna.id}"))
         val cookie = cookie(send("/api/login", login("anna")))
         assertEquals(HttpStatusCode.UnprocessableEntity, send("/api/me/delete", confirm("anna"), cookie).status)
         assertEquals(HttpStatusCode.NoContent, send("/api/me/delete", confirm(PASSWORD), cookie).status)
@@ -228,7 +228,7 @@ class ServerTest {
         assertEquals("no-store", get("/api/status").headers[HttpHeaders.CacheControl])
         assertEquals("""{"status":"ok"}""", get("/health").bodyAsText())
         assertEquals(HttpStatusCode.OK, head("/").status)
-        assertFalse(get("/../daten/lauftakt.db").bodyAsText().contains("SQLite"))
+        assertFalse(get("/../data/lauftakt.db").bodyAsText().contains("SQLite"))
     }
 
     @Test fun plainHttpWorksOnlyLocally() {

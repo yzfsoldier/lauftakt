@@ -51,7 +51,7 @@ Dabei anzupassen:
 
 ## Daten auf dem Server
 
-Alles liegt unter `/daten`: `lauftakt.db` und je Nutzer ein Ordner mit Läufen.
+Alles liegt unter `/data`: `lauftakt.db` und je Nutzer ein Ordner mit Läufen.
 
 | Bereich | Inhalt |
 |---|---|
@@ -156,7 +156,7 @@ services:
     image: ghcr.io/yzfsoldier/lauftakt-server:latest
     restart: unless-stopped
     ports: ["127.0.0.1:8080:8080"]
-    volumes: ["./daten:/daten"]
+    volumes: ["./data:/data"]
     environment:
       LAUFTAKT_URL: https://lauf.example.de
       OIDC_ISSUER: https://auth.example.de/application/o/lauftakt/
@@ -172,7 +172,7 @@ secrets:
 - Der Container läuft ohne Root-Rechte und meldet seinen Zustand über `/health`.
 - GitHub Actions testet und baut das Image. Da das Repository privat ist, braucht der Server dafür einmal
   einen Lesezugang; alternativ baut man das Image direkt auf dem Server.
-- Jede Nacht entsteht eine geprüfte Kopie der Datenbank unter `/daten/sicherung`, die letzten 14 bleiben. Den ganzen Ordner `/daten`
+- Jede Nacht entsteht eine geprüfte Kopie der Datenbank unter `/data/sicherung`, die letzten 14 bleiben. Den ganzen Ordner `/data`
   musst du zusätzlich an einen anderen Ort sichern.
 - Datenbank-Umstellungen laufen beim Start, vorher wird eine Kopie angelegt.
 - App und Server nennen einander ihre Version. Passt sie nicht, pausiert nur der Abgleich, mit klarer Meldung.

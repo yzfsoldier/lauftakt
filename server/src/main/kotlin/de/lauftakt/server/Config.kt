@@ -181,7 +181,7 @@ data class Config(
             if (wanted == null) Language.GERMAN else Language.of(wanted) ?: throw ConfigException("LAUFTAKT_LANGUAGE muss „de“ oder „en“ sein. / LAUFTAKT_LANGUAGE must be “de” or “en”.")
         }
 
-        fun dataFolder(env: Map<String, String> = System.getenv()): Path = Path.of(env["LAUFTAKT_DATA"] ?: "/daten")
+        fun dataFolder(env: Map<String, String> = System.getenv()): Path = Path.of(env["LAUFTAKT_DATA"] ?: "/data")
 
         internal fun switch(env: Map<String, String>, name: String, default: Boolean) = when (env[name].orEmpty().trim().lowercase()) {
             "" -> default

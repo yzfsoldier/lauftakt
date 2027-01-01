@@ -31,7 +31,7 @@ import java.nio.file.Files
 
 class ShareTest {
     @get:Rule val folder = TemporaryFolder()
-    private val data by lazy { folder.root.toPath().resolve("daten") }
+    private val data by lazy { folder.root.toPath().resolve("data") }
     private val db by lazy { Database(data) }
     private val accounts by lazy { Accounts(db) }
     private val store by lazy { RunStore(db, data) }

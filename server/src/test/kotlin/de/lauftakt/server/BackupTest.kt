@@ -23,7 +23,7 @@ import java.time.ZoneOffset
 
 class BackupTest {
     @get:Rule val folder = TemporaryFolder()
-    private val data by lazy { folder.root.toPath().resolve("daten") }
+    private val data by lazy { folder.root.toPath().resolve("data") }
     private val copies get() = Backup.all(data).map { it.fileName.toString() }
 
     private class TestClock(var now: Instant) : Clock() {

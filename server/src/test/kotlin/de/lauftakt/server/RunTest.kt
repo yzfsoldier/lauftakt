@@ -38,7 +38,7 @@ import java.util.zip.ZipOutputStream
 class RunTest {
     @get:Rule val folder = TemporaryFolder()
     private val clock = Clock.fixed(Instant.parse("2026-12-31T12:00:00Z"), ZoneOffset.UTC)
-    private val data by lazy { folder.root.toPath().resolve("daten") }
+    private val data by lazy { folder.root.toPath().resolve("data") }
     private val db by lazy { Database(data) }
     private val accounts by lazy { Accounts(db, clock) }
     private val store by lazy { RunStore(db, data, clock) }
