@@ -45,12 +45,13 @@ export function nearest(distances: number[], meters: number) {
 
 /** Ab 10 % Abweichung ist die volle Farbe erreicht. Fest, damit Läufe vergleichbar bleiben. */
 const SPREAD = 0.1
-const SLOW = [0x15, 0x57, 0xc0]
-const MIDDLE = [0x12, 0xa0, 0x6a]
-const FAST = [0xd6, 0x3a, 0x0f]
+const LIGHT = { slow: [0x15, 0x57, 0xc0], middle: [0x12, 0xa0, 0x6a], fast: [0xd6, 0x3a, 0x0f] }
+/** Für die dunkle Karte. */
+const DARK = { slow: [0x4c, 0x9b, 0xff], middle: [0x4f, 0xd3, 0x9a], fast: [0xff, 0x8a, 0x3d] }
 
 /** Ordnet jedem Tempo eine Farbe zu, wie in der App (PaceScale.kt): Mitte ist das Zieltempo, sonst das mittlere Tempo. */
-export function paceScale(course: Course) {
+export function paceScale(course: Course, dark = false) {
+  const colors = dark ? DARK : LIGHT
   const middle = (values: (number | null)[]) => {
     const sorted = known(values).sort((a, b) => a - b)
     return sorted[sorted.length >> 1]
@@ -61,8 +62,8 @@ export function paceScale(course: Course) {
   const color = (pace: number | null) => {
     if (pace === null) return '#7b8186'
     const position = Math.max(-1, Math.min(1, (center / pace - 1) / SPREAD))
-    const end = position < 0 ? SLOW : FAST
-    return `rgb(${MIDDLE.map((m, i) => Math.round(m + (end[i] - m) * Math.abs(position))).join(',')})`
+    const end = position < 0 ? colors.slow : colors.fast
+    return `rgb(${colors.middle.map((m, i) => Math.round(m + (end[i] - m) * Math.abs(position))).join(',')})`
   }
   return {
     hasTarget: target !== undefined, center: Math.round(center),

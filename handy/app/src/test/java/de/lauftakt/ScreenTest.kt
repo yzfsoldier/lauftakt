@@ -91,6 +91,7 @@ import de.lauftakt.ui.WeatherIcon
 import de.lauftakt.ui.formatPace
 import de.lauftakt.weather.Weather
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -549,9 +550,29 @@ class ScreenTest {
         assertEquals(false, lightBar())
     }
 
-    @Test fun cartoFollowsDarkThemeIfWanted() {
+    @Test fun darkMapInTheDarkTheme() {
         cartoSource(dark = true, darkMap = true)
         assertEquals(setOf(MapSource.CARTO_DARK), sources)
+    }
+
+    @Test fun darkMapInTheLightTheme() {
+        cartoSource(dark = false, darkMap = true)
+        assertEquals(setOf(MapSource.CARTO_DARK), sources)
+        fun lightBar() = androidx.core.view.WindowCompat
+            .getInsetsController(compose.activity.window, compose.activity.window.decorView).isAppearanceLightStatusBars
+        assertFalse("helle Symbole auf dunkler Karte", lightBar())
+        compose.onNodeWithContentDescription("Zurück zum Verlauf").performClick()
+        compose.waitForIdle()
+        assertTrue(lightBar())
+    }
+
+    @Test @Config(qualifiers = "w360dp-h800dp-xhdpi") fun darkMapOnALightPage() {
+        tileImage = { gridTile() }
+        show(idle.copy(history = listOf(RunParser.parse(RunSamples.sensorRun().lineSequence())!!), settings = SettingsState(darkMap = true)), false)
+        compose.onNodeWithText("Verlauf").performClick()
+        compose.onNodeWithText("1,80 km").performClick()
+        compose.mainClock.advanceTimeBy(6000)
+        save("karte_dunkel_im_hellen")
     }
 
     @Test @Config(qualifiers = "w360dp-h2600dp-xhdpi")
@@ -564,7 +585,7 @@ class ScreenTest {
         state = idle.copy(settings = SettingsState(carto = true))
         compose.onNodeWithText("Lädt Kartenausschnitte von CARTO", substring = true).assertExists()
         compose.onNodeWithText("Den Schlüssel für CARTO liefert dein Server.").assertExists()
-        compose.onNodeWithText("Dunkle Karte im dunklen Design").performScrollTo().performClick()
+        compose.onNodeWithText("Dunkle Karte").performScrollTo().performClick()
         assertEquals("darkMap true", calls.last())
         save("einstellungen-karte")
     }
@@ -856,6 +877,7 @@ class ScreenTest {
 
     @Test @Config(qualifiers = "w360dp-h800dp-xhdpi") fun listsShowTheRouteOnAMap() = lists(dark = false, "hell")
     @Test @Config(qualifiers = "w360dp-h800dp-xhdpi") fun listsShowTheRouteOnADarkMap() = lists(dark = true, "dunkel", SettingsState(darkMap = true))
+    @Test @Config(qualifiers = "w360dp-h800dp-xhdpi") fun listsShowADarkMapInTheLightTheme() = lists(dark = false, "dunkle_karte", SettingsState(darkMap = true))
 
     @Test @Config(qualifiers = "w360dp-h1900dp-xhdpi") fun feedShowsOwnRunsAndThoseOfFriends() {
         tileImage = { gridTile() }

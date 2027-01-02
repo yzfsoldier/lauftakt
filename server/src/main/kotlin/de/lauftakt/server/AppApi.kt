@@ -51,6 +51,7 @@ internal const val UPLOAD_PATH = "$SYNC_PATH/runs"
     /** Benachrichtigungen (ab 0.26). */ val notices: NoticesAnswer,
     /** Namen derer, denen ein Lauf gefällt, nach Kennung des Laufs (ab 0.28). */ val likes: Map<Long, List<String>>,
     /** Es gibt den Feed (ab 0.30). */ val feed: Boolean = true,
+    /** settings darf Training.DARK_MAP enthalten (ab 0.31). */ val darkMap: Boolean = true,
 )
 @Serializable data class RatingRequest(/** JSON wie in der App; null entfernt die Bewertung. */ val rating: String?, val changedAt: Long? = null)
 @Serializable data class UploadAnswer(/** added, completed, known oder deleted */ val result: String)

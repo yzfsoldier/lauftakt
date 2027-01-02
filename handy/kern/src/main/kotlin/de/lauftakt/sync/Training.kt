@@ -18,11 +18,15 @@ data class SharedSetting(val value: String, val at: Long) {
     }
 }
 
-/** Einstellungen zum Training, die auf allen Geräten gleich sein sollen. */
+/** Einstellungen, die auf allen Geräten gleich sein sollen, vor allem zum Training. */
 object Training {
     /** Ziel in eigenen Worten. */ const val GOAL = "goal"
     /** Zieltempo in Sekunden pro km. */ const val PACE = "pace"
     /** Gewohnte Schrittfrequenz. */ const val CADENCE = "cadence"
+    /** Dunkle Karte, [ON] oder [OFF]. Server vor 0.31 lehnen sie ab. */ const val DARK_MAP = "darkMap"
+
+    const val ON = "on"
+    const val OFF = "off"
 
     const val MAX_GOAL = 300
     const val MIN_PACE = 210
@@ -35,6 +39,7 @@ object Training {
         GOAL -> value.trim().takeIf { it.length <= MAX_GOAL }
         PACE -> value.toIntOrNull()?.takeIf { it in MIN_PACE..MAX_PACE }?.toString()
         CADENCE -> value.toIntOrNull()?.takeIf { it in MIN_CADENCE..MAX_CADENCE }?.toString()
+        DARK_MAP -> value.takeIf { it == ON || it == OFF }
         else -> null
     }
 }

@@ -160,7 +160,8 @@ class Syncer(
         }
         if (twoWay && NameStore.merge(directory, theirNames)) result = result.copy(extras = true)
         if (twoWay && remote.places.isNotEmpty() && PlaceStore.take(directory, remote.places)) result = result.copy(extras = true)
-        val ours = settings.read()
+        // Ältere Server lehnten sonst alle Einstellungen ab.
+        val ours = settings.read().filterKeys { it != Training.DARK_MAP || remote.darkMap }
         val newer = ours.filter { (name, it) -> theirs[name].let { other -> other == null || it.value != other.value && it.at > other.at } }
         if (newer.isNotEmpty()) client.sendSettings(newer)
         if (twoWay) for ((name, setting) in theirs) {

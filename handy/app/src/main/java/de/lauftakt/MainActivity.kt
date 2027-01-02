@@ -364,6 +364,7 @@ class MainActivity : ComponentActivity(), AppActions {
 
     override fun setDarkMap(on: Boolean) {
         settings.setDarkMap(on)
+        ServerSync.request(this, SETTINGS_DELAY_MS)
         refresh()
     }
 

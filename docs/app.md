@@ -46,6 +46,8 @@ Notizen, filtern nach Jahr und Länge. Herunterziehen gleicht mit dem Server ab.
 - **Bilder:** bis zu 20 je Lauf, mit Beschreibung. Die App verkleinert sie und entfernt dabei Angaben wie den Aufnahmeort. Das Original
   bleibt unverändert.
 - **Karte:** grün ist das Zieltempo, blau langsamer, orangerot schneller, grau steht für Stehen.
+- **Dunkle Karte:** in der App unter „Einstellungen“ → „Karte“, im Web im Profil. Sie gilt im hellen und im dunklen Design und auf beiden Seiten.
+  Geteilte Links zeigen immer die helle Karte.
 - **Neue Rekorde** stehen mit Pokal beim Lauf, der sie aufgestellt hat, auch wenn ein späterer besser war.
 - **Teilen** geht über das ⋮-Menü → „Link teilen“ und braucht den [eigenen Server](server.md#läufe-teilen).
 

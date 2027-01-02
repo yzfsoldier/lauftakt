@@ -76,7 +76,7 @@ class ServiceTest {
     private val reports by lazy { Reports(store, surroundings) { asked += it; answer() } }
     private val server by lazy {
         embeddedServer(Netty, port = port, host = "localhost") {
-            lauftakt(Config(url, data, null), accounts, Administration(db, clock), Recovery(db, clock), store, "code", clock, surroundings, reports)
+            lauftakt(Config(url, data, null, map = MapSource.openStreetMap()), accounts, Administration(db, clock), Recovery(db, clock), store, "code", clock, surroundings, reports)
         }
     }
 
@@ -235,6 +235,23 @@ class ServiceTest {
         }
         assertEquals(422, browser(anna, "/api/me/training", """{"pace":100}""").statusCode())
         assertEquals(emptyMap<String, SharedSetting>(), app(bert).state().settings)
+    }
+
+    @Test fun darkMapIsSharedWithTheApp() {
+        fun source(user: User = anna) = Json.decodeFromString<MapAnswer>(browser(user, "/api/map").body()).source!!
+        val client = app()
+        assertTrue(client.state().darkMap)
+        assertEquals(listOf(false, false), source().let { listOf(it.dark, it.invert) })
+        assertEquals(204, browser(anna, "/api/me/map", """{"dark":true}""").statusCode())
+        assertEquals(MapSource.openStreetMap().darkened(), source())
+        assertEquals(SharedSetting("on", clock.millis()), client.state().settings!!["darkMap"])
+        assertFalse("nur für dieses Konto", source(bert).dark)
+        client.sendSettings(mapOf("darkMap" to SharedSetting("off", clock.millis())))
+        assertFalse(source().dark)
+        assertEquals(ServerException.Problem.REJECTED, problem { client.sendSettings(mapOf("darkMap" to SharedSetting("1", 1))) })
+        assertEquals(401, browser(null, "/api/me/map", """{"dark":true}""").statusCode())
+        val carto = MapSource.carto("a b").darkened()
+        assertEquals(listOf("https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png?key=a+b", true, false), listOf(carto.url, carto.dark, carto.invert))
     }
 
     @Test fun othersHaveNoAccess() {

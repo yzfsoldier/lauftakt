@@ -103,7 +103,7 @@
       <section class="route">
         <RouteMap course={run.course} {source} bind:picked />
         {#if scale}
-          <div class="legend soft">
+          <div class={['legend', 'soft', source?.dark && 'dark']}>
             <span>{tr(`${pace(scale.slow)} langsamer`, `${pace(scale.slow)} slower`)}</span>
             <span>{scale.hasTarget ? tr('Ziel', 'Target') : tr('Mitte', 'Middle')} {pace(scale.center)}</span>
             <span>{tr(`${pace(scale.fast)} schneller`, `${pace(scale.fast)} faster`)}</span>
@@ -227,6 +227,7 @@
   .liked :global(svg) { color: var(--accent); }
   .route { display: grid; gap: 12px; }
   .legend { display: flex; justify-content: space-between; gap: 8px; padding-top: 16px; background: linear-gradient(90deg, #1557c0, #12a06a, #d63a0f) top / 100% 8px no-repeat; }
+  .legend.dark { background-image: linear-gradient(90deg, #4c9bff, #4fd39a, #ff8a3d); }
   .legend span:nth-child(2) { text-align: center; }
   .legend span:last-child { text-align: right; }
   .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }

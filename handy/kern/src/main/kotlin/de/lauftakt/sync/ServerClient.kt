@@ -56,6 +56,7 @@ class RemoteState(
     /** null bei Servern vor 0.26. */ val notices: Notices? = null,
     /** Wem ein Lauf gefällt, nach seiner Kennung; leer bei Servern vor 0.28. */ val likes: Map<Long, List<String>> = emptyMap(),
     /** Der Server kennt den Feed (ab 0.30). */ val feed: Boolean = false,
+    /** Der Server nimmt [Training.DARK_MAP] an (ab 0.31). */ val darkMap: Boolean = false,
 )
 
 /** Freigabe eines Laufs. Ohne [url] ist er nicht geteilt. */
@@ -117,7 +118,7 @@ open class ServerClient(private val address: String, private val token: String? 
                 answer.settings("settings"),
                 answer.optBoolean("reports"), answer.text("updateKey"), answer.optBoolean("sharing"), answer.settings("shoes"), answer.optBoolean("trash"), answer.text("firstName").orEmpty(), answer.optJSONObject("profile")?.let(::profile),
                 answer.photos("photos"), answer.photos("deletedPhotos").orEmpty(), answer.settings("captions"), if (answer.has("requests")) answer.getInt("requests") else null, answer.optJSONObject("notices")?.let(::notices),
-                answer.optJSONObject("likes")?.let { o -> o.keys().asSequence().associate { run -> run.toLong() to o.getJSONArray(run).let { a -> (0 until a.length()).map(a::getString) } } }.orEmpty(), answer.optBoolean("feed"))
+                answer.optJSONObject("likes")?.let { o -> o.keys().asSequence().associate { run -> run.toLong() to o.getJSONArray(run).let { a -> (0 until a.length()).map(a::getString) } } }.orEmpty(), answer.optBoolean("feed"), answer.optBoolean("darkMap"))
         } catch (e: JSONException) {
             throw unsuitable(WRONG_ADDRESS)
         }

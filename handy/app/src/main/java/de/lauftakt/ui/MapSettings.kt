@@ -17,7 +17,7 @@ fun MapSettings(settings: SettingsState, actions: AppActions) {
         )
         if (!settings.map) return@Panel
         SwitchRow(
-            tr("Dunkle Karte im dunklen Design", "Dark map in the dark theme"), tr("Sonst bleibt die Karte immer hell.", "Otherwise the map always stays light."), settings.darkMap, actions::setDarkMap,
+            tr("Dunkle Karte", "Dark map"), tr("Im hellen und im dunklen Design. Mit eigenem Server gilt sie auch im Web.", "In the light and the dark theme. With your own server it also applies on the web."), settings.darkMap, actions::setDarkMap,
         )
         Label(
             if (settings.carto) tr("Den Schlüssel für CARTO liefert dein Server.", "The key for CARTO comes from your server.")

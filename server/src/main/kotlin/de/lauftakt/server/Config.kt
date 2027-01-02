@@ -18,18 +18,26 @@ class ConfigException(message: String) : Exception(message)
  * Webseiten die Angabe, von welcher Seite der Abruf kommt (https://operations.osmfoundation.org/policies/tiles/).
  */
 @Serializable
-data class MapSource(val url: String, val attribution: String, val attributionUrl: String) {
+data class MapSource(
+    val url: String, val attribution: String, val attributionUrl: String,
+    val dark: Boolean = false, /** Es gibt keine dunklen Kacheln, der Browser kehrt ihre Helligkeit um. */ val invert: Boolean = false,
+) {
+    /** Dieselbe Karte in Dunkel. */
+    fun darkened() = if (LIGHT in url) copy(url = url.replace(LIGHT, "/dark_all/"), dark = true) else copy(dark = true, invert = true)
+
     /** Für die Content-Security-Policy. */
     val host: String get() = url.split('/').take(3).joinToString("/")
 
     companion object {
+        private const val LIGHT = "/rastertiles/voyager/"
+
         fun openStreetMap() = MapSource(
             "https://tile.openstreetmap.org/{z}/{x}/{y}.png", "© OpenStreetMap-Mitwirkende", "https://www.openstreetmap.org/copyright",
         )
 
         /** [key] ist im Browser sichtbar. Auf eine Adresse beschränkt gälte er in der App nicht. */
         fun carto(key: String) = MapSource(
-            "https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png?key=${URLEncoder.encode(key, Charsets.UTF_8)}",
+            "https://basemaps.cartocdn.com$LIGHT{z}/{x}/{y}@2x.png?key=${URLEncoder.encode(key, Charsets.UTF_8)}",
             "© OpenStreetMap-Mitwirkende © CARTO", "https://carto.com/attribution/",
         )
     }

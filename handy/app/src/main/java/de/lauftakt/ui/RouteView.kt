@@ -195,8 +195,8 @@ class PreviewMap(val source: MapSource?, /** Die Karte ist dunkel. */ val dark: 
 
 @Composable
 fun previewMap(settings: SettingsState, actions: AppActions): PreviewMap {
-    val darkApp = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val dark = darkApp && (settings.darkMap || !settings.map)
+    // Der Umriss ohne Karte folgt dem Design der App.
+    val dark = if (settings.map) settings.darkMap else MaterialTheme.colorScheme.background.luminance() < 0.5f
     return remember(settings.map, settings.carto, dark, actions) { PreviewMap(if (settings.map) MapSource.of(settings.carto, dark) else null, dark, actions::mapTile) }
 }
 

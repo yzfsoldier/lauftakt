@@ -10,7 +10,11 @@ internal class TrainingStore(context: Context) : SettingsStore {
     private val prefs = context.getSharedPreferences(Settings.FILE, Context.MODE_PRIVATE)
 
     override fun read(): Map<String, SharedSetting> = KEYS.filterValues(prefs::contains).mapValues { (name, key) ->
-        val value = if (name == Training.GOAL) prefs.getString(key, "").orEmpty() else "${prefs.getInt(key, 0)}"
+        val value = when (name) {
+            Training.GOAL -> prefs.getString(key, "").orEmpty()
+            Training.DARK_MAP -> if (prefs.getBoolean(key, false)) Training.ON else Training.OFF
+            else -> "${prefs.getInt(key, 0)}"
+        }
         SharedSetting(value, prefs.getLong(key + Settings.CHANGED, 0))
     }.filterValues { it.value.isNotEmpty() || it.at > 0 }
 
@@ -20,12 +24,16 @@ internal class TrainingStore(context: Context) : SettingsStore {
         // Mitten im Lauf soll sich das Tempo nicht von selbst ändern, und gerade Verstelltes gilt.
         if (WatchService.running || prefs.getLong(key + Settings.CHANGED, 0) > setting.at) return false
         val edit = prefs.edit().putLong(key + Settings.CHANGED, setting.at)
-        if (name == Training.GOAL) edit.putString(key, value) else edit.putInt(key, value.toInt())
+        when (name) {
+            Training.GOAL -> edit.putString(key, value)
+            Training.DARK_MAP -> edit.putBoolean(key, value == Training.ON)
+            else -> edit.putInt(key, value.toInt())
+        }
         edit.apply()
         return true
     }
 
     private companion object {
-        val KEYS = mapOf(Training.GOAL to "ziel", Training.PACE to "tempo", Training.CADENCE to "schrittfrequenz")
+        val KEYS = mapOf(Training.GOAL to "ziel", Training.PACE to "tempo", Training.CADENCE to "schrittfrequenz", Training.DARK_MAP to "karte_dunkel")
     }
 }

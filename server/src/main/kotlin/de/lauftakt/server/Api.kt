@@ -1,6 +1,8 @@
 package de.lauftakt.server
 
 import de.lauftakt.photo.Photo
+import de.lauftakt.sync.SharedSetting
+import de.lauftakt.sync.Training
 import de.lauftakt.tr
 import io.ktor.http.CacheControl
 import io.ktor.http.ContentType
@@ -49,6 +51,7 @@ import java.security.MessageDigest
 import java.time.Clock
 
 @Serializable data class MapAnswer(val source: MapSource?)
+@Serializable data class MapRequest(val dark: Boolean)
 @Serializable data class ErrorAnswer(val error: String)
 @Serializable data class StatusAnswer(
     val version: String, val setupNeeded: Boolean, val passwordLogin: Boolean, /** Name des Anbieters, null ohne. */ val oidc: String?,
@@ -175,7 +178,16 @@ fun Application.lauftakt(
                 shareRun("/runs/{id}", config, shares)
                 ownShares(config, shares, runs)
                 // null heißt: Karte ausgeschaltet
-                get("/map") { call.respond(MapAnswer(config.map?.translated())) }
+                get("/map") {
+                    val map = config.map?.translated()
+                    val dark = map != null && withContext(Dispatchers.IO) { runs.training(call.session.user.id) }[Training.DARK_MAP]?.value == Training.ON
+                    call.respond(MapAnswer(if (dark) map?.darkened() else map))
+                }
+                post("/me/map") {
+                    val value = if (call.receive<MapRequest>().dark) Training.ON else Training.OFF
+                    withContext(Dispatchers.IO) { runs.saveTraining(call.session.user.id, mapOf(Training.DARK_MAP to SharedSetting(value, clock.millis()))) }
+                    call.respond(HttpStatusCode.NoContent)
+                }
             }
             route("{...}") { handle { throw ApiError(HttpStatusCode.NotFound, tr("Das gibt es hier nicht.", "There is nothing here.")) } }
         }

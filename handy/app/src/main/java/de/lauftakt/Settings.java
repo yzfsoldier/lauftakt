@@ -141,13 +141,13 @@ final class Settings {
         return prefs.getBoolean("karte", true);
     }
 
-    /** Dunkle Karte, wenn die App dunkel ist; sonst bleibt sie immer hell. */
+    /** Dunkle Karte, im hellen wie im dunklen Design. */
     boolean darkMap() {
         return prefs.getBoolean("karte_dunkel", false);
     }
 
     void setDarkMap(boolean on) {
-        prefs.edit().putBoolean("karte_dunkel", on).apply();
+        prefs.edit().putBoolean("karte_dunkel", on).putLong("karte_dunkel" + CHANGED, System.currentTimeMillis()).apply();
     }
 
     void setMap(boolean on) {

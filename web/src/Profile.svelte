@@ -3,6 +3,7 @@
   import { api, type User } from './api'
   import Avatar from './Avatar.svelte'
   import Bio from './Bio.svelte'
+  import MapStyle from './MapStyle.svelte'
   import Notices from './Notices.svelte'
   import { prepare } from './picture'
   import Privacy from './Privacy.svelte'
@@ -52,6 +53,7 @@
   <Notices {load} />
   <Training {load} />
   <ShoeList {load} />
+  <MapStyle {load} />
   <Timezone {user} {load} {onchange} />
 </main>
 

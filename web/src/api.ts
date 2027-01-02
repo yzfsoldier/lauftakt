@@ -89,7 +89,7 @@ export interface Weekly { weeks: Week[]; hint: string; ranges: number[] }
 export interface CalendarDay { day: number; /** Mit Wochentag und Zahl der Läufe. */ name: string; today: boolean; runs: RunRow[] }
 /** [blanks]: leere Felder vor dem Ersten. */
 export interface Calendar { title: string; summary: string; weekdays: string[]; blanks: number; days: CalendarDay[]; hasEarlier: boolean }
-export interface MapSource { url: string; attribution: string; attributionUrl: string }
+export interface MapSource { url: string; attribution: string; attributionUrl: string; dark: boolean; /** Die Kacheln sind hell, erst die Seite kehrt sie um. */ invert: boolean }
 export interface ImportResult { added: number; completed: number; known: number; unreadable: number; otherSports: number; ratings: number; trashed: number }
 /** Ein anderes Konto aus meiner Sicht, siehe PersonAnswer im Server. */
 export interface Person {

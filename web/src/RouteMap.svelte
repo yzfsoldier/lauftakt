@@ -32,16 +32,19 @@
 
     const stops = course.distanceM.map((_, i) => i).filter((i) => place(i))
     const route = stops.map((i) => place(i)!)
-    const scale = paceScale(course)
+    const dark = !!source?.dark
+    // Farben wie in der App: auf dunkler Karte hellere Linien mit dunklem Rand.
+    const [ink, rim] = dark ? ['#f0f1f2', '#1d2225'] : ['#1b1d1f', '#fff']
+    const scale = paceScale(course, dark)
     const last = route.length - 1
     // Je Teilstück die Farbe des Tempos an seinem Ende, grau im Stehen.
     const piece = (n: number, to: L.LatLngTuple) =>
       L.polyline([route[n], to], { color: scale?.color(course.pace[stops[n + 1]]) ?? '#7b8186', weight: 5, interactive: false }).addTo(map)
-    const edge = source ? L.polyline([], { color: '#fff', weight: 9, interactive: false }).addTo(map) : undefined
+    const edge = source ? L.polyline([], { color: rim, weight: 9, interactive: false }).addTo(map) : undefined
     // Start und Ziel liegen oft aufeinander: Der Ring bleibt um den Punkt sichtbar.
-    const start = L.circleMarker(route[0], { radius: 9, color: '#1b1d1f', weight: 3, fillColor: '#fff', fillOpacity: 1, interactive: false }).addTo(map)
-    const finish = L.circleMarker(route[0], { radius: 6.5, color: '#fff', weight: 3, fillColor: '#1b1d1f', fillOpacity: 1, interactive: false }).addTo(map)
-    const runner = L.circleMarker(route[0], { radius: 8, color: '#fff', weight: 3, fillColor: '#1b1d1f', fillOpacity: 1, interactive: false })
+    const start = L.circleMarker(route[0], { radius: 9, color: ink, weight: 3, fillColor: rim, fillOpacity: 1, interactive: false }).addTo(map)
+    const finish = L.circleMarker(route[0], { radius: 6.5, color: rim, weight: 3, fillColor: ink, fillOpacity: 1, interactive: false }).addTo(map)
+    const runner = L.circleMarker(route[0], { radius: 8, color: rim, weight: 3, fillColor: ink, fillOpacity: 1, interactive: false })
     const whole = L.latLngBounds(route)
     map.fitBounds(whole, { padding: [32, 32], maxZoom: 17 })
 
@@ -117,9 +120,15 @@
   }
 </script>
 
-<div class="map" {@attach show} role="img" aria-label={source ? tr('Karte der Strecke', 'Map of the route') : tr('Umriss der Strecke', 'Outline of the route')}></div>
+<div class={['map', source?.dark && 'dark', source?.invert && 'invert']} {@attach show} role="img" aria-label={source ? tr('Karte der Strecke', 'Map of the route') : tr('Umriss der Strecke', 'Outline of the route')}></div>
 
 <style>
   /* Eigene Ebene, damit die Bedienelemente der Karte nicht über der Kopfzeile liegen. */
   .map { isolation: isolate; height: clamp(280px, 46vh, 520px); border-radius: 20px; background: light-dark(#ece9e4, #dcd8d1); font: inherit; }
+  .dark { background: #2a3034; }
+  /* Kehrt die Helligkeit um und behält die Farbtöne, wie in der App. Strecke und Knöpfe liegen in anderen Ebenen. */
+  .invert :global(.leaflet-tile-pane) { filter: invert(1) hue-rotate(180deg); }
+  .dark :global(.leaflet-control-attribution) { background: #1d2225d9; color: #f0f1f2; }
+  .dark :global(.leaflet-control-attribution a) { color: inherit; }
+  .dark :global(.leaflet-bar a) { border-color: #3b4247; background: #1d2225; color: #f0f1f2; }
 </style>
