@@ -82,6 +82,6 @@ class Reports(private val store: RunStore, private val surroundings: Surrounding
         private val log = LoggerFactory.getLogger(Reports::class.java)
 
         fun of(config: Config, store: RunStore, surroundings: Surroundings) =
-            Reports(store, surroundings, config.ai?.let { ai -> { data -> ReportClient(ai.url, ai.key).create(data) } })
+            Reports(store, surroundings, config.ai?.let { ai -> { data -> ReportClient(ai.url, ai.key, ai.model, ai.session, ai.zeroRetention, "Lauftakt/$VERSION").create(data) } })
     }
 }

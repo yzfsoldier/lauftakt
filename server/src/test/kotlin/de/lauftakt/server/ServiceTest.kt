@@ -282,6 +282,11 @@ class ServiceTest {
         assertFalse(config("LAUFTAKT_WEATHER" to "off").weather || config("LAUFTAKT_PLACES" to "off").places)
         assertEquals("http://ki:8000/v1", config("LAUFTAKT_AI_URL" to "http://ki:8000/").ai!!.url)
         assertEquals("https://ki.example.de/api/v1", config("LAUFTAKT_AI_URL" to "https://ki.example.de/api/v1/", "LAUFTAKT_AI_KEY" to "k").ai!!.also { assertEquals("k", it.key) }.url)
+        config("LAUFTAKT_AI_URL" to "https://ki.example.de/v1").ai!!.let { assertNull(it.model); assertFalse(it.session || it.zeroRetention) }
+        config("LAUFTAKT_AI_URL" to "https://api.commandcode.ai/provider/v1", "LAUFTAKT_AI_MODEL" to "deepseek/deepseek-v4.1-flash", "LAUFTAKT_AI_SESSION" to "on", "LAUFTAKT_AI_ZDR" to "on").ai!!.let {
+            assertEquals("https://api.commandcode.ai/provider/v1", it.url); assertEquals("deepseek/deepseek-v4.1-flash", it.model); assertTrue(it.session && it.zeroRetention)
+        }
+        assertThrows(ConfigException::class.java) { config("LAUFTAKT_AI_URL" to "https://ki.example.de/v1", "LAUFTAKT_AI_SESSION" to "vielleicht") }
         for (bad in listOf("ki.example.de", "ftp://ki", "https://a:b@ki/v1")) assertThrows(bad, ConfigException::class.java) { config("LAUFTAKT_AI_URL" to bad) }
     }
 }

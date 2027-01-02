@@ -76,25 +76,28 @@ object ReportRequest {
         .toString(1)
         .replace("\\/", "/") // unnötige Maskierung, die nur Token kostet
 
-    fun build(model: String, data: String): String = JSONObject()
+    /** Ohne [strict] steht das Format nur im Text, und es bleibt mehr Platz zum Nachdenken. */
+    fun build(model: String, data: String, strict: Boolean = true): String = JSONObject()
         .put("model", model)
         .put(
             "messages",
             JSONArray()
                 .put(JSONObject().put("role", "system").put("content", tr(rules("Deutsch", ""), rules("Englisch", ENGLISH))))
-                .put(JSONObject().put("role", "user").put("content", "Werte den aktuellen Lauf aus.\n\n$data")),
+                .put(JSONObject().put("role", "user").put("content", "Werte den aktuellen Lauf aus.\n\n$data" + if (strict) "" else "\n\nAntworte nur mit einem JSON-Objekt nach diesem Schema:\n$SCHEMA")),
         )
         .put("temperature", 0.3)
-        .put("max_tokens", 8000)
+        .put("max_tokens", if (strict) 8000 else 16_000)
         .put("reasoning_effort", "medium")
         .put("stream", false)
-        .put(
-            "response_format",
-            JSONObject().put("type", "json_schema").put(
-                "json_schema",
-                JSONObject().put("name", "laufbericht").put("strict", true).put("schema", JSONObject(SCHEMA)),
-            ),
-        )
+        .apply {
+            if (strict) put(
+                "response_format",
+                JSONObject().put("type", "json_schema").put(
+                    "json_schema",
+                    JSONObject().put("name", "laufbericht").put("strict", true).put("schema", JSONObject(SCHEMA)),
+                ),
+            )
+        }
         .toString()
 
     private fun summary(zone: ZoneId, run: RunRecord, weather: Weather?, rating: RunRating?): JSONObject {

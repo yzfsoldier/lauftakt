@@ -97,4 +97,47 @@ class ReportTest {
         val r = RunReport.fromAnswer("""{"fazit":"Gut.","punkte":[{"titel":"Ende","text":"Am 28.12. ab 4.500 m 5:40."}],"vorschlaege":[]}""", "m", "4500;5:40")!!
         assertEquals(emptyList<String>(), r.unknownNumbers)
     }
+
+    private fun header(request: String, name: String) = Regex("(?im)^$name: (.+?)\\r?$").find(request)?.groupValues?.get(1)
+
+    @Test fun sessionStaysTheSameWithinAReport() {
+        val client = server.client(server.answer("unbrauchbar"), server.answer(FakeReportServer.GOOD), server.answer(FakeReportServer.GOOD), session = true, agent = "Lauftakt/1")
+        client.create("{}"); client.create("{}")
+        val ids = server.requests.map { header(it, "CommandCode-Session-Id")!! }
+        assertEquals(5, ids.size)
+        assertEquals(1, ids.take(3).toSet().size)
+        assertEquals(1, ids.drop(3).toSet().size)
+        assertEquals(2, ids.toSet().size)
+        assertTrue(server.requests.all { header(it, "User-Agent") == "Lauftakt/1" })
+    }
+
+    @Test fun nothingExtraUnlessWanted() {
+        assertEquals("test-modell", server.client(server.answer(FakeReportServer.GOOD)).create("{}").model)
+        assertTrue(server.requests.none { header(it, "CommandCode-Session-Id") != null || header(it, "x-cmd-zdr") != null })
+    }
+
+    @Test fun chosenModelIsAskedDirectly() {
+        assertEquals("anbieter/Modell", server.client(server.answer(FakeReportServer.GOOD), model = "anbieter/Modell", zeroRetention = true).create("{}").model)
+        val request = server.requests.single()
+        assertEquals("1", header(request, "x-cmd-zdr"))
+        assertEquals("anbieter/Modell", org.json.JSONObject(request.substringAfter("\r\n\r\n")).getString("model"))
+    }
+
+    @Test fun formatIsDescribedWhenTheSchemaIsNotKnown() {
+        val fenced = server.answer("Hier ist der Bericht:\n```json\n${FakeReportServer.GOOD}\n```")
+        for (first in listOf(400 to """{"error":{"message":"response_format not supported"}}""", 422 to "", server.answer("Guter Lauf!"), server.answer(""))) FakeReportServer().use {
+            assertEquals("Guter Lauf.", it.client(first, fenced, model = "m").create("{}").summary)
+            val (strict, loose) = it.requests.map { request -> JSONObject(request.substringAfter("\r\n\r\n")) }
+            assertTrue(strict.has("response_format") && !loose.has("response_format"))
+            assertTrue("\"vorschlaege\"" in loose.getJSONArray("messages").getJSONObject(1).getString("content"))
+            assertEquals(16_000, loose.getInt("max_tokens"))
+        }
+    }
+
+    @Test fun providerMayExplainARefusal() {
+        for ((status, body) in listOf(403 to """{"error":{"message":"Subscription required."}}""", 429 to """{"error":"Subscription required."}""", 400 to """{"error":{"message":"Subscription required."}}""")) FakeReportServer().use {
+            val message = org.junit.Assert.assertThrows(de.lauftakt.report.ReportException::class.java) { it.client(status to body, status to body).create("{}") }.message!!
+            assertTrue(message, message.endsWith("Meldung: Subscription required."))
+        }
+    }
 }

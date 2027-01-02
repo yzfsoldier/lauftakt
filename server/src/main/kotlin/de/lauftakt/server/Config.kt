@@ -118,7 +118,15 @@ private fun Map<String, String>.secret(name: String) = value(name) ?: value("${n
 }
 
 /** Sprachmodell mit einer Schnittstelle wie bei OpenAI. */
-class AiConfig(val url: String, val key: String) {
+class AiConfig(
+    val url: String, val key: String,
+    /** Null: das erste, das der Anbieter nennt. */
+    val model: String? = null,
+    /** Je Bericht eine zufällige Sitzungskennung mitschicken, wie CommandCode sie verlangt. */
+    val session: Boolean = false,
+    /** CommandCode soll nur Anbieter nehmen, die nichts speichern. */
+    val zeroRetention: Boolean = false,
+) {
     companion object {
         fun fromEnvironment(env: Map<String, String>): AiConfig? {
             val url = env.value("LAUFTAKT_AI_URL") ?: return null
@@ -127,7 +135,8 @@ class AiConfig(val url: String, val key: String) {
             if (uri?.scheme?.lowercase() !in setOf("http", "https") || uri?.host == null || uri.userInfo != null || uri.query != null || uri.fragment != null) {
                 throw ConfigException(tr("LAUFTAKT_AI_URL ist keine gültige Adresse. Richtig ist etwa https://ki.example.de/v1.", "LAUFTAKT_AI_URL is not a valid address. Correct would be https://ki.example.de/v1."))
             }
-            return AiConfig("${uri.scheme}://${uri.authority}${uri.path.trimEnd('/').ifEmpty { "/v1" }}", env.secret("LAUFTAKT_AI_KEY").orEmpty())
+            return AiConfig("${uri.scheme}://${uri.authority}${uri.path.trimEnd('/').ifEmpty { "/v1" }}", env.secret("LAUFTAKT_AI_KEY").orEmpty(),
+                env.value("LAUFTAKT_AI_MODEL"), Config.switch(env, "LAUFTAKT_AI_SESSION", false), Config.switch(env, "LAUFTAKT_AI_ZDR", false))
         }
     }
 }

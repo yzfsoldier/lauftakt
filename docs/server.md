@@ -55,13 +55,36 @@ Nur `LAUFTAKT_URL` ist Pflicht. Alles andere schaltet etwas dazu oder ab.
 | `LAUFTAKT_WEATHER`, `LAUFTAKT_PLACES` | `off` schaltet den Abruf bei Open-Meteo oder Nominatim ab. Beide erfahren nur eine gerundete Position. |
 | `LAUFTAKT_AI_URL` | Sprachmodell für KI-Berichte mit einer Schnittstelle wie bei OpenAI, etwa `https://ki.example.de/v1`. Ohne sie gibt es weder im Web noch in der App neue Berichte. |
 | `LAUFTAKT_AI_KEY` | Schlüssel dafür, falls nötig |
+| `LAUFTAKT_AI_MODEL` | Name des Modells. Ohne Angabe das erste, das der Anbieter nennt. |
+| `LAUFTAKT_AI_SESSION` | `on` schickt je Bericht eine zufällige Sitzungskennung als `CommandCode-Session-Id` mit, siehe [CommandCode](#commandcode) |
+| `LAUFTAKT_AI_ZDR` | `on`: CommandCode nimmt nur Anbieter, die nichts speichern |
 | `LAUFTAKT_UPDATE_KEY` | GitHub-Schlüssel für die [Updates der App](#updates-der-app) |
 
 `LAUFTAKT_AI_KEY`, `LAUFTAKT_UPDATE_KEY`, `SMTP_PASSWORD` und `OIDC_CLIENT_SECRET` lassen sich auch aus einer Datei lesen: dazu `_FILE` anhängen
 und den Pfad angeben.
 
-Verwendet wird das erste Modell, das das Sprachmodell anbietet. Ein Bericht dauert ein bis drei Minuten. Steht ein Reverse Proxy vor dem
+Ein Bericht dauert ein bis drei Minuten. Steht ein Reverse Proxy vor dem
 Sprachmodell, muss er so lange warten, bei nginx mit `proxy_read_timeout 600s;`.
+
+### CommandCode
+
+```
+LAUFTAKT_AI_URL=https://api.commandcode.ai/provider/v1
+LAUFTAKT_AI_KEY=<eigener Schlüssel>
+LAUFTAKT_AI_MODEL=deepseek/deepseek-v4.1-flash
+LAUFTAKT_AI_SESSION=on
+LAUFTAKT_AI_ZDR=on
+```
+
+Zugang gibt es mit Guthaben oder ab dem Abo GOAT, im Abo Go nicht. Die Namen der Modelle stehen in der
+[Modellliste](https://api.commandcode.ai/provider/v1/models). Geeignet sind alle mit `/chat/completions`. Findet sich mit `LAUFTAKT_AI_ZDR`
+kein passender Anbieter, scheitert der Bericht mit einer Meldung.
+
+Die [Bedingungen](https://commandcode.ai/terms) erlauben keine Nutzung zugunsten Dritter. Das betrifft womöglich Berichte für andere Konten auf
+dem Server.
+
+An den Anbieter gehen die Werte des Laufs und des Vergleichslaufs, Wetter, Ziel, Bewertung und Notiz, aber keine GPS-Positionen und kein Name.
+Das gilt für die Berichte aller Konten auf dem Server.
 
 ### E-Mail
 

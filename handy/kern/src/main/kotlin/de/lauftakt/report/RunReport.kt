@@ -38,7 +38,9 @@ data class RunReport(
 
         /** Liest die Antwort des Modells; null, wenn sie nicht das verlangte Format hat. */
         fun fromAnswer(answer: String, model: String, sentData: String): RunReport? {
-            val report = read(answer, "")?.copy(model = model) ?: return null
+            // Manche Modelle setzen Text oder ``` um das JSON.
+            val json = answer.substring(answer.indexOf('{').coerceAtLeast(0), (answer.lastIndexOf('}') + 1).coerceAtLeast(answer.indexOf('{').coerceAtLeast(0)))
+            val report = read(json, "")?.copy(model = model) ?: return null
             val written = (listOf(report.summary) + report.points.map { it.text } + report.suggestions.map { it.reason })
                 .joinToString(" ")
             return report.copy(unknownNumbers = (numbers(written) - numbers(sentData)).sorted())

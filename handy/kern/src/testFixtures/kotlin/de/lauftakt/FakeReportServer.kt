@@ -16,7 +16,10 @@ class FakeReportServer : Closeable {
     override fun close() = socket.close()
 
     /** Beantwortet /models und danach der Reihe nach die Berichtsanfragen. */
-    fun client(vararg answers: Pair<Int, String>): ReportClient {
+    fun client(
+        vararg answers: Pair<Int, String>, model: String? = null,
+        session: Boolean = false, zeroRetention: Boolean = false, agent: String? = null,
+    ): ReportClient {
         val left = ArrayDeque(answers.toList())
         thread(isDaemon = true) {
             while (true) {
@@ -34,7 +37,7 @@ class FakeReportServer : Closeable {
                 }
             }
         }
-        return ReportClient("http://127.0.0.1:${socket.localPort}/v1", "geheim")
+        return ReportClient("http://127.0.0.1:${socket.localPort}/v1", "geheim", model, session, zeroRetention, agent)
     }
 
     fun answer(content: String) =
